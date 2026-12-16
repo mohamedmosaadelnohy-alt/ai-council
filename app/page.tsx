@@ -1,0 +1,244 @@
+'use client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Login } from '@/components/Login';
+import { NewSessionSheet } from '@/components/NewSessionSheet';
+import { Confirm, Sheet } from '@/components/Sheet';
+import { supabase, hasConfig } from '@/lib/supabase';
+import * as store from '@/lib/store';
+import { MEMBERS } from '@/lib/types';
+import type { Folder, Preset, SessionRow } from '@/lib/types';
+
+type Phase = 'loading' | 'login' | 'ready';
+const fmt = (iso: string) => {
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  } catch { return ''; }
+};
+
+export default function Page() {
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [demo, setDemo] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [activeFolder, setActiveFolder] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [confirm, setConfirm] = useState<{ text: string; run: () => Promise<void> } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; kind?: 'ok' | 'err' } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const say = useCallback((msg: string, kind?: 'ok' | 'err') => {
+    setToast({ msg, kind });
+    window.setTimeout(() => setToast(null), 3800);
+  }, []);
+
+  const reload = useCallback(async () => {
+    const [f, s, p] = await Promise.all([store.listFolders(), store.listSessions(), store.listPresets()]);
+    setFolders(f); setSessions(s); setPresets(p);
+  }, []);
+
+  // بدء التشغيل: وضع المعاينة المحلي أو جلسة Supabase
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      if (store.isDemo()) {
+        setDemo(true);
+        try { await reload(); } catch { /* ignore */ }
+        if (alive) setPhase('ready');
+        return;
+      }
+      if (!hasConfig || !supabase) { setPhase('login'); return; }
+      const { data } = await supabase.auth.getSession();
+      if (data.session) {
+        setEmail(data.session.user.email ?? null);
+        try { await reload(); } catch (e: any) { say(e?.message ?? 'تعذر تحميل البيانات', 'err'); }
+        if (alive) setPhase('ready');
+      } else if (alive) {
+        setPhase('login');
+      }
+      const { data: sub } = supabase.auth.onAuthStateChange(async (_evt, session) => {
+        if (session) {
+          setEmail(session.user.email ?? null);
+          try { await reload(); } catch { /* ignore */ }
+          setPhase('ready');
+        } else {
+          setPhase('login'); setEmail(null);
+        }
+      });
+      return () => sub.subscription.unsubscribe();
+    })();
+    return () => { alive = false; };
+  }, [reload, say]);
+
+  const counts = useMemo(() => {
+    const m: Record<string, number> = {};
+    sessions.forEach((s) => { if (s.folder_id) m[s.folder_id] = (m[s.folder_id] ?? 0) + 1; });
+    return m;
+  }, [sessions]);
+
+  const visible = useMemo(
+    () => (activeFolder ? sessions.filter((s) => s.folder_id === activeFolder) : sessions),
+    [sessions, activeFolder]
+  );
+
+  async function signOut() {
+    if (demo) { window.location.href = window.location.pathname; return; }
+    await supabase?.auth.signOut();
+    setPhase('login');
+  }
+
+  async function addFolder() {
+    try {
+      const f = await store.createFolder(folderName);
+      setFolderName(''); setFolderOpen(false);
+      await reload(); setActiveFolder(f.id); say('أُنشئ المجلد.', 'ok');
+    } catch (e: any) { say(e?.message ?? 'تعذّر إنشاء المجلد', 'err'); }
+  }
+
+  async function addSession(input: store.NewSessionInput) {
+    setBusy(true);
+    try {
+      await store.createSession(input);
+      await reload(); setNewOpen(false);
+      say('أُنشئت الجلسة وحُفظت. محرّك الجولات في البوابة ٣.', 'ok');
+    } finally { setBusy(false); }
+  }
+
+  if (phase === 'loading') {
+    return (
+      <div className="wrap" style={{ paddingTop: 80 }}>
+        <div className="skel" style={{ maxWidth: 420, margin: '0 auto 14px' }} />
+        <div className="skel" style={{ maxWidth: 640, margin: '0 auto' }} />
+      </div>
+    );
+  }
+  if (phase === 'login') return <Login />;
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="wrap topbar-in">
+          <div className="brand">
+            <div className="crest">م</div>
+            <b>مجلس الذكاء الاصطناعي</b>
+            {demo && <span className="demo-badge">معاينة محلية</span>}
+          </div>
+          <span className="who" dir="ltr">{demo ? 'وضع المعاينة بدون تسجيل دخول' : email}</span>
+          <button className="btn small ghost" onClick={signOut}>{demo ? 'خروج من المعاينة' : 'خروج'}</button>
+        </div>
+      </header>
+
+      <main className="wrap" style={{ paddingBottom: 110 }}>
+        <section className="hero">
+          <h2>المجلدات والجلسات</h2>
+          <p>كل جلسة تبدأ بطلب منك، لا تلقائيًا. اختر مجلدًا ثم ابدأ جلسة جديدة.</p>
+          <div className="hero-row">
+            <button className="btn primary" onClick={() => setNewOpen(true)}>＋ جلسة جديدة</button>
+            <button className="btn ghost" onClick={() => setFolderOpen(true)}>مجلد جديد</button>
+            <span className="chip">{sessions.length} جلسة</span>
+          </div>
+        </section>
+
+        <div className="folderbar" role="tablist" aria-label="المجلدات">
+          <button className="folder" role="tab" aria-current={activeFolder === null} onClick={() => setActiveFolder(null)}>
+            الكل <span className="count">{sessions.length}</span>
+          </button>
+          {folders.map((f) => (
+            <button key={f.id} className="folder" role="tab" aria-current={activeFolder === f.id} onClick={() => setActiveFolder(f.id)}>
+              {f.name} <span className="count">{counts[f.id] ?? 0}</span>
+              <span role="button" aria-label={`حذف ${f.name}`} style={{ opacity: 0.55, paddingInlineStart: 2 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirm({
+                        text: `حذف مجلد «${f.name}»؟ الجلسات بداخله تبقى لكن بلا مجلد.`,
+                        run: async () => { await store.deleteFolder(f.id); await reload(); if (activeFolder === f.id) setActiveFolder(null); say('حُذف المجلد.', 'ok'); }
+                      });
+                    }}>✕</span>
+            </button>
+          ))}
+          <button className="folder add" role="tab" aria-current={false} onClick={() => setFolderOpen(true)}>＋ مجلد</button>
+        </div>
+
+        {visible.length === 0 ? (
+          <div className="empty">
+            لا توجد جلسات هنا بعد.
+            <div style={{ marginTop: 12 }}>
+              <button className="btn" onClick={() => setNewOpen(true)}>ابدأ أول جلسة</button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid">
+            {visible.map((s) => (
+              <article key={s.id} className="card">
+                <h3>{s.title || s.task_text.slice(0, 60)}</h3>
+                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                  {s.task_text}
+                </p>
+                <div className="meta">
+                  <span className="chip gold">{s.rounds} {s.rounds === 1 ? 'جولة' : 'جولات'}</span>
+                  <span className="chip">{s.member_keys.length} أعضاء</span>
+                  <span className="chip">{s.status === 'draft' ? 'مسودة' : s.status === 'done' ? 'مكتملة' : 'جارية'}</span>
+                  <span className="chip">{fmt(s.created_at)}</span>
+                </div>
+                <div className="meta">
+                  {s.member_keys.map((k) => {
+                    const m = MEMBERS.find((x) => x.key === k);
+                    return m ? <span key={k} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span> : null;
+                  })}
+                </div>
+                <div className="card-actions">
+                  <button className="btn small" disabled title="محرّك الجولات يُبنى في البوابة ٣">فتح الجلسة</button>
+                  <button className="btn small danger" onClick={() => setConfirm({
+                    text: 'حذف هذه الجلسة نهائيًا؟',
+                    run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
+                  })}>حذف</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </main>
+
+      <button className="fab" onClick={() => setNewOpen(true)} aria-label="جلسة جديدة">＋ جلسة جديدة</button>
+
+      {newOpen && (
+        <NewSessionSheet
+          folders={folders}
+          presets={presets}
+          defaultFolderId={activeFolder}
+          onClose={() => setNewOpen(false)}
+          onCreate={addSession}
+          onSavePreset={async (name, keys) => {
+            try { await store.savePreset(name, keys); await reload(); say('حُفظت التشكيلة.', 'ok'); }
+            catch (e: any) { say(e?.message ?? 'تعذّر حفظ التشكيلة', 'err'); }
+          }}
+        />
+      )}
+
+      {folderOpen && (
+        <Sheet title="مجلد جديد" onClose={() => setFolderOpen(false)}>
+          <label className="field">
+            <span className="lbl">اسم المجلد</span>
+            <input className="input" value={folderName} onChange={(e) => setFolderName(e.target.value)}
+                   placeholder="مثال: قنوات يوتيوب" autoFocus />
+          </label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn primary" onClick={addFolder} disabled={!folderName.trim()}>إنشاء</button>
+            <button className="btn ghost" onClick={() => setFolderOpen(false)}>إلغاء</button>
+          </div>
+        </Sheet>
+      )}
+
+      {confirm && (
+        <Confirm text={confirm.text} onClose={() => setConfirm(null)}
+                 onConfirm={async () => { const run = confirm.run; setConfirm(null); try { await run(); } catch (e: any) { say(e?.message ?? 'تعذّرت العملية', 'err'); } }} />
+      )}
+
+      {toast && <div className="toast"><div className={toast.kind ?? ''}>{toast.msg}</div></div>}
+      {busy && <div className="toast"><div>جارٍ الحفظ…</div></div>}
+    </>
+  );
+}
