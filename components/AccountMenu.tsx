@@ -55,7 +55,7 @@ export function AccountMenu({ email = null, onSignOut, demo }: { email?: string 
           </div>
           <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '8px 0' }} />
           {!confirmOut ? (
-            <button className="btn small wide danger" onClick={() => setConfirmOut(true)}>{demo ? 'الخروج من المعاينة' : 'تسجيل الخروج من الحساب'}</button>
+            <button className="signout-link" onClick={() => setConfirmOut(true)}>{demo ? 'الخروج من المعاينة' : 'تسجيل الخروج من الحساب'}</button>
           ) : (
             <div className="signout-confirm">
               <p className="signout-warn">تأكيد: تسجيل الخروج من هذا الجهاز؟</p>
