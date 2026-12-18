@@ -27,6 +27,10 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
 
   if (body.op === 'claim') {
+    // استعادة المهام المعلقة: أي مهمة running بلا نبضة منذ ٥ دقائق ترجع للطابور
+    const staleCutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    await db.from('jobs').update({ status: 'queued', lease_token: null, started_at: null })
+      .eq('status', 'running').lt('heartbeat_at', staleCutoff);
     const limit = Math.min(Number(body.limit) || 1, 5);
     const { data: jobs, error } = await db
       .from('jobs').select('id,session_id,round_id,member_key,kind,prompt,attachment_id')
