@@ -32,12 +32,15 @@ Deno.serve(async (req) => {
     await db.from('jobs').update({ status: 'queued', lease_token: null, started_at: null })
       .eq('status', 'running').lt('heartbeat_at', staleCutoff);
     const limit = Math.min(Number(body.limit) || 1, 5);
-    const { data: prefRows } = await db.from('prompt_prefixes').select('member_key,prefix');
+    const { data: prefRows, error: prefErr } = await db.from('prompt_prefixes').select('member_key,prefix');
+    if (prefErr) return json({ error: 'prompt_prefixes read failed: ' + prefErr.message }, 500);
     const prefixMap = new Map<string, string>((prefRows ?? []).map((r: any) => [r.member_key, r.prefix]));
     const { data: jobs, error } = await db
       .from('jobs').select('id,session_id,round_id,member_key,kind,prompt,attachment_id')
       .eq('status', 'queued').order('created_at').limit(limit);
     if (error) return json({ error: error.message }, 500);
+    const missing = [...new Set((jobs ?? []).filter((j: any) => !prefixMap.get(j.member_key)).map((j: any) => j.member_key as string))];
+    if (missing.length) return json({ error: 'missing context card for members: ' + missing.join(', ') + ' - nothing claimed' }, 500);
     const out = [];
     for (const j of jobs ?? []) {
       const lease = crypto.randomUUID();
