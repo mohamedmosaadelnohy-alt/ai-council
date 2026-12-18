@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { isDemo } from './store';
+import { isDemo, createSession, type NewSessionInput } from './store';
 import { MEMBERS } from './types';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
@@ -12,6 +12,11 @@ function demoState(id: string): DemoState {
   if (typeof window === 'undefined') return { rounds: [], messages: [], attachments: [], report: null };
   const raw = localStorage.getItem(DKEY(id));
   if (raw) { try { return JSON.parse(raw); } catch { /* ignore */ } }
+  if (id !== 's1') {
+    const empty: DemoState = { rounds: [], messages: [], attachments: [], report: null };
+    localStorage.setItem(DKEY(id), JSON.stringify(empty));
+    return empty;
+  }
   const r0: Round = { id: 'r0', session_id: id, idx: 0, kind: 'round0', started_at: now(), closed_at: null };
   const r1: Round = { id: 'r1', session_id: id, idx: 1, kind: 'debate', started_at: now(), closed_at: null };
   const seed: DemoState = {
@@ -96,7 +101,19 @@ export async function getReport(id: string): Promise<string | null> {
 export async function startEngine(session: SessionRow): Promise<void> {
   const rounds = await getRounds(session.id);
   if (rounds.length) return;
-  if (isDemo()) { demoState(session.id); return; }
+  if (isDemo()) {
+    const st = demoState(session.id);
+    if (!st.rounds.length) {
+      st.rounds.push({ id: 'r0', session_id: session.id, idx: 0, kind: 'round0', started_at: now(), closed_at: null });
+      demoWrite(session.id, st);
+    }
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      const row = (db.sessions || []).find((x: SessionRow) => x.id === session.id);
+      if (row) { row.status = 'running'; row.started_at = now(); localStorage.setItem('ai-council-demo-v1', JSON.stringify(db)); }
+    } catch { /* ignore */ }
+    return;
+  }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
   const { data: r, error } = await supabase.from('rounds')
     .insert({ session_id: session.id, idx: 0, kind: 'round0', started_at: now() })
@@ -265,4 +282,11 @@ export async function saveReport(sessionId: string, markdown: string): Promise<v
   const { error } = await supabase.from('reports').insert({ session_id: sessionId, markdown, generated_by: 'gemini', version: 1 });
   if (error) throw error;
   await supabase.from('sessions').update({ status: 'done', completed_at: now() }).eq('id', sessionId);
+}
+
+/** إنشاء الجلسة وبدء الجولة ٠ في خطوة واحدة: الحالة running + started_at + مهام كل عضو. */
+export async function createAndStart(input: NewSessionInput): Promise<SessionRow> {
+  const row = await createSession(input);
+  await startEngine({ ...row, member_keys: input.member_keys });
+  return row;
 }

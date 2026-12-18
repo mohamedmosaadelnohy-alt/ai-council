@@ -6,6 +6,7 @@ import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
+import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { MEMBERS } from '@/lib/types';
 import type { Folder, Preset, SessionRow } from '@/lib/types';
@@ -104,10 +105,15 @@ export default function Page() {
   async function addSession(input: store.NewSessionInput) {
     setBusy(true);
     try {
-      await store.createSession(input);
-      await reload(); setNewOpen(false);
-      say('أُنشئت الجلسة وحُفظت. محرّك الجولات في البوابة ٣.', 'ok');
-    } finally { setBusy(false); }
+      const row = await store2.createAndStart(input);
+      setNewOpen(false);
+      const suffix = store.isDemo() ? '&demo=1' : '';
+      window.location.href = `/session/?id=${row.id}${suffix}`;
+    } catch (e: any) {
+      setBusy(false);
+      say(e?.message ?? 'تعذّر إنشاء الجلسة', 'err');
+      throw e;
+    }
   }
 
   if (phase === 'loading') {
