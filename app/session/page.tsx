@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import type { SessionRow } from '@/lib/types';
 import type { Attachment, Msg, Round } from '@/lib/types2';
 import * as store2 from '@/lib/store2';
+import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { isDemo } from '@/lib/store';
 
 type Mode = 'full' | 'chat';
@@ -154,8 +155,8 @@ export default function SessionPage() {
 
       <main className="wrap" style={{ paddingBottom: 110 }}>
         <section className="hero">
-          <h2>{session.title || 'جلسة بلا عنوان'}</h2>
-          {session.task_text.trim() !== (session.title || '').trim() && <p>{session.task_text}</p>}
+          <h2>{isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان')}</h2>
+          {!isDerivedTitle(session.title, session.task_text) && <p>{session.task_text}</p>}
           <div className="hero-row">
             <span className="chip gold">{session.rounds} جولات</span>
             <span className="chip">{session.member_keys.length} أعضاء</span>
@@ -264,14 +265,12 @@ export default function SessionPage() {
           </div>
         )}
 
-        {rounds.length > 0 && (
+        {rounds.length > 0 && answersInRound.size > 0 && (
           <div className="card no-print" style={{ marginTop: 14 }}>
             <div className="round-tools">
               {canNext && <button className="btn primary" onClick={() => nextRound()} disabled={busy}>الجولة التالية ({currentRound!.idx + 1})</button>}
-              {answersInRound.size > 0 && <>
-                <button className="btn" onClick={() => { setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
-                <button className="btn" onClick={() => { setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
-              </>}
+              <button className="btn" onClick={() => { setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
+              <button className="btn" onClick={() => { setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
               {complete && currentRound!.idx >= session.rounds && <button className="btn primary" onClick={makeReport} disabled={busy}>أنشئ التقرير النهائي</button>}
               {report && <button className="btn ghost" onClick={() => window.print()}>تصدير PDF</button>}
             </div>

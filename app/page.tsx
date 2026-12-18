@@ -6,6 +6,7 @@ import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
+import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { MEMBERS } from '@/lib/types';
 import type { Folder, Preset, SessionRow } from '@/lib/types';
 
@@ -174,8 +175,8 @@ export default function Page() {
           <div className="grid">
             {visible.map((s) => (
               <article key={s.id} className="card">
-                <h3>{s.title || s.task_text.slice(0, 60)}</h3>
-                {s.task_text.trim() !== s.title.trim() && (
+                <h3>{isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title}</h3>
+                {!isDerivedTitle(s.title, s.task_text) && (
                   <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                     {s.task_text}
                   </p>

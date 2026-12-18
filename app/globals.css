@@ -143,9 +143,9 @@ a{color:var(--blue)}
 .member .dot{width:9px;height:9px;border-radius:50%;background:var(--mc,var(--gold));opacity:.9}
 .member[aria-pressed="false"] .dot{background:var(--faint)}
 .member .tick{font-size:10px;color:var(--ok)}
-.members.memberstrip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px;margin-inline:-2px}
+.members.memberstrip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 6px 6px;margin-inline:0;scroll-padding-inline:8px}
 .members.memberstrip::-webkit-scrollbar{display:none}
-.members.memberstrip .member{flex:0 0 auto}
+.members.memberstrip .member{flex:0 0 auto;margin-inline-start:0}
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:10px;padding:8px 0;font-size:12.5px;cursor:pointer;font-weight:600}

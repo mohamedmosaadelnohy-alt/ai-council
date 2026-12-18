@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { Folder, Preset, SessionRow } from './types';
+import { deriveTitle } from './title';
 
 export type NewSessionInput = {
   folder_id: string | null;
@@ -89,7 +90,7 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
   if (isDemo()) {
     const db = demoRead();
     const row: SessionRow = {
-      id: uid(), folder_id: input.folder_id, title: input.title || input.task_text.slice(0, 60),
+      id: uid(), folder_id: input.folder_id, title: input.title || deriveTitle(input.task_text),
       task_text: input.task_text, rounds: input.rounds, member_keys: input.member_keys,
       status: 'draft', created_at: now(), updated_at: now()
     };
@@ -100,7 +101,7 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
     .from('sessions')
     .insert({
       folder_id: input.folder_id,
-      title: input.title || input.task_text.slice(0, 60),
+      title: input.title || deriveTitle(input.task_text),
       task_text: input.task_text,
       rounds: input.rounds,
       member_keys: input.member_keys,
