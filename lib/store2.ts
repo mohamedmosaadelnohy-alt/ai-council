@@ -109,13 +109,22 @@ export async function startEngine(session: SessionRow): Promise<void> {
   );
 }
 
-export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null): string {
+const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
+
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string };
+
+export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
+  const strict = opts.honesty === 'strict';
   const base = `المهمة: ${session.task_text}`;
+  const rules = strict
+    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
+    : ANTI_SYCOPHANCY;
+  const guidance = opts.guidance ? `\nتوجيه المستخدم لهذه الجولة: ${opts.guidance}` : '';
   if (kind === 'round0') {
-    return `${base}\n\nهذه جولة الرأي المستقل. اكتب رأيك دون الاطلاع على آراء الأعضاء الآخرين. أرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).`;
+    return `${base}\n\n${rules}${guidance}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).`;
   }
   const priorText = (prior ?? []).map((m) => `• ${m.member_key}: ${m.content}`).join('\n');
-  return `${base}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
+  return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
 }
 
 export async function submitAnswer(sessionId: string, roundId: string, memberKey: string, content: string, sources: string[] = [], mode: 'manual' | 'browser' = 'manual'): Promise<void> {
@@ -135,13 +144,13 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
   await supabase.from('audit_log').insert({ session_id: sessionId, actor: 'user', action: 'answer_recorded', detail: { member: memberKey, round: roundId, mode } });
 }
 
-export async function addRound(session: SessionRow, idx: number, prior: Msg[]): Promise<string> {
+export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
   if (isDemo()) { const st = demoState(session.id); st.rounds.push({ id: 'r' + idx, session_id: session.id, idx, kind: 'debate', started_at: now(), closed_at: null }); demoWrite(session.id, st); return 'r' + idx; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
   const { data, error } = await supabase.from('rounds').insert({ session_id: session.id, idx, kind: 'debate', started_at: now() }).select('id').single();
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
-  const prompt = buildPrompt(session, 'debate', prior);
+  const prompt = buildPrompt(session, 'debate', prior, opts);
   await supabase.from('jobs').insert(
     session.member_keys.map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued' }))
   );

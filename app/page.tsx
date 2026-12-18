@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Login } from '@/components/Login';
 import { NewSessionSheet } from '@/components/NewSessionSheet';
 import { Confirm, Sheet } from '@/components/Sheet';
+import { AccountMenu } from '@/components/AccountMenu';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
 import { MEMBERS } from '@/lib/types';
@@ -29,6 +30,7 @@ export default function Page() {
   const [confirm, setConfirm] = useState<{ text: string; run: () => Promise<void> } | null>(null);
   const [toast, setToast] = useState<{ msg: string; kind?: 'ok' | 'err' } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
 
   const say = useCallback((msg: string, kind?: 'ok' | 'err') => {
     setToast({ msg, kind });
@@ -126,8 +128,7 @@ export default function Page() {
             <b>مجلس الذكاء الاصطناعي</b>
             {demo && <span className="demo-badge">معاينة محلية</span>}
           </div>
-          <span className="who" dir="ltr">{demo ? 'وضع المعاينة بدون تسجيل دخول' : email}</span>
-          <button className="btn small ghost" onClick={signOut}>{demo ? 'خروج من المعاينة' : 'خروج'}</button>
+          <AccountMenu email={email} onSignOut={signOut} demo={demo} />
         </div>
       </header>
 
@@ -190,11 +191,22 @@ export default function Page() {
                   })}
                 </div>
                 <div className="card-actions">
-                  <a className="btn small" href={`/session/?id=${s.id}`}>فتح الجلسة</a>
-                  <button className="btn small danger" onClick={() => setConfirm({
-                    text: 'حذف هذه الجلسة نهائيًا؟',
-                    run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
-                  })}>حذف</button>
+                  <a className="btn primary small" href={`/session/?id=${s.id}`}>فتح الجلسة</a>
+                  <span className="grow" />
+                  <div className="kebab">
+                    <button aria-label="خيارات الجلسة" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋮</button>
+                    {menuFor === s.id && (
+                      <div className="kebab-menu" role="menu">
+                        <button role="menuitem" onClick={() => {
+                          setMenuFor(null);
+                          setConfirm({
+                            text: `حذف جلسة «${s.title || 'بدون عنوان'}» نهائيًا؟ لا يمكن التراجع.`,
+                            run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
+                          });
+                        }}>حذف الجلسة</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}
