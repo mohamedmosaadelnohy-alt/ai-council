@@ -49,9 +49,9 @@ export function Attachments({ sessionId, items, onChange, say }: {
         <h3 style={{ margin: 0 }}>المرفقات والمراجعة المزدوجة</h3>
         <span className="chip">{items.length}</span>
         <span style={{ flex: 1 }} />
-        <button className="btn small ghost" disabled={busy} onClick={() => guard(async () => {
+        {items.length > 0 && <button className="btn small ghost" disabled={busy} onClick={() => guard(async () => {
           const n = await store2.cleanupAttachments(sessionId); say(`نُظّفت ملفات ${n} مرفق. النص المعتمد باقٍ.`, 'ok');
-        }, 'تم التنظيف')}>تنظيف المرفقات وتوفير المساحة</button>
+        }, 'تم التنظيف')}>تنظيف المرفقات وتوفير المساحة</button>}
       </div>
 
       <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -62,7 +62,7 @@ export function Attachments({ sessionId, items, onChange, say }: {
           e.target.value = '';
         }} />
         <input className="input" style={{ maxWidth: 190 }} placeholder="اسم الرابط أو الفيديو" value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
-        <input className="input" style={{ maxWidth: 240 }} dir="ltr" placeholder="https://drive.google.com/… أو youtube" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
+        <input className="input" style={{ maxWidth: 240 }} dir="ltr" placeholder="رابط Drive أو YouTube" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
         <button className="btn small ghost" disabled={busy || !linkUrl.trim()} onClick={() => guard(async () => {
           const isVideo = /youtu|drive\.google|vimeo/i.test(linkUrl);
           await store2.addLinkAttachment(sessionId, { kind: isVideo ? 'video' : 'link', source: /youtu/i.test(linkUrl) ? 'youtube' : /drive/i.test(linkUrl) ? 'drive' : 'link', title: linkTitle || linkUrl, url: linkUrl });

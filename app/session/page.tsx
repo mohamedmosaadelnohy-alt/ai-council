@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { Attachments } from '@/components/Attachments';
 import { Sheet } from '@/components/Sheet';
 import { memberByKey } from '@/lib/types';
+import { AccountMenu } from '@/components/AccountMenu';
+import { supabase } from '@/lib/supabase';
 import type { SessionRow } from '@/lib/types';
 import type { Attachment, Msg, Round } from '@/lib/types2';
 import * as store2 from '@/lib/store2';
@@ -81,6 +83,7 @@ export default function SessionPage() {
     msgs.filter((m) => m.round_id === currentRound.id).forEach((m) => map.set(m.member_key, m));
     return map;
   }, [msgs, currentRound]);
+  const answeredEarlier = useCallback((k: string) => msgs.some((m) => m.member_key === k), [msgs]);
   const complete = session ? session.member_keys.every((k) => answersInRound.has(k)) : false;
   const canNext = complete && currentRound && session ? currentRound.idx < session.rounds : false;
   const suggestion = useMemo(() => (session ? suggestMode(session.task_text, session.rounds) : 'full'), [session]);
@@ -142,13 +145,17 @@ export default function SessionPage() {
         <div className="wrap topbar-in">
           <div className="brand"><div className="crest">م</div>{demo && <span className="demo-badge">معاينة محلية</span>}</div>
           <Link className="btn small ghost" href="/">رجوع</Link>
+          <AccountMenu email={null} demo={demo} onSignOut={async () => {
+            if (demo) { window.location.href = '/'; return; }
+            await supabase?.auth.signOut(); window.location.href = '/';
+          }} />
         </div>
       </header>
 
       <main className="wrap" style={{ paddingBottom: 110 }}>
         <section className="hero">
           <h2>{session.title || 'جلسة بلا عنوان'}</h2>
-          <p>{session.task_text}</p>
+          {session.task_text.trim() !== (session.title || '').trim() && <p>{session.task_text}</p>}
           <div className="hero-row">
             <span className="chip gold">{session.rounds} جولات</span>
             <span className="chip">{session.member_keys.length} أعضاء</span>
@@ -167,7 +174,10 @@ export default function SessionPage() {
           <div className="suggest">
             <span className="chip gold">اقتراح</span>
             <span><b>Gemini Pro</b>: وضع {MODE_LABEL[suggestion]} أنسب لموضوع الجلسة.</span>
-            <button className="btn small primary" onClick={() => switchMode(suggestion)}>موافق</button>
+            <button className="btn small primary" onClick={() => {
+              switchMode(suggestion); setDismissed(true);
+              say('تم التحويل إلى وضع ' + MODE_LABEL[suggestion], 'ok');
+            }}>موافق</button>
             <button className="x" aria-label="إخفاء الاقتراح" onClick={() => setDismissed(true)}>✕</button>
           </div>
         )}
@@ -181,13 +191,14 @@ export default function SessionPage() {
           <span className="hint">تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</span>
         </div>
 
-        <div className="members" style={{ margin: '12px 0' }}>
+        <div className="members memberstrip" style={{ margin: '12px 0' }}>
           {session.member_keys.map((k) => {
             const m = memberByKey(k); if (!m) return null;
             const has = answersInRound.has(k);
+            const label = has ? 'ردّ في هذه الجولة' : (answeredEarlier(k) ? 'ردّ في جولة سابقة' : 'بانتظار الوكيل');
             return (
               <span key={k} className="member" style={{ ['--mc' as any]: m.color }} aria-pressed={has}>
-                <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{has ? 'ردّ' : 'بانتظار الوكيل'}</span>
+                <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{label}</span>
               </span>
             );
           })}
@@ -257,8 +268,10 @@ export default function SessionPage() {
           <div className="card no-print" style={{ marginTop: 14 }}>
             <div className="round-tools">
               {canNext && <button className="btn primary" onClick={() => nextRound()} disabled={busy}>الجولة التالية ({currentRound!.idx + 1})</button>}
-              <button className="btn" onClick={() => { setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
-              <button className="btn" onClick={() => { setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
+              {answersInRound.size > 0 && <>
+                <button className="btn" onClick={() => { setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
+                <button className="btn" onClick={() => { setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
+              </>}
               {complete && currentRound!.idx >= session.rounds && <button className="btn primary" onClick={makeReport} disabled={busy}>أنشئ التقرير النهائي</button>}
               {report && <button className="btn ghost" onClick={() => window.print()}>تصدير PDF</button>}
             </div>

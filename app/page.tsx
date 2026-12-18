@@ -175,9 +175,11 @@ export default function Page() {
             {visible.map((s) => (
               <article key={s.id} className="card">
                 <h3>{s.title || s.task_text.slice(0, 60)}</h3>
-                <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {s.task_text}
-                </p>
+                {s.task_text.trim() !== s.title.trim() && (
+                  <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    {s.task_text}
+                  </p>
+                )}
                 <div className="meta">
                   <span className="chip gold">{s.rounds} {s.rounds === 1 ? 'جولة' : 'جولات'}</span>
                   <span className="chip">{s.member_keys.length} أعضاء</span>
@@ -213,8 +215,6 @@ export default function Page() {
           </div>
         )}
       </main>
-
-      <button className="fab" onClick={() => setNewOpen(true)} aria-label="جلسة جديدة">＋ جلسة جديدة</button>
 
       {newOpen && (
         <NewSessionSheet
