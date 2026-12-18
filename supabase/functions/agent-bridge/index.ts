@@ -32,6 +32,8 @@ Deno.serve(async (req) => {
     await db.from('jobs').update({ status: 'queued', lease_token: null, started_at: null })
       .eq('status', 'running').lt('heartbeat_at', staleCutoff);
     const limit = Math.min(Number(body.limit) || 1, 5);
+    const { data: prefRows } = await db.from('prompt_prefixes').select('member_key,prefix');
+    const prefixMap = new Map<string, string>((prefRows ?? []).map((r: any) => [r.member_key, r.prefix]));
     const { data: jobs, error } = await db
       .from('jobs').select('id,session_id,round_id,member_key,kind,prompt,attachment_id')
       .eq('status', 'queued').order('created_at').limit(limit);
@@ -42,7 +44,8 @@ Deno.serve(async (req) => {
       const { data: updated } = await db.from('jobs')
         .update({ status: 'running', lease_token: lease, attempts: (j as any).attempts ?? 1, started_at: new Date().toISOString(), heartbeat_at: new Date().toISOString() })
         .eq('id', j.id).eq('status', 'queued').select('id').maybeSingle();
-      if (updated) out.push({ ...j, lease_token: lease });
+      const pfx = prefixMap.get((j as any).member_key);
+      if (updated) out.push({ ...j, prompt: pfx ? pfx + '\n\n' + (j as any).prompt : (j as any).prompt, lease_token: lease });
     }
     return json({ jobs: out });
   }
