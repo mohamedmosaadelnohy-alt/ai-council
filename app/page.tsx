@@ -190,7 +190,7 @@ export default function Page() {
                   })}
                 </div>
                 <div className="card-actions">
-                  <button className="btn small" disabled title="محرّك الجولات يُبنى في البوابة ٣">فتح الجلسة</button>
+                  <a className="btn small" href={`/session/?id=${s.id}`}>فتح الجلسة</a>
                   <button className="btn small danger" onClick={() => setConfirm({
                     text: 'حذف هذه الجلسة نهائيًا؟',
                     run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }

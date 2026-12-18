@@ -7,6 +7,10 @@ export type SessionRow = {
   rounds: number;
   member_keys: string[];
   status: 'draft' | 'running' | 'done' | string;
+  template_key?: string | null;
+  current_round?: number;
+  started_at?: string | null;
+  completed_at?: string | null;
   created_at: string;
   updated_at: string;
 };

@@ -142,3 +142,12 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
   .topbar .brand b{font-size:13px}
   .who{max-width:130px}
 }
+.report-body{white-space:pre-wrap;font-size:13px;line-height:1.9;color:#dbe4f2;font-family:var(--font);margin:0}
+@media print{
+  body{background:#fff;color:#111}
+  .topbar,.fab,.no-print,.toast{display:none!important}
+  .wrap{max-width:none;padding:0}
+  .card{background:#fff;border:0;box-shadow:none;padding:0}
+  .report-body{color:#111;font-size:12pt}
+  .hero p{color:#333}
+}

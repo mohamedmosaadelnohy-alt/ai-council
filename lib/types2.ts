@@ -1,0 +1,17 @@
+export type Round = { id: string; session_id: string; idx: number; kind: string; started_at: string | null; closed_at: string | null };
+export type Msg = {
+  id: string; session_id: string; round_id: string | null; member_key: string;
+  role: string; content: string; sources: any; confidence: string | null;
+  source_mode: string; captured_at: string;
+};
+export type Attachment = {
+  id: string; session_id: string; kind: string; source: string; title: string | null;
+  url: string | null; storage_path: string | null; mime_type: string | null; size_bytes: number | null;
+  status: string; instinct_transcript: string | null; gemini_review: string | null; final_text: string | null;
+  auto_approve_at: string | null; timer_paused: boolean; approved_at: string | null;
+  approved_by: string | null; cleaned_at: string | null; created_at: string;
+};
+export type Job = {
+  id: string; session_id: string; round_id: string | null; member_key: string | null;
+  kind: string; status: string; prompt: string; created_at: string;
+};

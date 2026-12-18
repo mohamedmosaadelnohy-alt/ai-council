@@ -5,6 +5,7 @@ import { MEMBERS } from '@/lib/types';
 import type { Folder, Preset } from '@/lib/types';
 import type { NewSessionInput } from '@/lib/store';
 import { useSpeech } from '@/lib/useSpeech';
+import { TEMPLATES } from '@/lib/templates';
 
 export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, onCreate, onSavePreset }: {
   folders: Folder[];
@@ -63,6 +64,18 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
 
   return (
     <Sheet title="جلسة جديدة" onClose={onClose}>
+      <div className="field">
+        <span className="lbl">قالب جاهز</span>
+        <div className="presets">
+          {TEMPLATES.map((t) => (
+            <button key={t.key} type="button" className="btn small ghost" title={t.desc}
+                    onClick={() => { setTask(t.task); baseRef.current = t.task; setRounds(t.rounds); setKeys(t.members); }}>
+              {t.name}
+            </button>
+          ))}
+        </div>
+        <span className="hint">القالب يملأ المهمة والجولات والأعضاء، وتعدّلها بعدها كما تريد.</span>
+      </div>
       <label className="field">
         <span className="lbl">المهمة <span className="req">*</span></span>
         <div className="mic-row">
