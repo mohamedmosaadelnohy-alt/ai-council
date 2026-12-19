@@ -25,15 +25,18 @@ function Countdown({ at, paused, onDone }: { at: string | null; paused: boolean;
   return <span className="chip gold">{paused ? 'العدّاد موقوف · ' : 'اعتماد تلقائي بعد '}{left} ث</span>;
 }
 
-export function Attachments({ sessionId, items, onChange, say }: {
+export function Attachments({ sessionId, items, onChange, say, open, onToggle }: {
   sessionId: string; items: Attachment[]; onChange: () => void; say: (m: string, k?: 'ok' | 'err') => void;
+  open?: boolean; onToggle?: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [linkTitle, setLinkTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [searchQ, setSearchQ] = useState('');
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const isOpen = open ?? openState;
+  const toggle = onToggle ?? (() => setOpenState((v) => !v));
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
 
@@ -45,14 +48,14 @@ export function Attachments({ sessionId, items, onChange, say }: {
   }
 
   return (
-    <section className={`collapse${open ? ' open' : ''}`}>
-      <button className="collapse-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+    <section id="attachments" className={`collapse${isOpen ? ' open' : ''}`}>
+      <button className="collapse-head" aria-expanded={isOpen} onClick={toggle}>
         <h3>المرفقات والمراجعة المزدوجة</h3>
         <span className="chip">{items.length}</span>
         <span className="chev">⌄</span>
       </button>
 
-      {open && (
+      {isOpen && (
       <div className="collapse-body">
         {items.length > 0 && <div style={{ display: 'flex', marginBottom: 10 }}>
           <button className="btn small ghost" disabled={busy} onClick={() => guard(async () => {
