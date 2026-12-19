@@ -797,3 +797,31 @@ body{background-image:
 .share-done .tick{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:26px;
   color:var(--gold);background:var(--goldbg);border:1px solid rgba(226,181,103,.45)}
 .share-done b{font-size:16px}
+
+/* Markdown جوه كروت الردود — RTL، بلا رموز خام */
+.md{white-space:normal;line-height:1.75;color:var(--text);word-break:break-word;text-align:start}
+.md > *:first-child{margin-top:0}
+.md > *:last-child{margin-bottom:0}
+.md .md-p{margin:0 0 10px}
+.md .md-h{margin:14px 0 6px;font-weight:700;line-height:1.55;color:var(--text);letter-spacing:0}
+.md .md-h1{font-size:1.12em}
+.md .md-h2{font-size:1.06em;color:var(--gold)}
+.md .md-h3,.md .md-h4,.md .md-h5,.md .md-h6{font-size:1em;color:var(--gold)}
+.md strong{font-weight:700;color:var(--text)}
+.md em{font-style:normal;color:var(--muted)}
+.md .md-ul,.md .md-ol{margin:4px 0 10px;padding-inline-start:18px;display:flex;flex-direction:column;gap:5px}
+.md .md-ul{list-style:disc}
+.md .md-ol{list-style:arabic-indic}
+.md .md-ul li,.md .md-ol li{line-height:1.7;padding-inline-start:2px}
+.md .md-ul li::marker,.md .md-ol li::marker{color:var(--gold)}
+.md .md-q{margin:8px 0;padding:7px 12px;border-inline-start:3px solid rgba(226,181,103,.45);
+  background:rgba(255,255,255,.03);border-radius:8px;color:var(--muted)}
+.md .md-hr{border:0;height:1px;background:var(--line2);margin:14px 0}
+.md a{color:var(--gold);text-decoration:underline;text-underline-offset:2px;word-break:break-all}
+.md .md-code-in{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;direction:ltr;
+  background:rgba(255,255,255,.07);border-radius:5px;padding:1px 5px;unicode-bidi:embed}
+.md .md-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;direction:ltr;text-align:left;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:9px 11px;
+  overflow-x:auto;margin:8px 0;white-space:pre}
+[data-theme="warm"] .md .md-q{background:rgba(0,0,0,.03)}
+[data-theme="warm"] .md .md-code-in,[data-theme="warm"] .md .md-code{background:rgba(0,0,0,.05)}

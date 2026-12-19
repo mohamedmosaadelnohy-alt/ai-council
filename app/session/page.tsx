@@ -15,6 +15,7 @@ import { LockButton } from '@/components/LockButton';
 import { MemberLogo } from '@/components/MemberLogo';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
+import { Markdown, plain, cardParts } from '@/lib/md';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
 
 type Honesty = 'balanced' | 'strict';
@@ -61,14 +62,6 @@ function headline(text: string): string {
   const cut = head.slice(0, 90);
   const sp = cut.lastIndexOf(' ');
   return (sp > 40 ? cut.slice(0, sp) : cut).replace(/[\s،,.;:]+$/, '') + '…';
-}
-/** نشيل أول جملة من الجسم لو هي نفسها العنوان، عشان ما تتكررش */
-function bodyText(text: string, head: string): string {
-  const flat = (text || '').replace(/\s+/g, ' ').trim();
-  if (!head) return flat;
-  const h = head.replace(/…$/, '').trim();
-  if (h && flat.startsWith(h)) return flat.slice(h.length).replace(/^[\s،,.;:]+/, '');
-  return flat;
 }
 const excerpt = (text: string, n = 56) => {
   const flat = (text || '').replace(/\s+/g, ' ').trim();
@@ -193,7 +186,7 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onTog
 
   if (!m) return null;
   const sources: string[] = msg && Array.isArray(msg.sources) ? msg.sources : [];
-  const head = msg ? headline(msg.content) : '';
+  const parts = msg ? cardParts(msg.content) : { title: '', body: '' };
   return (
     <article className={`gcard${isActive ? ' on' : ''}${expanded ? ' expanded' : ''}`} style={{ ['--mc' as any]: m.color }}>
       <header className="gcard-h">
@@ -207,11 +200,11 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onTog
       {msg ? (
         <>
           <div className="gcard-scroll" ref={bodyRef}>
-            <h4 className="gcard-title">{head}</h4>
-            {bodyText(msg.content, head) ? (
+            <h4 className="gcard-title">{parts.title}</h4>
+            {parts.body ? (
               <details className="acc" open>
                 <summary><span>✓</span> الرؤية الأساسية</summary>
-                <div className="acc-b">{bodyText(msg.content, head)}</div>
+                <Markdown className="acc-b" text={parts.body} />
               </details>
             ) : null}
             {expanded && (
@@ -362,7 +355,7 @@ function ThreadView({ rounds, msgs }: { rounds: Round[]; msgs: Msg[] }) {
               <span style={{ flex: 1 }} />
               <span className="hint" style={{ margin: 0 }}>{fmt(m.captured_at)}</span>
             </div>
-            <p className="reply">{m.content}</p>
+            <Markdown className="reply" text={m.content} />
           </article>
         );
       })}
@@ -387,8 +380,8 @@ function VsView({ round, memberKeys, msgs }: { round: Round | null; memberKeys: 
             <div className="vs-h"><span className="gdot" /><b>{m.name}</b><span className="chip">{m.tag}</span></div>
             {msg ? (
               <>
-                <p className="vs-title">{headline(msg.content)}</p>
-                <p className="reply" style={{ fontSize: 13.5 }}>{excerpt(bodyText(msg.content, headline(msg.content)), 240)}</p>
+                <p className="vs-title">{headline(plain(msg.content))}</p>
+                <p className="reply" style={{ fontSize: 13.5 }}>{excerpt(plain(msg.content), 240)}</p>
                 <div className="gcard-f"><span>{CONF[msg.confidence ?? ''] ?? '—'}</span><span>•</span><span>{fmt(msg.captured_at)}</span></div>
               </>
             ) : <p className="hint">بانتظار الرد.</p>}
@@ -498,8 +491,8 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
         </div>
         {msg ? (
           <>
-            <p className="rtable-title">{headline(msg.content)}</p>
-            <p className="reply" style={{ fontSize: 14 }}>{bodyText(msg.content, headline(msg.content))}</p>
+            <p className="rtable-title">{headline(plain(msg.content))}</p>
+            <Markdown className="reply" text={msg.content} />
             {sources.length > 0 && <p className="hint" style={{ marginTop: 6 }}>المصادر: {sources.join(' · ')}</p>}
           </>
         ) : <p className="hint" style={{ marginTop: 8 }}>بانتظار رد {active?.name} في هذه الجولة.</p>}
@@ -977,7 +970,7 @@ export default function SessionPage() {
               <span className="chip gold">{memberByKey(verdict.member_key)?.name ?? verdict.member_key}</span>
               <span className="chip">{fmt(verdict.captured_at)}</span>
             </div>
-            <div className="verdict-body">{verdict.content}</div>
+            <Markdown className="verdict-body" text={verdict.content} />
             <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }} className="no-print">
               <button className="btn small ghost" onClick={() => { void navigator.clipboard?.writeText(verdict.content); say('نُسخ قرار الحسم.', 'ok'); }}>نسخ القرار</button>
               <button className="btn small ghost" onClick={() => window.print()}>تصدير PDF</button>
