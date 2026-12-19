@@ -685,3 +685,35 @@ body{background-image:
 @media(prefers-reduced-motion:reduce){.rtable-ring,.seat{transition:none}}
 /* اسم العضو المختار فوق الدايرة (برّه الطاولة) عشان يبان واضح على السطح الفاتح */
 .seat.on .seat-n{top:auto;bottom:100%;margin-top:0;margin-bottom:3px;color:var(--text);font-weight:700}
+
+/* ===== البوابة ١١: زر عائم زجاجي + حد أوضح للنافذة + شريط التبديل بلا قصّ ===== */
+.scrollfab{position:fixed;inset-inline-start:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:59;
+  width:46px;height:46px;border-radius:16px;display:grid;place-items:center;cursor:pointer;color:var(--text);
+  background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(20,24,33,.52));
+  border:1px solid rgba(255,255,255,.24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -8px 16px -12px rgba(255,255,255,.25), 0 14px 30px -16px rgba(0,0,0,.95);
+  backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);
+  transition:transform .18s ease,box-shadow .18s ease}
+.scrollfab::after{content:"";position:absolute;inset:1px;border-radius:15px;pointer-events:none;
+  background:linear-gradient(150deg,rgba(255,255,255,.22),transparent 46%)}
+.scrollfab:active{transform:scale(.94)}
+.scrollfab svg{position:relative;z-index:1}
+[data-theme="warm"] .scrollfab{background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(246,241,231,.75));
+  border-color:#E5DAC6;box-shadow:inset 0 1px 0 #fff, 0 12px 26px -18px rgba(60,40,20,.7)}
+.sb-gear{width:26px;height:26px;border-radius:50%;border:1px solid var(--line2);background:rgba(255,255,255,.03);
+  color:var(--muted);display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
+[data-theme="warm"] .sb-gear{background:#FFFDF8;border-color:#E5DAC6}
+
+/* شريط تبديل الواجهات: يلف بدل ما يتقصّ على الأطراف (خصوصًا في وضع VS) */
+.viewswitch{flex-wrap:wrap;overflow:visible;row-gap:6px}
+@media(max-width:420px){.viewswitch button{font-size:10.5px;padding:5px 9px}}
+
+/* نافذة «جولة جديدة / توجيه»: حد علوي أوضح فوق المحتوى */
+.sheet{border-top:1px solid rgba(212,175,55,.5);
+  box-shadow:0 -1px 0 rgba(212,175,55,.35), 0 -26px 70px -34px rgba(0,0,0,.95)}
+[data-theme="warm"] .sheet{border-top-color:rgba(184,145,48,.55);
+  box-shadow:0 -1px 0 rgba(184,145,48,.4), 0 -24px 60px -36px rgba(60,40,20,.55)}
+
+/* علامة ثابتة عند ١٢: اتجاه العجلة — ما بتلفش مع الحلقة */
+.rtable-notch{position:absolute;left:50%;top:-3px;transform:translateX(-50%);width:34px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,transparent,rgba(212,175,55,.95),transparent);pointer-events:none}

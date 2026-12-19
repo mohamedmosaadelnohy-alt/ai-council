@@ -86,7 +86,7 @@ function memberState(key: string, roundMsgs: Msg[], jobs: Job[]): { label: strin
   return { label: 'جاهز', tone: 'wait' };
 }
 
-type IconName = 'crown' | 'moon' | 'paper' | 'gear' | 'scales';
+type IconName = 'crown' | 'moon' | 'paper' | 'gear' | 'scales' | 'up' | 'down';
 /** أيقونات SVG خفيفة بدل الإيموجي (الإيموجي بيطلع مربع على أجهزة بدون خط إيموجي) */
 function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
@@ -99,6 +99,12 @@ function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
   if (name === 'paper') return (
     <svg {...common}><path d="M6 3.5h8.5L19 8v12.5H6z" /><path d="M14.2 3.6V8H19" /><path d="M9 12.5h7M9 16h5" /></svg>
+  );
+  if (name === 'down') return (
+    <svg {...common}><path d="M6 9.5l6 6 6-6" /></svg>
+  );
+  if (name === 'up') return (
+    <svg {...common}><path d="M6 14.5l6-6 6 6" /></svg>
   );
   if (name === 'gear') return (
     <svg {...common}><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M4.5 12H2.1M21.9 12h-2.4M6.4 6.4 4.7 4.7M19.3 19.3l-1.7-1.7M6.4 17.6l-1.7 1.7M19.3 4.7l-1.7 1.7" /></svg>
@@ -449,6 +455,7 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
           <ellipse cx="100" cy="74" rx="38" ry="13" fill="rgba(255,255,255,.06)" />
         </svg>
 
+        <span className="rtable-notch" aria-hidden />
         <div className="rtable-ring" style={{ transform: `rotate(${rot}deg)` }}>
           {memberKeys.map((k, i) => {
             const m = memberByKey(k); if (!m) return null;
@@ -606,6 +613,26 @@ export default function SessionPage() {
   }, [debateRounds, msgs, session]);
   const decided = !!verdict || session?.status === 'done';
   const canFinal = anyRoundComplete && !decided && !finalRound;
+
+  // زر عائم زجاجي: ينزّل لآخر الجلسة لو أنت فوق، ويطلّعك لأولها لو أنت تحت
+  const [atBottom, setAtBottom] = useState(false);
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      setScrollable(h > 220);
+      setAtBottom(y >= h - 120);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+  }, [msgs.length, atts.length, report, view]);
+  const jump = () => {
+    const h = document.documentElement.scrollHeight;
+    window.scrollTo({ top: atBottom ? 0 : h, behavior: 'smooth' });
+  };
 
   // تخفّي محلي: نحدّث النسخة المحلية المشفّرة مع كل تحديث للجلسة
   useEffect(() => {
@@ -797,6 +824,11 @@ export default function SessionPage() {
     </div>
   );
 
+  const openSettings = () => {
+    setSettingsOpen(true); setAttOpen(true);
+    window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  };
+
   const title = isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان');
   const roundMsgs = currentRound ? msgs.filter((m) => m.round_id === currentRound.id) : [];
 
@@ -828,6 +860,7 @@ export default function SessionPage() {
               <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
               {theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'} <span className="sw">⇄</span>
             </button>
+            <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={13} /></button>
             <LockButton sessionId={session.id} priv={priv} inVault={inVault}
                         onToggleIncognito={() => void toggleIncognito()}
                         onToggleNeutral={toggleNeutral}
@@ -980,11 +1013,14 @@ export default function SessionPage() {
           </button>
         )}
         <button className="bb-secondary" onClick={() => setActionsOpen(true)}>+ جولة جديدة / توجيه</button>
-        <button className="bb-icon" aria-label="مرفقات وإعدادات" onClick={() => {
-          setSettingsOpen(true); setAttOpen(true);
-          window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
-        }}><Icon name="gear" size={18} /></button>
       </div>
+      )}
+
+      {!inVault && scrollable && (
+        <button className="scrollfab no-print" onClick={jump}
+                aria-label={atBottom ? 'لأول الجلسة' : 'لآخر الجلسة'}>
+          <Icon name={atBottom ? 'up' : 'down'} size={19} />
+        </button>
       )}
 
       {paste && (
