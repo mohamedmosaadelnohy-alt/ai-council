@@ -426,6 +426,8 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
   const [sel, setSel] = useState(0);
   if (!round) return <p className="hint" style={{ marginTop: 12 }}>لم تبدأ الجولة بعد.</p>;
   const n = memberKeys.length;
+  // عجلة الحظ: الحلقة تلف عشان العضو المختار يجي مكان القمة (زاوية ‎-90)
+  const rot = -(360 / n) * Math.min(sel, n - 1);
   const roundMsgs = msgs.filter((m) => m.round_id === round.id);
   const activeKey = memberKeys[Math.min(sel, n - 1)];
   const active = memberByKey(activeKey);
@@ -447,36 +449,28 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
           <ellipse cx="100" cy="74" rx="38" ry="13" fill="rgba(255,255,255,.06)" />
         </svg>
 
-        {memberKeys.map((k, i) => {
-          const m = memberByKey(k); if (!m) return null;
-          const a = (360 / n) * i - 90;
-          const rad = (a * Math.PI) / 180;
-          const cx = 50 + 34 * Math.cos(rad);
-          const cy = 50 + 34 * Math.sin(rad);
-          const chx = 50 + 45 * Math.cos(rad);
-          const chy = 50 + 45 * Math.sin(rad);
-          const on = i === sel;
-          const answered = roundMsgs.some((x) => x.member_key === k);
-          return (
-            <span key={k} style={{ display: 'contents' }}>
-              <span className="chair" aria-hidden style={{ left: `${chx}%`, top: `${chy}%`, transform: `translate(-50%,-50%) rotate(${a + 90}deg)` }}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M7 3.5h10v7.2a5 5 0 0 1-10 0z" />
-                  <path d="M5.2 11.2h13.6" />
-                  <path d="M9.6 20.5l1-4.2M14.4 20.5l-1-4.2" />
-                </svg>
-              </span>
-              <button type="button" title={m.name} aria-pressed={on}
+        <div className="rtable-ring" style={{ transform: `rotate(${rot}deg)` }}>
+          {memberKeys.map((k, i) => {
+            const m = memberByKey(k); if (!m) return null;
+            const a = (360 / n) * i - 90;
+            const rad = (a * Math.PI) / 180;
+            const cx = 50 + 34 * Math.cos(rad);
+            const cy = 50 + 34 * Math.sin(rad);
+            const on = i === sel;
+            const answered = roundMsgs.some((x) => x.member_key === k);
+            return (
+              <button key={k} type="button" title={m.name} aria-pressed={on}
                       className={`seat${on ? ' on' : ''}${answered ? ' done' : ''}`}
-                      style={{ left: `${cx}%`, top: `${cy}%`, ['--mc' as any]: m.color }}
+                      style={{ left: `${cx}%`, top: `${cy}%`, ['--mc' as any]: m.color,
+                               transform: `translate(-50%,-50%) rotate(${-rot}deg) scale(${on ? 1.16 : 1})` }}
                       onClick={() => setSel(i)}>
                 {on && <><span className="ring" /><span className="ring d2" /></>}
                 <span className="seat-i"><MemberLogo k={k} size={17} /></span>
-                <span className="seat-n" style={cy > 55 ? { top: 'auto', bottom: '100%', marginTop: 0, marginBottom: 2 } : undefined}>{tabName(m.name)}</span>
+                <span className="seat-n">{tabName(m.name)}</span>
               </button>
-            </span>
-          );
-        })}
+            );
+          })}
+        </div>
 
         <div className="rtable-disc">
           <span className="rtable-kicker">طاولة المجلس</span>
