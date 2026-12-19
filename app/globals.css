@@ -420,3 +420,76 @@ a{color:var(--blue)}
   .report-body{color:#111;font-size:12pt}.hero p{color:#333}
   .verdict{background:#fff;border:1px solid #d9c9a8;box-shadow:none}.verdict-body,.verdict h3{color:#111}
 }
+
+/* ===== أيقونة القفل وقائمة الخصوصية ===== */
+.lockwrap{position:relative;flex:0 0 auto}
+.lockbtn{position:relative;width:31px;height:31px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:10px;
+  background:rgba(255,255,255,.03);color:var(--muted);cursor:pointer;padding:0}
+.lockbtn.on{color:var(--gold);border-color:rgba(212,175,55,.5);background:var(--goldbg)}
+.lockdot{position:absolute;top:-2px;inset-inline-end:-2px;width:7px;height:7px;border-radius:50%;background:var(--ok);border:1px solid var(--bg)}
+.lockpop{position:fixed;left:50%;transform:translateX(-50%);top:54px;z-index:46;width:min(330px,calc(100vw - 22px));background:rgba(16,20,28,.985);
+  border:1px solid var(--line2);border-radius:14px;padding:8px;box-shadow:0 24px 50px -24px rgba(0,0,0,.8)}
+.lockpop.under-status{top:152px}
+.lockpop-h{display:flex;align-items:center;gap:8px;padding:4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.lockpop-h b{font-size:12.5px}
+.lockpop-h .chip{margin-inline-start:auto}
+.lockrow{display:flex;align-items:center;gap:9px;width:100%;text-align:start;background:transparent;border:0;border-radius:10px;
+  padding:7px 6px;cursor:pointer;color:var(--text)}
+.lockrow:hover{background:rgba(255,255,255,.05)}
+.lockrow.primary{background:var(--goldbg);border:1px solid rgba(212,175,55,.35)}
+.lockrow.flat{cursor:default;padding:4px 0}
+.lr-i{color:var(--gold);display:grid;place-items:center;flex:0 0 auto}
+.lr-t{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}
+.lr-t b{font-size:12px;font-weight:700}
+.lr-t span{font-size:10.5px;color:var(--faint);line-height:1.45}
+.sw2{width:32px;height:18px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;flex:0 0 auto;transition:.15s}
+.sw2::after{content:'';position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.15s}
+.sw2.on{background:rgba(212,175,55,.85)}
+.sw2.on::after{inset-inline-start:16px}
+.locksep{height:1px;background:var(--line);margin:6px 0}
+.lockfoot{display:flex;align-items:center;gap:8px;padding:6px}
+.linkbtn{background:none;border:0;color:var(--gold);font-size:11.5px;cursor:pointer;padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.linkbtn.sm{font-size:11px;padding:4px 6px}
+
+/* شارة الوضع داخل الجلسة */
+.badgebar{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap;border:1px solid var(--line);
+  border-radius:12px;padding:6px 9px;background:rgba(255,255,255,.025)}
+.vaultbar{position:fixed;inset-inline:0;bottom:0;z-index:30;display:flex;align-items:center;gap:8px;padding:10px 14px;
+  background:rgba(12,15,20,.96);border-top:1px solid var(--line2)}
+
+/* غطاء الشاشة (قفل / إخفاء فوري) */
+.lockscreen{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:24px 18px;
+  background-color:#0A0D12;background-image:radial-gradient(700px 420px at 50% -10%, rgba(212,175,55,.10), transparent 60%)}
+.lockbox{width:100%;max-width:330px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.lockglyph{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;color:var(--gold);
+  background:var(--goldbg);border:1px solid rgba(212,175,55,.4)}
+.lockbox h2{font-size:17px}
+.locksub{font-size:12px;color:var(--muted);margin:0 0 4px}
+.lockbio{width:100%;padding:11px}
+.pinwrap{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:4px}
+.pinlbl{font-size:11px;color:var(--faint)}
+.pininput{width:150px;text-align:center;letter-spacing:10px;font-size:22px;padding:8px 10px;border-radius:12px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--text)}
+.pindots{display:flex;gap:8px}
+.pindots span{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.18)}
+.pindots span.on{background:var(--gold)}
+.lockerr{font-size:11.5px;color:var(--danger);margin:4px 0 0}
+.pinfield{letter-spacing:8px;text-align:center;font-size:18px}
+
+/* الخزنة الخاصة في القائمة الرئيسية */
+.vaultcard{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:11px 12px;background:rgba(255,255,255,.025)}
+.vault-h{display:flex;align-items:center;gap:8px}
+.vault-h b{font-size:12.5px}
+.vlock{display:grid;place-items:center;width:26px;height:26px;border-radius:9px;color:var(--gold);background:var(--goldbg);border:1px solid rgba(212,175,55,.35)}
+.vlist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vrow{display:flex;align-items:center;gap:7px;font-size:12px;border-top:1px solid var(--line);padding-top:6px;flex-wrap:wrap}
+.vt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52%}
+
+/* الوضع الورقي */
+[data-theme="warm"] .lockpop{background:#FFFDF8}
+[data-theme="warm"] .lockrow:hover{background:rgba(0,0,0,.04)}
+[data-theme="warm"] .lockbtn,[data-theme="warm"] .pininput,[data-theme="warm"] .vaultcard{background:#FFFDF8;border-color:#E5DAC6}
+[data-theme="warm"] .lockscreen{background-color:#F6F1E7;background-image:radial-gradient(700px 420px at 50% -10%, rgba(184,145,48,.14), transparent 60%)}
+[data-theme="warm"] .sw2{background:rgba(0,0,0,.15)}
+[data-theme="warm"] .pindots span{background:rgba(0,0,0,.15)}
+[data-theme="warm"] .vaultbar{background:#F6F1E7;border-top-color:#E5DAC6}

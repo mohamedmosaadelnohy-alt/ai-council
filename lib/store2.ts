@@ -97,8 +97,26 @@ export async function getReport(id: string): Promise<string | null> {
   return data?.[0]?.markdown ?? null;
 }
 
+/* ---------- أعلام الخصوصية على المهام ---------- */
+export type JobFlags = { incognito?: boolean; neutral?: boolean };
+
+/** إدخال مهام: يكتب العلمين لو الأعمدة موجودة، ويرجع للكتابة العادية لو الهجرة لسه ما اتنفذتش */
+async function insertJobs(rows: any[]): Promise<void> {
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const full = rows.map((r) => ({ ...r, incognito: !!r.incognito, neutral_context: !!r.neutral_context }));
+  let res = await supabase.from('jobs').insert(full);
+  if (res.error && /incognito|neutral_context/i.test(res.error.message)) {
+    res = await supabase.from('jobs').insert(rows.map((r) => {
+      const { incognito, neutral_context, ...rest } = r;
+      void incognito; void neutral_context;
+      return rest;
+    }));
+  }
+  if (res.error) throw res.error;
+}
+
 /* ---------- المحرك ---------- */
-export async function startEngine(session: SessionRow): Promise<void> {
+export async function startEngine(session: SessionRow, flags: JobFlags = {}): Promise<void> {
   const rounds = await getRounds(session.id);
   if (rounds.length) return;
   if (isDemo()) {
@@ -121,8 +139,8 @@ export async function startEngine(session: SessionRow): Promise<void> {
   if (error) throw error;
   await supabase.from('sessions').update({ status: 'running', started_at: now(), current_round: 0 }).eq('id', session.id);
   const prompt = buildPrompt(session, 'round0', null);
-  await supabase.from('jobs').insert(
-    session.member_keys.map((k) => ({ session_id: session.id, round_id: r.id, member_key: k, kind: 'member_answer', prompt, status: 'queued' }))
+  await insertJobs(
+    session.member_keys.map((k) => ({ session_id: session.id, round_id: r.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!flags.incognito, neutral_context: !!flags.neutral }))
   );
 }
 
@@ -136,7 +154,7 @@ const PRIOR_EXCERPT_FULL = 500;
 const PRIOR_EXCERPT_TIGHT = 300;
 const PRIOR_BUDGET = 4000;
 
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string };
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: JobFlags };
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -192,7 +210,7 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
   return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
 }
 
-export async function submitAnswer(sessionId: string, roundId: string, memberKey: string, content: string, sources: string[] = [], mode: 'manual' | 'browser' = 'manual'): Promise<void> {
+export async function submitAnswer(sessionId: string, roundId: string, memberKey: string, content: string, sources: string[] = [], mode: 'manual' | 'browser' = 'manual', flags: JobFlags = {}): Promise<void> {
   if (!content.trim()) throw new Error('النص مطلوب');
   if (isDemo()) {
     const st = demoState(sessionId);
@@ -206,7 +224,9 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
   });
   if (error) throw error;
   await supabase.from('jobs').update({ status: 'done', finished_at: now() }).eq('session_id', sessionId).eq('round_id', roundId).eq('member_key', memberKey);
-  await supabase.from('audit_log').insert({ session_id: sessionId, actor: 'user', action: 'answer_recorded', detail: { member: memberKey, round: roundId, mode } });
+  if (!flags.incognito) {
+    await supabase.from('audit_log').insert({ session_id: sessionId, actor: 'user', action: 'answer_recorded', detail: { member: memberKey, round: roundId, mode } });
+  }
 }
 
 export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
@@ -216,8 +236,8 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
   const prompt = buildPrompt(session, 'debate', prior, opts);
-  await supabase.from('jobs').insert(
-    session.member_keys.map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued' }))
+  await insertJobs(
+    session.member_keys.map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
   );
   return data.id;
 }
@@ -252,7 +272,7 @@ ${FINAL_SECTIONS.join('\n')}
 استخدم من ٣ إلى ٦ رموز تعبيرية فقط، رمزًا واحدًا في بداية كل عنوان. لا تتجاوز ٣٠٠ كلمة، ولا مقدمات ولا خاتمة.`;
 }
 
-export async function startFinal(session: SessionRow, prior: Msg[], opts: { directive: string; memberKey: string; honesty?: 'balanced' | 'strict' }): Promise<string> {
+export async function startFinal(session: SessionRow, prior: Msg[], opts: { directive: string; memberKey: string; honesty?: 'balanced' | 'strict'; flags?: JobFlags }): Promise<string> {
   const directive = opts.directive.trim();
   if (directive.length < 3) throw new Error('اكتب توجيه الرئيس أولًا.');
   if (!session.member_keys.includes(opts.memberKey)) throw new Error('العضو المختار ليس في هذه الجلسة.');
@@ -275,10 +295,10 @@ export async function startFinal(session: SessionRow, prior: Msg[], opts: { dire
     .select('id').single();
   if (error) throw error;
   // مهمة واحدة فقط: العضو المختار يكتب القرار
-  const { error: jErr } = await supabase.from('jobs').insert({
-    session_id: session.id, round_id: data.id, member_key: opts.memberKey, kind: 'member_answer', prompt, status: 'queued'
-  });
-  if (jErr) throw jErr;
+  await insertJobs([{
+    session_id: session.id, round_id: data.id, member_key: opts.memberKey, kind: 'member_answer', prompt, status: 'queued',
+    incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral
+  }]);
   await supabase.from('sessions').update({ current_round: 1 }).eq('id', session.id);
   return data.id;
 }
@@ -418,6 +438,39 @@ export async function saveReport(sessionId: string, markdown: string): Promise<v
   const { error } = await supabase.from('reports').insert({ session_id: sessionId, markdown, generated_by: 'gemini', version: 1 });
   if (error) throw error;
   await supabase.from('sessions').update({ status: 'done', completed_at: now() }).eq('id', sessionId);
+}
+
+/* ---------- نسخة كاملة للخزنة المحلية ---------- */
+export type SessionSnapshot = {
+  session: SessionRow; rounds: Round[]; messages: Msg[]; attachments: Attachment[];
+  report: string | null; saved_at: string;
+};
+
+/** صورة كاملة من الجلسة تُحفظ في خزنة الجهاز (مشفّرة محليًا) */
+export async function snapshot(id: string): Promise<SessionSnapshot | null> {
+  const session = await getSession(id);
+  if (!session) return null;
+  const [rounds, messages, attachments, report] = await Promise.all([
+    getRounds(id), getMessages(id), getAttachments(id), getReport(id)
+  ]);
+  return { session, rounds, messages, attachments, report, saved_at: now() };
+}
+
+/** مسح الجلسة من السيرفر نهائيًا (يُستخدم مع «تخفّي محلي» بعد نقلها للخزنة) */
+export async function purgeSession(id: string): Promise<void> {
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      db.sessions = (db.sessions || []).filter((x: SessionRow) => x.id !== id);
+      localStorage.setItem('ai-council-demo-v1', JSON.stringify(db));
+      localStorage.removeItem(`ai-council-demo-session-${id}`);
+    } catch { /* ignore */ }
+    return;
+  }
+  if (!supabase) return;
+  // الحذف يتسلسل إلى rounds/messages/jobs/attachments/reports/audit_log
+  const { error } = await supabase.from('sessions').delete().eq('id', id);
+  if (error) throw error;
 }
 
 /** إنشاء الجلسة وبدء الجولة ٠ في خطوة واحدة: الحالة running + started_at + مهام كل عضو. */

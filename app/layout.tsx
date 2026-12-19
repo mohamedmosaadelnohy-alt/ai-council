@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
+import { LockShell } from '@/components/LockShell';
 
 const plex = IBM_Plex_Sans_Arabic({
   subsets: ['arabic', 'latin'],
@@ -29,7 +30,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ar" dir="rtl" className={plex.variable}>
       <head><script dangerouslySetInnerHTML={{ __html: boot }} /></head>
-      <body style={{ fontFamily: 'var(--font-plex), var(--font)' }}>{children}</body>
+      <body style={{ fontFamily: 'var(--font-plex), var(--font)' }}>
+        <LockShell>{children}</LockShell>
+      </body>
     </html>
   );
 }

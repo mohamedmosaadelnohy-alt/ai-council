@@ -10,6 +10,9 @@ import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { MEMBERS } from '@/lib/types';
 import type { Folder, Preset, SessionRow } from '@/lib/types';
+import { LockButton } from '@/components/LockButton';
+import { useLock } from '@/lib/lock';
+import * as vault from '@/lib/vault';
 
 type Phase = 'loading' | 'login' | 'ready';
 const fmt = (iso: string) => {
@@ -33,6 +36,9 @@ export default function Page() {
   const [toast, setToast] = useState<{ msg: string; kind?: 'ok' | 'err' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [vaultItems, setVaultItems] = useState<vault.VaultRecord[]>([]);
+  const lock = useLock();
 
   const say = useCallback((msg: string, kind?: 'ok' | 'err') => {
     setToast({ msg, kind });
@@ -77,15 +83,25 @@ export default function Page() {
     return () => { alive = false; };
   }, [reload, say]);
 
+  // الجلسات المخفية (خزنة خاصة / تخفّي محلي) لا تظهر في القائمة العادية إطلاقًا
+  useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, sessions]);
+
+  useEffect(() => {
+    if (!lock.unlocked) { setVaultItems([]); return; }
+    void vault.list().then(setVaultItems).catch(() => setVaultItems([]));
+  }, [lock.unlocked, lock.tick]);
+
+  const shown = useMemo(() => sessions.filter((s) => !hidden.includes(s.id)), [sessions, hidden]);
+
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
-    sessions.forEach((s) => { if (s.folder_id) m[s.folder_id] = (m[s.folder_id] ?? 0) + 1; });
+    shown.forEach((s) => { if (s.folder_id) m[s.folder_id] = (m[s.folder_id] ?? 0) + 1; });
     return m;
-  }, [sessions]);
+  }, [shown]);
 
   const visible = useMemo(
-    () => (activeFolder ? sessions.filter((s) => s.folder_id === activeFolder) : sessions),
-    [sessions, activeFolder]
+    () => (activeFolder ? shown.filter((s) => s.folder_id === activeFolder) : shown),
+    [shown, activeFolder]
   );
 
   async function signOut() {
@@ -135,6 +151,7 @@ export default function Page() {
             <b>مجلس الذكاء الاصطناعي</b>
             {demo && <span className="demo-badge">معاينة محلية</span>}
           </div>
+          <LockButton />
           <AccountMenu email={email} onSignOut={signOut} demo={demo} />
         </div>
       </header>
@@ -146,13 +163,13 @@ export default function Page() {
           <div className="hero-row">
             <button className="btn primary" onClick={() => setNewOpen(true)}>＋ جلسة جديدة</button>
             <button className="btn ghost" onClick={() => setFolderOpen(true)}>مجلد جديد</button>
-            <span className="chip">{sessions.length} جلسة</span>
+            <span className="chip">{shown.length} جلسة</span>
           </div>
         </section>
 
         <div className="folderbar" role="tablist" aria-label="المجلدات">
           <button className="folder" role="tab" aria-current={activeFolder === null} onClick={() => setActiveFolder(null)}>
-            الكل <span className="count">{sessions.length}</span>
+            الكل <span className="count">{shown.length}</span>
           </button>
           {folders.map((f) => (
             <button key={f.id} className="folder" role="tab" aria-current={activeFolder === f.id} onClick={() => setActiveFolder(f.id)}>
@@ -169,6 +186,52 @@ export default function Page() {
           ))}
           <button className="folder add" role="tab" aria-current={false} onClick={() => setFolderOpen(true)}>＋ مجلد</button>
         </div>
+
+        <section className="vaultcard">
+          <div className="vault-h">
+            <span className="vlock" aria-hidden>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
+                {lock.unlocked ? <path d="M8 10.5V7.6a4 4 0 0 1 7.6-1.7" /> : <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />}
+                <circle cx="12" cy="15.3" r="1.2" />
+              </svg>
+            </span>
+            <b>الخزنة الخاصة</b>
+            <span className="chip">{lock.unlocked ? `${vaultItems.length} محفوظ` : 'مقفولة'}</span>
+            <span style={{ flex: 1 }} />
+            {lock.hasPin ? (
+              lock.unlocked
+                ? <button className="btn small ghost" onClick={lock.lockNow}>قفل الآن</button>
+                : <button className="btn small primary" onClick={() => void lock.unlockBio().then((ok) => { if (!ok) say('تعذّر التحقق، استخدم الـPIN.', 'err'); })}>
+                    {lock.hasBio ? 'فتح بالبصمة' : 'فتح بالـPIN'}
+                  </button>
+            ) : (
+              <span className="hint" style={{ margin: 0 }}>اضبط القفل من أيقونة القفل في الأعلى</span>
+            )}
+          </div>
+          {lock.unlocked ? (
+            vaultItems.length ? (
+              <ul className="vlist">
+                {vaultItems.map((r) => (
+                  <li key={r.id} className="vrow">
+                    <span className="chip gold">{r.kind === 'local' ? 'تخفّي محلي' : 'خزنة'}</span>
+                    <span className="vt">{r.title}</span>
+                    <span className="hint" style={{ margin: 0 }}>{fmt(r.updated_at)}</span>
+                    <span style={{ flex: 1 }} />
+                    <a className="btn small" href={`/session/?id=${r.id}&vault=1`}>فتح</a>
+                    <button className="btn small ghost" onClick={async () => {
+                      await vault.remove(r.id); vault.showId(r.id);
+                      setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
+                      say('أُخرجت من الخزنة.', 'ok');
+                    }}>إخراج</button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="hint" style={{ marginTop: 6 }}>لا جلسات في الخزنة بعد. افتح أي جلسة وانقلها للخزنة من أيقونة القفل.</p>
+          ) : (
+            <p className="hint" style={{ marginTop: 6 }}>المحتوى مشفّر ومحفوظ على جهازك فقط. افتح القفل لعرض الجلسات الخاصة.</p>
+          )}
+        </section>
 
         {visible.length === 0 ? (
           <div className="empty">

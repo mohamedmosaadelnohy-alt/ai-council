@@ -11,6 +11,9 @@ import type { Attachment, Job, Msg, Round } from '@/lib/types2';
 import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { isDemo } from '@/lib/store';
+import { LockButton } from '@/components/LockButton';
+import { useLock } from '@/lib/lock';
+import * as vault from '@/lib/vault';
 
 type Honesty = 'balanced' | 'strict';
 type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
@@ -488,6 +491,10 @@ export default function SessionPage() {
   const [finalOpen, setFinalOpen] = useState(false);
   const [finalText, setFinalText] = useState('');
   const [finalMember, setFinalMember] = useState('instinct');
+  const [priv, setPriv] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
+  const [inVault, setInVault] = useState(false);
+  const lock = useLock();
+  const flags: store2.JobFlags = { incognito: priv.incognito, neutral: priv.neutral };
 
   const say = (m: string, k?: 'ok' | 'err') => { setToast({ m, k }); window.setTimeout(() => setToast(null), 3600); };
 
@@ -499,6 +506,7 @@ export default function SessionPage() {
       setView((localStorage.getItem('ai-council-view-' + q) as View) || 'compare');
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
+    if (q) setPriv(vault.getPriv(q));
     setTheme((localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark');
     setZoom((localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md');
   }, []);
@@ -512,6 +520,21 @@ export default function SessionPage() {
   };
 
   const load = useCallback(async (sid: string) => {
+    const wantVault = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('vault') === '1';
+    if (wantVault) {
+      // جلسة داخل الخزنة: تُقرأ من نسخة الجهاز المشفّرة فقط، بلا أي نداء للسيرفر
+      const rec = await vault.get<store2.SessionSnapshot>(sid);
+      if (!rec) {
+        // لسه مقفولة: نسيب التحميل مفتوحًا لحد ما يفتح القفل، وبعدها يُعاد النداء تلقائيًا
+        if (!vault.isUnlocked()) { setLoading(true); setErr(null); return; }
+        setErr('هذه الجلسة غير موجودة في الخزنة.'); setLoading(false); return;
+      }
+      const snap = rec.payload;
+      setSession(snap.session); setRounds(snap.rounds); setMsgs(snap.messages);
+      setAtts(snap.attachments ?? []); setReport(snap.report ?? null); setJobs([]);
+      setInVault(true); setErr(null); setLoading(false);
+      return;
+    }
     const s = await store2.getSession(sid);
     if (!s) { setErr('الجلسة غير موجودة أو لا تملك صلاحية قراءتها.'); setLoading(false); return; }
     setSession(s);
@@ -522,7 +545,7 @@ export default function SessionPage() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { if (id) { void load(id).catch((e) => { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }); } }, [id, load]);
+  useEffect(() => { if (id) { void load(id).catch((e) => { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }); } }, [id, load, lock.tick]);
 
   const debateRounds = useMemo(() => rounds.filter((r) => r.kind !== 'final'), [rounds]);
   const finalRound = useMemo(() => rounds.find((r) => r.kind === 'final') ?? null, [rounds]);
@@ -544,6 +567,13 @@ export default function SessionPage() {
   }, [debateRounds, msgs, session]);
   const decided = !!verdict || session?.status === 'done';
   const canFinal = anyRoundComplete && !decided && !finalRound;
+
+  // تخفّي محلي: نحدّث النسخة المحلية المشفّرة مع كل تحديث للجلسة
+  useEffect(() => {
+    if (!priv.incognito || inVault || !lock.unlocked || !session) return;
+    void saveToVault('local');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priv.incognito, inVault, lock.unlocked, session?.id, msgs.length, atts.length, report]);
 
   // المرحلة الحقيقية: طرح -> مناظرة -> تعديل -> قرار
   const phase = !rounds.length ? 1 : decided ? 4 : (complete && currentRound && currentRound.idx >= (session?.rounds ?? 1) - 1) ? 3 : 2;
@@ -584,7 +614,7 @@ export default function SessionPage() {
   async function start() {
     if (!session) return;
     setStarting(true);
-    try { await store2.startEngine(session); await load(session.id); say('بدأت الجلسة، وأُرسلت مهام الجولة ٠ إلى الوكيل.', 'ok'); }
+    try { await store2.startEngine(session, flags); await load(session.id); say('بدأت الجلسة، وأُرسلت مهام الجولة ٠ إلى الوكيل.', 'ok'); }
     catch (e: any) { say(e?.message ?? 'تعذر البدء', 'err'); } finally { setStarting(false); }
   }
 
@@ -592,7 +622,7 @@ export default function SessionPage() {
     if (!session) return;
     setBusy(true);
     try {
-      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance });
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags });
       await load(session.id);
       say(guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الانتقال', 'err'); } finally { setBusy(false); }
@@ -603,7 +633,7 @@ export default function SessionPage() {
     if (finalText.trim().length < 3) { say('اكتب توجيه الرئيس / الشرط الحاسم.', 'err'); return; }
     setBusy(true);
     try {
-      await store2.startFinal(session, msgs, { directive: finalText.trim(), memberKey: finalMember, honesty });
+      await store2.startFinal(session, msgs, { directive: finalText.trim(), memberKey: finalMember, honesty, flags });
       setFinalOpen(false); setFinalText('');
       await load(session.id);
       say('أُرسل الحسم إلى ' + (memberByKey(finalMember)?.name ?? finalMember) + ' لتوليد القرار والخطة.', 'ok');
@@ -619,11 +649,104 @@ export default function SessionPage() {
     } catch (e: any) { say(e?.message ?? 'تعذر إنشاء التقرير', 'err'); } finally { setBusy(false); }
   }
 
+  /* ---------- الخصوصية والخزنة ---------- */
+  const docTitle = () => (session ? (isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان')) : 'جلسة');
+
+  function needLock(): boolean {
+    if (!lock.hasPin) { say('اضبط القفل أولًا (PIN + بصمة) من أيقونة القفل في الأعلى.', 'err'); return false; }
+    if (!lock.unlocked) { say('افتح الخزنة أولًا بالبصمة أو بالـPIN.', 'err'); return false; }
+    return true;
+  }
+
+  /** نسخة مشفّرة على الجهاز فقط */
+  async function saveToVault(kind: 'session' | 'local') {
+    if (!session || !lock.unlocked) return false;
+    try {
+      const snap = inVault ? null : await store2.snapshot(session.id);
+      const payload = snap ?? { session, rounds, messages: msgs, attachments: atts, report, saved_at: new Date().toISOString() };
+      await vault.put({ id: session.id, kind, title: docTitle(), payload });
+      return true;
+    } catch { return false; }
+  }
+
+  async function toggleIncognito() {
+    if (!session) return;
+    if (!priv.incognito && !needLock()) return;
+    const next = vault.setPriv(session.id, { incognito: !priv.incognito });
+    setPriv(next);
+    if (next.incognito) {
+      vault.hideId(session.id);
+      const ok = await saveToVault('local');
+      say(ok ? 'تخفّي محلي مفعّل: نسخة على جهازك فقط، والجسر لن يؤرشف ردود هذه الجلسة.' : 'فُعّل التخفّي، لكن النسخة المحلية لم تُحفظ. افتح الخزنة وحاول مرة أخرى.', ok ? 'ok' : 'err');
+    } else {
+      vault.showId(session.id);
+      say('أُلغي التخفّي المحلي. الجلسة رجعت للقائمة العادية.', 'ok');
+    }
+  }
+
+  function toggleNeutral() {
+    if (!session) return;
+    const next = vault.setPriv(session.id, { neutral: !priv.neutral });
+    setPriv(next);
+    say(next.neutral ? 'جلسة محايدة: الأعضاء يردّون بدون بطاقتك الشخصية أو مشاريعك السابقة.' : 'أُلغي الوضع المحايد.', 'ok');
+  }
+
+  async function moveToVault() {
+    if (!session) return;
+    if (!needLock()) return;
+    const ok = await saveToVault('session');
+    if (!ok) { say('تعذّر تجهيز نسخة الجلسة للخزنة.', 'err'); return; }
+    vault.hideId(session.id);
+    setInVault(true);
+    say('نُقلت إلى الخزنة الخاصة: اختفت من القائمة، ولا تُفتح إلا بعد فك القفل.', 'ok');
+  }
+
+  async function restoreFromVault() {
+    if (!session) return;
+    await vault.remove(session.id);
+    vault.showId(session.id);
+    setInVault(false);
+    say('أُخرجت من الخزنة الخاصة.', 'ok');
+    if (new URLSearchParams(window.location.search).get('vault') === '1') {
+      window.location.href = '/session/?id=' + session.id;
+    }
+  }
+
+  async function purgeServer() {
+    if (!session) return;
+    if (!needLock()) return;
+    const ok = await saveToVault('local');
+    if (!ok) { say('احفظ نسخة محلية أولًا قبل المسح.', 'err'); return; }
+    try {
+      await store2.purgeSession(session.id);
+      vault.hideId(session.id);
+      say('مُسحت نسخة السيرفر، والنسخة المشفّرة باقية على جهازك.', 'ok');
+      window.location.href = '/';
+    } catch (e: any) { say(e?.message ?? 'تعذّر المسح', 'err'); }
+  }
+
   async function submitPaste() {
     if (!paste || !session) return;
     setBusy(true);
     try {
-      await store2.submitAnswer(session.id, paste.roundId, paste.memberKey, pasteText.trim());
+      if (inVault) {
+        // جلسة داخل الخزنة: الرد يُحفظ محليًا فقط، بلا أي كتابة على السيرفر
+        const rec = await vault.get<store2.SessionSnapshot>(session.id);
+        if (!rec) throw new Error('الخزنة مقفولة');
+        const snap = rec.payload;
+        snap.messages = [...snap.messages, {
+          id: 'v-' + Date.now(), session_id: session.id, round_id: paste.roundId, member_key: paste.memberKey,
+          role: 'answer', content: pasteText.trim(), sources: [], confidence: 'estimated', source_mode: 'manual',
+          captured_at: new Date().toISOString()
+        }];
+        snap.saved_at = new Date().toISOString();
+        await vault.put({ id: session.id, kind: rec.kind, title: rec.title, payload: snap, created_at: rec.created_at });
+        setMsgs(snap.messages);
+        setPaste(null); setPasteText('');
+        say('حُفظ الرد داخل الخزنة على جهازك فقط.', 'ok');
+        return;
+      }
+      await store2.submitAnswer(session.id, paste.roundId, paste.memberKey, pasteText.trim(), [], 'manual', flags);
       setPaste(null); setPasteText(''); await load(session.id); say('حُفظ الرد.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الحفظ', 'err'); } finally { setBusy(false); }
   }
@@ -666,6 +789,11 @@ export default function SessionPage() {
               <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
               {theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'} <span className="sw">⇄</span>
             </button>
+            <LockButton sessionId={session.id} priv={priv} inVault={inVault}
+                        onToggleIncognito={() => void toggleIncognito()}
+                        onToggleNeutral={toggleNeutral}
+                        onMoveToVault={() => void moveToVault()}
+                        onRestoreFromVault={() => void restoreFromVault()} />
           </div>
         </section>
 
@@ -675,6 +803,19 @@ export default function SessionPage() {
           <span className="chip">{session.status === 'draft' ? 'مسودة' : session.status === 'done' ? 'مكتملة' : 'جارية'}</span>
           {session.started_at && <span className="chip">بدأت {fmt(session.started_at)}</span>}
         </div>
+
+        {(priv.incognito || priv.neutral || inVault) && (
+          <div className="badgebar">
+            {inVault && <span className="chip gold">خزنة خاصة</span>}
+            {priv.incognito && <span className="chip">تخفّي محلي</span>}
+            {priv.neutral && <span className="chip">محايد</span>}
+            <span style={{ flex: 1 }} />
+            {priv.incognito && !inVault && (
+              <button className="btn small ghost" onClick={() => void purgeServer()}>مسح نسخة السيرفر</button>
+            )}
+            {inVault && <span className="hint" style={{ margin: 0 }}>هذه النسخة على جهازك فقط، والتعديلات تُحفظ محليًا.</span>}
+          </div>
+        )}
 
         <Stepper phase={phase} />
 
@@ -794,6 +935,16 @@ export default function SessionPage() {
         )}
       </main>
 
+      {inVault && (
+        <div className="vaultbar no-print">
+          <span className="chip gold">خزنة خاصة</span>
+          <span className="hint" style={{ margin: 0 }}>نسخة محلية مشفّرة — لا تُرسل مهام للجسر من هنا.</span>
+          <span style={{ flex: 1 }} />
+          <button className="btn small ghost" onClick={() => void restoreFromVault()}>إخراج من الخزنة</button>
+        </div>
+      )}
+
+      {!inVault && (
       <div className="bottombar no-print">
         {!decided && (
           <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal}
@@ -807,6 +958,7 @@ export default function SessionPage() {
           window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
         }}><Icon name="gear" size={18} /></button>
       </div>
+      )}
 
       {paste && (
         <Sheet title={`لصق رد ${memberByKey(paste.memberKey)?.name ?? ''}`} onClose={() => setPaste(null)}>

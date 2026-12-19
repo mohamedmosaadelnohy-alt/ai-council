@@ -36,10 +36,10 @@ Deno.serve(async (req) => {
     if (prefErr) return json({ error: 'prompt_prefixes read failed: ' + prefErr.message }, 500);
     const prefixMap = new Map<string, string>((prefRows ?? []).map((r: any) => [r.member_key, r.prefix]));
     const { data: jobs, error } = await db
-      .from('jobs').select('id,session_id,round_id,member_key,kind,prompt,attachment_id')
+      .from('jobs').select('id,session_id,round_id,member_key,kind,prompt,attachment_id,incognito,neutral_context')
       .eq('status', 'queued').order('created_at').limit(limit);
     if (error) return json({ error: error.message }, 500);
-    const missing = [...new Set((jobs ?? []).filter((j: any) => !prefixMap.get(j.member_key)).map((j: any) => j.member_key as string))];
+    const missing = [...new Set((jobs ?? []).filter((j: any) => !(j as any).neutral_context && !prefixMap.get(j.member_key)).map((j: any) => j.member_key as string))];
     if (missing.length) return json({ error: 'missing context card for members: ' + missing.join(', ') + ' - nothing claimed' }, 500);
     const out = [];
     for (const j of jobs ?? []) {
@@ -48,7 +48,9 @@ Deno.serve(async (req) => {
         .update({ status: 'running', lease_token: lease, attempts: (j as any).attempts ?? 1, started_at: new Date().toISOString(), heartbeat_at: new Date().toISOString() })
         .eq('id', j.id).eq('status', 'queued').select('id').maybeSingle();
       const pfx = prefixMap.get((j as any).member_key);
-      if (updated) out.push({ ...j, prompt: pfx ? pfx + '\n\n' + (j as any).prompt : (j as any).prompt, lease_token: lease });
+      const neutral = !!(j as any).neutral_context;
+      const incognito = !!(j as any).incognito;
+      if (updated) out.push({ ...j, prompt: neutral ? (j as any).prompt : (pfx ? pfx + '\n\n' + (j as any).prompt : (j as any).prompt), incognito, neutral_context: neutral, lease_token: lease });
     }
     return json({ jobs: out });
   }
@@ -65,9 +67,13 @@ Deno.serve(async (req) => {
         source_mode: source_mode ?? 'browser'
       }).select('id').single();
       if (error) return json({ error: error.message }, 500);
-      await db.from('jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('id', job_id);
-      await db.from('audit_log').insert({ session_id: job.session_id, actor: 'agent', action: 'answer_recorded', detail: { member: job.member_key, job: job_id } });
-      return json({ ok: true, message_id: msg.id });
+      const patch: any = { status: 'done', finished_at: new Date().toISOString() };
+      if (job.incognito) patch.prompt = '';
+      await db.from('jobs').update(patch).eq('id', job_id);
+      if (!job.incognito) {
+        await db.from('audit_log').insert({ session_id: job.session_id, actor: 'agent', action: 'answer_recorded', detail: { member: job.member_key, job: job_id } });
+      }
+      return json({ ok: true, message_id: msg.id, incognito: !!job.incognito });
     }
     if (job.attachment_id) {
       const patch: any = { updated_at: new Date().toISOString() };
