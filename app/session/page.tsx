@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Attachments } from '@/components/Attachments';
 import { Sheet } from '@/components/Sheet';
@@ -33,6 +33,103 @@ function suggestMode(task: string, rounds: number): Mode {
   return rounds > 2 ? 'full' : 'chat';
 }
 
+const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+const ar = (x: number) => String(x).split('').map((d) => AR_DIGITS[Number(d)] ?? d).join('');
+
+/** جولة واحدة: كروت الأعضاء أفقياً + تبويبات الأسماء + مؤشر رقمي */
+function RoundStrip({ round, memberKeys, msgs, currentRoundId, onPaste }: {
+  round: Round; memberKeys: string[]; msgs: Msg[]; currentRoundId: string | null;
+  onPaste: (roundId: string, memberKey: string) => void;
+}) {
+  const [active, setActive] = useState(0);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const cards = useRef<(HTMLDivElement | null)[]>([]);
+  const raf = useRef(0);
+  const n = memberKeys.length;
+  const answered = msgs.filter((m) => m.round_id === round.id).length;
+
+  const measure = useCallback(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const box = strip.getBoundingClientRect();
+    const mid = box.left + box.width / 2;
+    let best = 0;
+    let bestD = Number.POSITIVE_INFINITY;
+    cards.current.forEach((el, i) => {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const d = Math.abs(r.left + r.width / 2 - mid);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    setActive(best);
+  }, []);
+
+  useEffect(() => { measure(); }, [measure, n]);
+  useEffect(() => () => { if (raf.current) window.cancelAnimationFrame(raf.current); }, []);
+
+  function onScroll() {
+    if (raf.current) return;
+    raf.current = window.requestAnimationFrame(() => { raf.current = 0; measure(); });
+  }
+
+  function go(i: number) {
+    const strip = stripRef.current;
+    const el = cards.current[i];
+    if (!strip || !el) return;
+    const s = strip.getBoundingClientRect();
+    const c = el.getBoundingClientRect();
+    // نفس الإشارة في RTL وLTR: نحرّك المحتوى بمقدار فرق المركزين
+    strip.scrollBy({ left: (c.left + c.width / 2) - (s.left + s.width / 2), behavior: 'smooth' });
+    setActive(i);
+  }
+
+  return (
+    <section style={{ marginTop: 16 }}>
+      <div className="rhead">
+        <h3>{round.kind === 'round0' ? 'الجولة ٠ — آراء مستقلة' : `الجولة ${ar(round.idx)} — مناظرة`}</h3>
+        <span className="chip">{answered}/{n}</span>
+        <span style={{ flex: 1 }} />
+        <span className="rnum" aria-label={`العضو ${active + 1} من ${n}`}>{ar(active + 1)}/{ar(n)}</span>
+      </div>
+
+      <div className="rtabs" role="tablist" aria-label="أعضاء الجولة">
+        {memberKeys.map((k, i) => {
+          const m = memberByKey(k); if (!m) return null;
+          return (
+            <button key={k} role="tab" aria-selected={i === active} className={`rtab${i === active ? ' on' : ''}`}
+                    style={{ ['--mc' as any]: m.color }} onClick={() => go(i)}>{m.name}</button>
+          );
+        })}
+      </div>
+
+      <div className="rstrip" ref={stripRef} onScroll={onScroll}>
+        {memberKeys.map((k, i) => {
+          const m = memberByKey(k); if (!m) return null;
+          const msg = msgs.find((x) => x.round_id === round.id && x.member_key === k);
+          return (
+            <div key={k} ref={(el) => { cards.current[i] = el; }} className="rcard" style={{ ['--mc' as any]: m.color }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <b style={{ fontSize: 13 }}>{m.name}</b>
+                <span className="chip">{msg ? (msg.source_mode === 'manual' ? 'يدوي' : 'وكيل') : 'بانتظار الوكيل'}</span>
+                {msg?.confidence && <span className="chip">{CONF[msg.confidence] ?? msg.confidence}</span>}
+                {msg && <span className="chip">{fmt(msg.captured_at)}</span>}
+                <span style={{ flex: 1 }} />
+                {!msg && round.id === currentRoundId && (
+                  <button className="btn small ghost" onClick={() => onPaste(round.id, k)}>لصق رد يدوي</button>
+                )}
+              </div>
+              {msg && <p className="reply">{msg.content}</p>}
+              {msg && Array.isArray(msg.sources) && msg.sources.length > 0 && (
+                <p className="hint" style={{ marginTop: 6 }}>المصادر: {msg.sources.join(' · ')}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export default function SessionPage() {
   const [id, setId] = useState<string | null>(null);
   const [session, setSession] = useState<SessionRow | null>(null);
@@ -53,6 +150,7 @@ export default function SessionPage() {
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
   const [guideText, setGuideText] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [finalJobMember, setFinalJobMember] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
   const [finalText, setFinalText] = useState('');
@@ -214,16 +312,48 @@ export default function SessionPage() {
           </div>
         </section>
 
-        <div className="modeswitch" role="tablist" aria-label="وضع العرض">
-          {(['full', 'chat'] as Mode[]).map((m) => (
-            <button key={m} role="tab" aria-pressed={mode === m} onClick={() => switchMode(m)}>{MODE_LABEL[m]}</button>
-          ))}
-        </div>
+        <button className="settings-toggle" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
+          <span>إعدادات الجلسة</span>
+          <span className="hint" style={{ margin: 0 }}>{MODE_LABEL[mode]}</span>
+          <span className="chev">⌄</span>
+        </button>
+
+        {settingsOpen && (
+          <div className="settings-body">
+            <div className="modeswitch" role="tablist" aria-label="وضع العرض">
+              {(['full', 'chat'] as Mode[]).map((m) => (
+                <button key={m} role="tab" aria-pressed={mode === m} onClick={() => switchMode(m)}>{MODE_LABEL[m]}</button>
+              ))}
+            </div>
+
+            <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 12 }}>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
+              <div className="seg" style={{ maxWidth: 320 }}>
+                <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
+                <button aria-pressed={honesty === 'strict'} onClick={() => switchHonesty('strict')}>الحقيقة الصارمة</button>
+              </div>
+              <span className="hint">تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</span>
+            </div>
+
+            <div className="members memberstrip" style={{ margin: '12px 0' }}>
+              {session.member_keys.map((k) => {
+                const m = memberByKey(k); if (!m) return null;
+                const has = answersInRound.has(k);
+                const label = has ? 'ردّ في هذه الجولة' : (answeredEarlier(k) ? 'ردّ في جولة سابقة' : 'بانتظار الوكيل');
+                return (
+                  <span key={k} className="member" style={{ ['--mc' as any]: m.color }} aria-pressed={has}>
+                    <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {suggestion !== mode && !dismissed && rounds.length > 0 && (
-          <div className="suggest">
+          <div className="suggest thin">
             <span className="chip gold">اقتراح</span>
-            <span><b>Gemini Pro</b>: وضع {MODE_LABEL[suggestion]} أنسب لموضوع الجلسة.</span>
+            <span className="msg"><b>Gemini Pro</b>: وضع {MODE_LABEL[suggestion]} أنسب لموضوع الجلسة.</span>
             <button className="btn small primary" onClick={() => {
               switchMode(suggestion); setDismissed(true);
               say('تم التحويل إلى وضع ' + MODE_LABEL[suggestion], 'ok');
@@ -231,28 +361,6 @@ export default function SessionPage() {
             <button className="x" aria-label="إخفاء الاقتراح" onClick={() => setDismissed(true)}>✕</button>
           </div>
         )}
-
-        <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 12 }}>
-          <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
-          <div className="seg" style={{ maxWidth: 320 }}>
-            <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
-            <button aria-pressed={honesty === 'strict'} onClick={() => switchHonesty('strict')}>الحقيقة الصارمة</button>
-          </div>
-          <span className="hint">تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</span>
-        </div>
-
-        <div className="members memberstrip" style={{ margin: '12px 0' }}>
-          {session.member_keys.map((k) => {
-            const m = memberByKey(k); if (!m) return null;
-            const has = answersInRound.has(k);
-            const label = has ? 'ردّ في هذه الجولة' : (answeredEarlier(k) ? 'ردّ في جولة سابقة' : 'بانتظار الوكيل');
-            return (
-              <span key={k} className="member" style={{ ['--mc' as any]: m.color }} aria-pressed={has}>
-                <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{label}</span>
-              </span>
-            );
-          })}
-        </div>
 
         {!rounds.length ? (
           <div className="card">
@@ -265,34 +373,9 @@ export default function SessionPage() {
         ) : mode === 'full' ? (
           <>
             {debateRounds.map((r) => (
-              <section key={r.id} style={{ marginTop: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                  <h3 style={{ fontSize: 14, color: 'var(--gold)', margin: 0 }}>{r.kind === 'round0' ? 'الجولة ٠ — آراء مستقلة' : `الجولة ${r.idx} — مناظرة`}</h3>
-                  <span className="chip">{msgs.filter((m) => m.round_id === r.id).length}/{session.member_keys.length}</span>
-                </div>
-                {session.member_keys.map((k) => {
-                  const m = memberByKey(k); if (!m) return null;
-                  const msg = msgs.find((x) => x.round_id === r.id && x.member_key === k);
-                  return (
-                    <div key={k} className="card" style={{ borderInlineStart: `3px solid ${m.color}`, marginBottom: 8, padding: 12 }}>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <b style={{ fontSize: 13 }}>{m.name}</b>
-                        <span className="chip">{msg ? (msg.source_mode === 'manual' ? 'يدوي' : 'وكيل') : 'بانتظار الوكيل'}</span>
-                        {msg?.confidence && <span className="chip">{CONF[msg.confidence] ?? msg.confidence}</span>}
-                        {msg && <span className="chip">{fmt(msg.captured_at)}</span>}
-                        <span style={{ flex: 1 }} />
-                        {!msg && r.id === currentRound?.id && (
-                          <button className="btn small ghost" onClick={() => { setPaste({ roundId: r.id, memberKey: k }); setPasteText(''); }}>لصق رد يدوي</button>
-                        )}
-                      </div>
-                      {msg && <p className="reply">{msg.content}</p>}
-                      {msg && Array.isArray(msg.sources) && msg.sources.length > 0 && (
-                        <p className="hint" style={{ marginTop: 6 }}>المصادر: {msg.sources.join(' · ')}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </section>
+              <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs}
+                          currentRoundId={currentRound?.id ?? null}
+                          onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
             ))}
           </>
         ) : (
@@ -339,7 +422,7 @@ export default function SessionPage() {
         {rounds.length > 0 && answersInRound.size > 0 && (
           <div className="card no-print" style={{ marginTop: 14 }}>
             <div className="round-tools">
-              {canNext && <button className="btn primary" onClick={() => nextRound()} disabled={busy}>الجولة التالية ({currentRound!.idx + 1})</button>}
+              {canNext && <button className="btn primary" onClick={() => nextRound()} disabled={busy}>الجولة التالية ({ar(currentRound!.idx + 1)})</button>}
               <button className="btn" onClick={() => { setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
               <button className="btn" onClick={() => { setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
               {complete && currentRound!.idx >= session.rounds && <button className="btn primary" onClick={makeReport} disabled={busy}>أنشئ التقرير النهائي</button>}
@@ -347,20 +430,6 @@ export default function SessionPage() {
             </div>
             {!complete && <p className="hint" style={{ marginTop: 8 }}>توجيه النقاش أو نقد رأيك يفتح جولة جديدة فورًا، ولا يمس ردود الجولة الحالية.</p>}
           </div>
-        )}
-
-        <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say} />
-
-        {report && (
-          <section className="card" id="report" style={{ marginTop: 16 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>التقرير النهائي</h3>
-              <span style={{ flex: 1 }} />
-              <button className="btn small no-print" onClick={() => window.print()}>تصدير PDF</button>
-              <button className="btn small ghost no-print" onClick={() => { void navigator.clipboard?.writeText(report); say('نُسخ التقرير.', 'ok'); }}>نسخ</button>
-            </div>
-            <pre className="report-body">{report}</pre>
-          </section>
         )}
 
         {verdict && (
@@ -379,6 +448,21 @@ export default function SessionPage() {
             </div>
           </section>
         )}
+
+        <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say} />
+
+        {report && (
+          <section className="card" id="report" style={{ marginTop: 16 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>التقرير النهائي</h3>
+              <span style={{ flex: 1 }} />
+              <button className="btn small no-print" onClick={() => window.print()}>تصدير PDF</button>
+              <button className="btn small ghost no-print" onClick={() => { void navigator.clipboard?.writeText(report); say('نُسخ التقرير.', 'ok'); }}>نسخ</button>
+            </div>
+            <pre className="report-body">{report}</pre>
+          </section>
+        )}
+
       </main>
 
       {paste && (

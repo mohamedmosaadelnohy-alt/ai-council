@@ -33,6 +33,7 @@ export function Attachments({ sessionId, items, onChange, say }: {
   const [linkUrl, setLinkUrl] = useState('');
   const [searchQ, setSearchQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
 
@@ -44,15 +45,20 @@ export function Attachments({ sessionId, items, onChange, say }: {
   }
 
   return (
-    <section className="card" style={{ marginTop: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <h3 style={{ margin: 0 }}>المرفقات والمراجعة المزدوجة</h3>
+    <section className={`collapse${open ? ' open' : ''}`}>
+      <button className="collapse-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <h3>المرفقات والمراجعة المزدوجة</h3>
         <span className="chip">{items.length}</span>
-        <span style={{ flex: 1 }} />
-        {items.length > 0 && <button className="btn small ghost" disabled={busy} onClick={() => guard(async () => {
-          const n = await store2.cleanupAttachments(sessionId); say(`نُظّفت ملفات ${n} مرفق. النص المعتمد باقٍ.`, 'ok');
-        }, 'تم التنظيف')}>تنظيف المرفقات وتوفير المساحة</button>}
-      </div>
+        <span className="chev">⌄</span>
+      </button>
+
+      {open && (
+      <div className="collapse-body">
+        {items.length > 0 && <div style={{ display: 'flex', marginBottom: 10 }}>
+          <button className="btn small ghost" disabled={busy} onClick={() => guard(async () => {
+            const n = await store2.cleanupAttachments(sessionId); say(`نُظّفت ملفات ${n} مرفق. النص المعتمد باقٍ.`, 'ok');
+          }, 'تم التنظيف')}>تنظيف المرفقات وتوفير المساحة</button>
+        </div>}
 
       <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <button className="btn small" onClick={() => fileRef.current?.click()} disabled={busy}>رفع ملف</button>
@@ -129,6 +135,8 @@ export function Attachments({ sessionId, items, onChange, say }: {
           )}
         </div>
       ))}
+      </div>
+      )}
     </section>
   );
 }
