@@ -687,7 +687,7 @@ body{background-image:
 .seat.on .seat-n{top:auto;bottom:100%;margin-top:0;margin-bottom:3px;color:var(--text);font-weight:700}
 
 /* ===== البوابة ١١: زر عائم زجاجي + حد أوضح للنافذة + شريط التبديل بلا قصّ ===== */
-.scrollfab{position:fixed;inset-inline-start:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:59;
+.scrollfab{position:fixed;left:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:59;
   width:46px;height:46px;border-radius:16px;display:grid;place-items:center;cursor:pointer;color:var(--text);
   background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(20,24,33,.52));
   border:1px solid rgba(255,255,255,.24);

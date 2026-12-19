@@ -860,7 +860,7 @@ export default function SessionPage() {
               <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
               {theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'} <span className="sw">⇄</span>
             </button>
-            <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={13} /></button>
+            <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={14} /></button>
             <LockButton sessionId={session.id} priv={priv} inVault={inVault}
                         onToggleIncognito={() => void toggleIncognito()}
                         onToggleNeutral={toggleNeutral}
