@@ -151,15 +151,30 @@ function CompletionBar({ answered, total }: { answered: number; total: number })
 }
 
 /** كارت الرد الزجاجي */
-function GlassCard({ memberKey, msg, round, isCurrent, isActive, onPaste }: {
+function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onToggle, onPaste }: {
   memberKey: string; msg?: Msg; round: Round; isCurrent: boolean; isActive: boolean;
+  expanded: boolean; onToggle: () => void;
   onPaste: (roundId: string, memberKey: string) => void;
 }) {
   const m = memberByKey(memberKey);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  // نقيس الفايض في الوضع المطوي فقط، فنعرف نظهر «عرض المزيد» والتدرج ولا لأ
+  useEffect(() => {
+    if (expanded) return;
+    const el = bodyRef.current;
+    if (!el) return;
+    const check = () => setOverflowing(el.scrollHeight > el.clientHeight + 6);
+    check();
+    const t = window.setTimeout(check, 160);
+    return () => window.clearTimeout(t);
+  }, [msg?.id, expanded]);
+
   if (!m) return null;
   const sources: string[] = msg && Array.isArray(msg.sources) ? msg.sources : [];
   return (
-    <article className={`gcard${isActive ? ' on' : ''}`} style={{ ['--mc' as any]: m.color }}>
+    <article className={`gcard${isActive ? ' on' : ''}${expanded ? ' expanded' : ''}`} style={{ ['--mc' as any]: m.color }}>
       <header className="gcard-h">
         <span className="gdot" />
         <div className="gcard-t">
@@ -170,19 +185,31 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, onPaste }: {
 
       {msg ? (
         <>
-          <h4 className="gcard-title">{headline(msg.content)}</h4>
-          <details className="acc" open>
-            <summary><span>✓</span> الرؤية الأساسية</summary>
-            <div className="acc-b">{msg.content}</div>
-          </details>
-          <details className="acc">
-            <summary><span>▾</span> المصادر والدليل{sources.length ? ` • ${ar(sources.length)}` : ''}</summary>
-            <div className="acc-b">{sources.length ? sources.join(' · ') : 'لا مصادر مذكورة في هذا الرد.'}</div>
-          </details>
-          <details className="acc">
-            <summary><span>▾</span> درجة الثقة</summary>
-            <div className="acc-b">{CONF[msg.confidence ?? ''] ?? 'غير محددة'} — {msg.source_mode === 'manual' ? 'رد يدوي' : 'رد الوكيل'}.</div>
-          </details>
+          <div className="gcard-scroll" ref={bodyRef}>
+            <h4 className="gcard-title">{headline(msg.content)}</h4>
+            <details className="acc" open>
+              <summary><span>✓</span> الرؤية الأساسية</summary>
+              <div className="acc-b">{msg.content}</div>
+            </details>
+            {expanded && (
+              <>
+                <details className="acc">
+                  <summary><span>▾</span> المصادر والدليل{sources.length ? ` • ${ar(sources.length)}` : ''}</summary>
+                  <div className="acc-b">{sources.length ? sources.join(' · ') : 'لا مصادر مذكورة في هذا الرد.'}</div>
+                </details>
+                <details className="acc">
+                  <summary><span>▾</span> درجة الثقة</summary>
+                  <div className="acc-b">{CONF[msg.confidence ?? ''] ?? 'غير محددة'} — {msg.source_mode === 'manual' ? 'رد يدوي' : 'رد الوكيل'}.</div>
+                </details>
+              </>
+            )}
+            {overflowing && !expanded && <span className="gcard-fade" aria-hidden />}
+            {overflowing && (
+              <button className="more-btn" onClick={onToggle} aria-expanded={expanded}>
+                {expanded ? 'عرض أقل ▴' : 'عرض المزيد ▾'}
+              </button>
+            )}
+          </div>
           <footer className="gcard-f">
             <span>درجة الثقة: {CONF[msg.confidence ?? ''] ?? '—'}</span>
             <span>•</span>
@@ -207,10 +234,14 @@ function RoundStrip({ round, memberKeys, msgs, jobs, currentRoundId, onPaste }: 
   onPaste: (roundId: string, memberKey: string) => void;
 }) {
   const [active, setActive] = useState(0);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const cards = useRef<(HTMLDivElement | null)[]>([]);
   const raf = useRef(0);
   const n = memberKeys.length;
+
+  // لما يتغيّر العضو المعروض (سحب أو تاب) الكارت المفتوح يرجع يطوي
+  useEffect(() => { setOpenKey(null); }, [active]);
   const answered = msgs.filter((m) => m.round_id === round.id).length;
 
   const measure = useCallback(() => {
@@ -271,7 +302,8 @@ function RoundStrip({ round, memberKeys, msgs, jobs, currentRoundId, onPaste }: 
           return (
             <div key={k} ref={(el) => { cards.current[i] = el; }} className="rslot">
               <GlassCard memberKey={k} msg={msg} round={round} isCurrent={round.id === currentRoundId}
-                         isActive={i === active} onPaste={onPaste} />
+                         isActive={i === active} expanded={openKey === k}
+                         onToggle={() => setOpenKey(openKey === k ? null : k)} onPaste={onPaste} />
             </div>
           );
         })}
