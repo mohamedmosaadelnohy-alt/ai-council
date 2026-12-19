@@ -151,6 +151,15 @@ export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onTogg
               {lock.hasBio ? 'تغيير الـPIN أو إعادة تسجيل البصمة' : 'تسجيل بصمة أو تغيير الـPIN'}
             </button>
           )}
+          {lock.hasPin && (
+            <button className="lockrow danger" role="menuitem" onClick={async () => {
+              if (!window.confirm('إلغاء القفل نهائيًا؟ الخزنة تفضل على جهازك لكن بدون بصمة أو PIN.')) return;
+              setOpen(false);
+              await lock.disableLock();
+            }}>
+              <span className="lr-t"><b>إلغاء وتعطيل القفل</b><span>ترجع الجلسات العادية عادي، والخزنة تتفتح بدون سؤال</span></span>
+            </button>
+          )}
         </div>
       )}
 

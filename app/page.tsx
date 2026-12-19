@@ -202,7 +202,7 @@ export default function Page() {
             {lock.hasPin ? (
               lock.unlocked
                 ? <button className="btn small ghost" onClick={lock.lockNow}>قفل الآن</button>
-                : <button className="btn small primary" onClick={() => void lock.unlockBio().then((ok) => { if (!ok) say('تعذّر التحقق، استخدم الـPIN.', 'err'); })}>
+                : <button className="btn small primary" onClick={() => lock.requireVault()}>
                     {lock.hasBio ? 'فتح بالبصمة' : 'فتح بالـPIN'}
                   </button>
             ) : (

@@ -367,8 +367,10 @@ function VsView({ round, memberKeys, msgs }: { round: Round | null; memberKeys: 
   if (!round) return <p className="hint" style={{ marginTop: 12 }}>لم تبدأ الجولة بعد.</p>;
   const answered = memberKeys.filter((k) => msgs.some((m) => m.round_id === round.id && m.member_key === k));
   const pair = (answered.length >= 2 ? answered : memberKeys).slice(0, 2);
+  const c1 = memberByKey(pair[0])?.color ?? 'var(--gold)';
+  const c2 = memberByKey(pair[1])?.color ?? 'var(--gold)';
   return (
-    <div className="vs">
+    <div className="vs" style={{ ['--c1' as any]: c1, ['--c2' as any]: c2 }}>
       {pair.map((k) => {
         const m = memberByKey(k); if (!m) return null;
         const msg = msgs.find((x) => x.round_id === round.id && x.member_key === k);
@@ -456,7 +458,7 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
           const on = i === sel;
           const answered = roundMsgs.some((x) => x.member_key === k);
           return (
-            <span key={k}>
+            <span key={k} style={{ display: 'contents' }}>
               <span className="chair" aria-hidden style={{ left: `${chx}%`, top: `${chy}%`, transform: `translate(-50%,-50%) rotate(${a + 90}deg)` }}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M7 3.5h10v7.2a5 5 0 0 1-10 0z" />
@@ -568,8 +570,8 @@ export default function SessionPage() {
       // جلسة داخل الخزنة: تُقرأ من نسخة الجهاز المشفّرة فقط، بلا أي نداء للسيرفر
       const rec = await vault.get<store2.SessionSnapshot>(sid);
       if (!rec) {
-        // لسه مقفولة: نسيب التحميل مفتوحًا لحد ما يفتح القفل، وبعدها يُعاد النداء تلقائيًا
-        if (!vault.isUnlocked()) { setLoading(true); setErr(null); return; }
+        // لسه مقفولة: نطلب فتح الخزنة، وبعد الفتح يُعاد النداء تلقائيًا
+        if (!vault.isUnlocked()) { setLoading(true); setErr(null); lock.requireVault(); return; }
         setErr('هذه الجلسة غير موجودة في الخزنة.'); setLoading(false); return;
       }
       const snap = rec.payload;

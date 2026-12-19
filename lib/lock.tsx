@@ -4,19 +4,22 @@ import * as vault from './vault';
 
 type LockCtx = {
   ready: boolean;
-  locked: boolean;          // الشاشة مقفولة (قفل تلقائي أو يدوي)
-  shield: boolean;          // إخفاء فوري للشاشة
+  locked: boolean;          // مطلوب فتح الخزنة (بس)
+  shield: boolean;          // «إخفاء الشاشة الآن»
   active: boolean;          // locked || shield
   hasPin: boolean;
   hasBio: boolean;
   unlocked: boolean;        // مفتاح الخزنة موجود في الذاكرة
   busy: boolean;
   error: string | null;
-  tick: number;             // يتغيّر بعد كل فتح/قفل حتى تعيد الصفحات القراءة
+  tick: number;
   unlockPin: (pin: string) => Promise<boolean>;
   unlockBio: () => Promise<boolean>;
   lockNow: () => void;
   shieldNow: () => void;
+  requireVault: () => void;       // يطلب فتح الخزنة قبل عرض محتواها
+  dismiss: () => void;            // إغلاق الطلب بدون فتح
+  disableLock: () => Promise<void>;
   setup: (pin: string, withBio: boolean) => Promise<{ ok: boolean; error?: string }>;
   refresh: () => Promise<void>;
 };
@@ -40,71 +43,86 @@ export function LockProvider({ children }: { children: React.ReactNode }) {
     setHasPin(m.hasPin);
     setHasBio(m.hasBio);
     setUnlocked(vault.isUnlocked());
-    return;
   }, []);
 
   useEffect(() => {
     if (booted.current) return;
     booted.current = true;
     void (async () => {
+      // لو القفل معطّل: المفتاح محفوظ مفتوحًا ونفتح الخزنة بدون سؤال
+      await vault.loadOpenKey();
+      // لو التاب لسه مفتوح وفيه مفتاح محفوظ للجلسة: نرجّعه بدون سؤال
+      await vault.restoreSessionKey();
       const m = await vault.vaultMeta();
       setHasPin(m.hasPin);
       setHasBio(m.hasBio);
-      // بعد أي تحديث للصفحة يضيع المفتاح من الذاكرة: القفل يُعاد تلقائيًا
-      setLocked(m.hasPin);
-      setUnlocked(false);
+      setUnlocked(vault.isUnlocked());
+      // مفيش قفل تلقائي عند الدخول: الجلسات العادية تفتح عادي
+      setLocked(false);
       setReady(true);
     })();
   }, []);
 
   const lockNow = useCallback(() => {
     vault.lockVault();
+    vault.clearSessionKey();
     setUnlocked(false);
     setShield(false);
-    setLocked(true);
+    setLocked(false);
     setError(null);
     setTick((t) => t + 1);
   }, []);
 
   const shieldNow = useCallback(() => {
     vault.lockVault();
+    vault.clearSessionKey();
     setUnlocked(false);
     setShield(true);
-    setLocked(true);
+    setLocked(false);
     setError(null);
     setTick((t) => t + 1);
   }, []);
 
-  // قفل تلقائي عند الخروج من التطبيق أو قفل الشاشة
-  useEffect(() => {
-    if (!hasPin) return;
-    const onVis = () => { if (document.visibilityState === 'hidden') lockNow(); };
-    const onPageHide = () => lockNow();
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('pagehide', onPageHide);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('pagehide', onPageHide);
-    };
-  }, [hasPin, lockNow]);
+  const requireVault = useCallback(() => {
+    if (vault.isUnlocked()) return;
+    setShield(false);
+    setError(null);
+    setLocked(true);
+  }, []);
+
+  const dismiss = useCallback(() => { setLocked(false); setShield(false); setError(null); }, []);
+
+  const finish = useCallback(() => {
+    void vault.persistSessionKey();
+    setLocked(false); setShield(false); setUnlocked(true);
+    setTick((t) => t + 1);
+  }, []);
 
   const unlockPin = useCallback(async (pin: string) => {
     setBusy(true); setError(null);
     try {
       const ok = await vault.unlockWithPin(pin);
-      if (ok) { setLocked(false); setShield(false); setUnlocked(true); setTick((t) => t + 1); }
-      else setError('الـPIN غير صحيح');
+      if (ok) finish(); else setError('الـPIN غير صحيح');
       return ok;
     } finally { setBusy(false); }
-  }, []);
+  }, [finish]);
 
   const unlockBio = useCallback(async () => {
     setBusy(true); setError(null);
     try {
       const r = await vault.unlockWithBio();
-      if (r.ok) { setLocked(false); setShield(false); setUnlocked(true); setTick((t) => t + 1); }
-      else setError(r.error ?? 'تعذّر التحقق');
+      if (r.ok) finish(); else setError(r.error ?? 'تعذّر التحقق');
       return r.ok;
+    } finally { setBusy(false); }
+  }, [finish]);
+
+  const disableLock = useCallback(async () => {
+    setBusy(true); setError(null);
+    try {
+      if (!vault.isUnlocked()) { setLocked(true); setBusy(false); return; }
+      await vault.disableLock();
+      setHasPin(false); setHasBio(false); setLocked(false); setShield(false);
+      setTick((t) => t + 1);
     } finally { setBusy(false); }
   }, []);
 
@@ -113,6 +131,7 @@ export function LockProvider({ children }: { children: React.ReactNode }) {
     try {
       await vault.setupPin(pin);
       setHasPin(true); setUnlocked(true);
+      void vault.persistSessionKey();
       let bioError: string | undefined;
       if (withBio) {
         const r = await vault.registerBio();
@@ -130,8 +149,8 @@ export function LockProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<LockCtx>(() => ({
     ready, locked, shield, active: locked || shield, hasPin, hasBio, unlocked, busy, error, tick,
-    unlockPin, unlockBio, lockNow, shieldNow, setup, refresh
-  }), [ready, locked, shield, hasPin, hasBio, unlocked, busy, error, tick, unlockPin, unlockBio, lockNow, shieldNow, setup, refresh]);
+    unlockPin, unlockBio, lockNow, shieldNow, requireVault, dismiss, disableLock, setup, refresh
+  }), [ready, locked, shield, hasPin, hasBio, unlocked, busy, error, tick, unlockPin, unlockBio, lockNow, shieldNow, requireVault, dismiss, disableLock, setup, refresh]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

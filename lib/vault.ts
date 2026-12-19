@@ -331,3 +331,52 @@ export async function resetVault(): Promise<void> {
     Object.keys(localStorage).filter((k) => k.startsWith('ai-council-priv-')).forEach((k) => localStorage.removeItem(k));
   }
 }
+
+/* ---------------- مفتاح مفتوح: تعطيل القفل + استمرار التاب ---------------- */
+const SESS_KEY = 'ai-council-vault-key';
+const OPEN_META = 'open';
+
+/** تعطيل القفل: المفتاح يُحفظ مفتوحًا (بدون PIN) والسجلات تفضل زي ما هي */
+export async function disableLock(): Promise<void> {
+  if (!memKey) throw new Error('الخزنة مقفولة');
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', memKey));
+  await metaSet(OPEN_META, b64(ab(raw)));
+  await metaDel(WRAP_KEY);
+  await metaDel('bio');
+}
+
+/** استرجاع المفتاح المفتوح لو القفل معطّل */
+export async function loadOpenKey(): Promise<void> {
+  if (memKey) return;
+  const v = await metaGet<string>(OPEN_META);
+  if (!v) return;
+  try {
+    memKey = await crypto.subtle.importKey('raw', ab(unb64(v)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  } catch { /* ignore */ }
+}
+
+/** تثبيت المفتاح في التاب الحالي فقط (sessionStorage) — يُمسح بقفل التاب */
+export async function persistSessionKey(): Promise<void> {
+  if (!memKey || typeof window === 'undefined') return;
+  try {
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', memKey));
+    sessionStorage.setItem(SESS_KEY, b64(ab(raw)));
+  } catch { /* ignore */ }
+}
+export async function restoreSessionKey(): Promise<void> {
+  if (memKey || typeof window === 'undefined') return;
+  const v = sessionStorage.getItem(SESS_KEY);
+  if (!v) return;
+  try {
+    memKey = await crypto.subtle.importKey('raw', ab(unb64(v)), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  } catch { /* ignore */ }
+}
+export function clearSessionKey(): void {
+  if (typeof window !== 'undefined') sessionStorage.removeItem(SESS_KEY);
+}
+
+/** هل يوجد قفل مضبوط أصلًا؟ */
+export async function lockEnabled(): Promise<boolean> {
+  const m = await vaultMeta();
+  return m.hasPin;
+}
