@@ -1,0 +1,188 @@
+'use client';
+/* /share — صفحة المشاركة من أندرويد (Web Share Target).
+   خفيفة: تستقبل title/text/url، تجهّز النص (قالب حسب نوع الرابط أو كلام محمد كما هو)،
+   وتدّي خيارين بس: جلسة جديدة بضغطة، أو جلسة جارية من قائمة سريعة.
+   بعد الحفظ: «تم ✓» وتقفل نفسها تلقائيًا. الـquery يتنضّف فور الاستقبال. */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, KIND_LABEL } from '@/lib/share';
+import type { ShareRoute } from '@/lib/share';
+import { MEMBERS } from '@/lib/types';
+import type { SessionRow } from '@/lib/types';
+import { useLock } from '@/lib/lock';
+import * as vault from '@/lib/vault';
+
+type Stage = 'pick' | 'list' | 'busy' | 'done';
+
+const DEFAULT_ROUNDS = 2;
+const fmt = (iso?: string | null) => {
+  try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso ?? '')); }
+  catch { return ''; }
+};
+const shortLink = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 46);
+
+export default function SharePage() {
+  const [route, setRoute] = useState<ShareRoute | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [stage, setStage] = useState<Stage>('pick');
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [recentId, setRecentId] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const lock = useLock();
+  const routeRef = useRef<ShareRoute | null>(null);
+
+  /* ---------- الاستقبال: نص جاهز + تنظيف الـquery ---------- */
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const input = shareParamsFromSearch(window.location.search);
+    const r = input ? routeShare(input) : null;
+    cleanShareParams();
+    if (!r) { window.location.replace('/'); return; }
+    routeRef.current = r;
+    setRoute(r);
+    setDemo(q.get('demo') === '1');
+    setRecentId(recentSession()?.id ?? null);
+  }, []);
+
+  // معرّفات جلسات الخزنة: تتقرأ من الجهاز، والعنوان ما يظهرش غير بعد فتح القفل
+  useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, lock.unlocked, stage]);
+
+  const goHome = useCallback(() => {
+    const r = routeRef.current;
+    if (r) stashShare({ text: r.prompt, mode: 'new' });
+    window.location.replace('/?share=1' + (new URLSearchParams(window.location.search).get('demo') === '1' ? '&demo=1' : ''));
+  }, []);
+
+  /* ---------- الخيار أ: جلسة جديدة بضغطة ---------- */
+  async function startNew() {
+    const r = routeRef.current;
+    if (!r) return;
+    setErr(null); setStage('busy');
+    try {
+      const store = await import('@/lib/store');
+      const store2 = await import('@/lib/store2');
+      if (!store.isDemo()) {
+        const net = await import('@/lib/net');
+        const auth = await net.ensureAuth();
+        if (!auth.ok) { goHome(); return; }   // مش مسجّل: النص يتحفظ ونكمّله بعد الدخول
+      }
+      const member_keys = MEMBERS.map((m) => m.key);
+      const row = await store2.createSessionOnly({ folder_id: null, title: '', task_text: r.prompt, rounds: DEFAULT_ROUNDS, member_keys });
+      // أعلام الخصوصية الافتراضية (زي الرئيسية)
+      try {
+        const raw = localStorage.getItem('ai-council-priv-default');
+        if (raw) vault.setPriv(row.id, { incognito: false, neutral: false, ...JSON.parse(raw) });
+      } catch { /* ignore */ }
+      try {
+        await store2.startEngine({ ...row, member_keys });
+      } catch {
+        setNote('حُفظت كمسودة، وتقدر تبدأها من الرئيسية.');
+      }
+      setStage('done');
+    } catch (e: any) {
+      setErr(e?.message ?? 'تعذّر حفظ الجلسة');
+      setStage('pick');
+    }
+  }
+
+  /* ---------- الخيار ب: قائمة الجلسات الجارية ---------- */
+  async function openList() {
+    setErr(null); setStage('busy');
+    try {
+      const store = await import('@/lib/store');
+      const rows = await store.listSessions();
+      // الترتيب: آخر جلسة على الجهاز الأول، وبعدها الجارية، وبعدها المكتملة
+      const rank = (s: SessionRow) => (s.id === recentId ? 0 : s.status === 'done' ? 2 : 1);
+      setSessions([...rows].sort((a, b) => rank(a) - rank(b)).slice(0, 12));
+      setHidden(vault.hiddenIds());
+      setStage('list');
+    } catch {
+      goHome();
+    }
+  }
+
+  function pick(s: SessionRow) {
+    const r = routeRef.current;
+    if (!r) return;
+    const locked = hidden.includes(s.id) && !lock.unlocked;
+    if (locked) { lock.requireVault(); return; }
+    stashShare({ text: r.sessionPrompt, mode: 'session', sessionId: s.id });
+    window.location.replace(`/session/?id=${encodeURIComponent(s.id)}&share=1${demo ? '&demo=1' : ''}`);
+  }
+
+  /* ---------- «تم ✓» + قفل تلقائي ---------- */
+  useEffect(() => {
+    if (stage !== 'done') return;
+    const t = window.setTimeout(() => { try { window.close(); } catch { /* ignore */ } }, 1800);
+    return () => window.clearTimeout(t);
+  }, [stage]);
+  const backOut = () => {
+    if (window.history.length > 1) window.history.back();
+    else window.location.replace('/');
+  };
+
+  if (!route) {
+    return (
+      <div className="sharewrap">
+        <div className="sharecard"><p className="share-prev">جارٍ تجهيز المشاركة…</p></div>
+      </div>
+    );
+  }
+
+  const firstLine = route.prompt.split('\n')[0];
+
+  return (
+    <div className="sharewrap">
+      <div className="sharecard">
+        <div className="share-h">
+          <span className="chip gold">{route.mode === 'user' ? 'كلامك كما هو' : KIND_LABEL[route.kind ?? 'article']}</span>
+          {route.link && <span className="share-link" dir="ltr">{shortLink(route.link)}</span>}
+        </div>
+
+        {stage === 'done' ? (
+          <div className="share-done">
+            <span className="tick" aria-hidden>✓</span>
+            <b>تم</b>
+            <p className="share-prev" style={{ margin: 0, textAlign: 'center' }}>
+              {note ?? 'الجلسة اتحفظت وبدأت بالإعدادات الافتراضية.'}
+            </p>
+            <button className="btn ghost share-btn" onClick={backOut}>رجوع للتطبيق</button>
+          </div>
+        ) : stage === 'list' ? (
+          <>
+            <p className="share-prev">اختار الجلسة اللي الرابط يروح لها:</p>
+            <div className="share-list">
+              {sessions.length === 0 && <p className="share-prev" style={{ margin: 0 }}>لا توجد جلسات بعد.</p>}
+              {sessions.map((s) => {
+                const locked = hidden.includes(s.id) && !lock.unlocked;
+                return (
+                  <button key={s.id} className={`share-row${locked ? ' locked' : ''}`} onClick={() => pick(s)}>
+                    <b>{locked ? '🔒 جلسة خاصة' : (s.title || 'بدون عنوان')}</b>
+                    <span>
+                      {locked ? 'افتح بالبصمة أو PIN لعرض العنوان' :
+                        `${s.status === 'draft' ? 'مسودة' : s.status === 'done' ? 'مكتملة' : 'جارية'} · ${s.rounds} جولات · ${s.member_keys.length} أعضاء · ${fmt(s.updated_at ?? s.created_at)}`}
+                    </span>
+                    {!locked && s.id === recentId && <span className="chip gold" style={{ alignSelf: 'flex-start', marginTop: 4 }}>آخر جلسة</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <button className="btn ghost share-btn" onClick={() => setStage('pick')}>رجوع</button>
+          </>
+        ) : (
+          <>
+            <p className="share-prev">{firstLine}</p>
+            <button className="btn primary share-btn" disabled={stage === 'busy'} onClick={startNew}>
+              {stage === 'busy' ? 'جارٍ الحفظ…' : 'مشاركة في جلسة جديدة'}
+            </button>
+            <button className="btn ghost share-btn" disabled={stage === 'busy'} onClick={openList}>
+              مشاركة في جلسة جارية
+            </button>
+            {err && <p className="share-prev" style={{ marginTop: 10, color: 'var(--err, #e06a6a)' }}>{err}</p>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

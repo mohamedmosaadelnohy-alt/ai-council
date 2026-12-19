@@ -15,6 +15,7 @@ import { LockButton } from '@/components/LockButton';
 import { MemberLogo } from '@/components/MemberLogo';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
+import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
 
 type Honesty = 'balanced' | 'strict';
 type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
@@ -555,7 +556,20 @@ export default function SessionPage() {
     if (q) setPriv(vault.getPriv(q));
     setTheme((localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark');
     setZoom((localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md');
+    // وصول من مشاركة أندرويد: نظّف الـquery، والنص يتطبق بعد ما الجلسة تتحمّل
+    if (new URLSearchParams(window.location.search).get('share') === '1') cleanShareParams();
   }, []);
+
+  // آخر جلسة مفتوحة على الجهاز: مرجع قرار «رابط في جلسة جارية» (٣٠ دقيقة)
+  useEffect(() => {
+    if (!id) return;
+    const touch = () => rememberLastSession(id, isDemo());
+    touch();
+    const t = window.setInterval(touch, 5 * 60 * 1000);
+    const onVis = () => { if (document.visibilityState === 'visible') touch(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [id]);
 
   const applyLook = (t: 'dark' | 'warm', z: 'sm' | 'md' | 'lg') => {
     setTheme(t); setZoom(z);
@@ -564,6 +578,14 @@ export default function SessionPage() {
     document.documentElement.setAttribute('data-theme', t);
     document.documentElement.setAttribute('data-zoom', z);
   };
+
+  // رابط مشارك مع جلسة جارية: يفتح مربع التوجيه مليان، جاهز لضغطة «أرسل وابدأ جولة»
+  const applyPendingShare = useCallback(() => {
+    const st = takeShare();
+    if (!st || !st.text) return;
+    setGuide({ intent: 'guide' });
+    setGuideText(st.text);
+  }, []);
 
   const load = useCallback(async (sid: string) => {
     const wantVault = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('vault') === '1';
@@ -579,17 +601,23 @@ export default function SessionPage() {
       setSession(snap.session); setRounds(snap.rounds); setMsgs(snap.messages);
       setAtts(snap.attachments ?? []); setReport(snap.report ?? null); setJobs([]);
       setInVault(true); setErr(null); setLoading(false);
+      applyPendingShare();
       return;
     }
     const s = await store2.getSession(sid);
-    if (!s) { setErr('الجلسة غير موجودة أو لا تملك صلاحية قراءتها.'); setLoading(false); return; }
+    if (!s) {
+      // جلسة مش موجودة (أو الدخول انتهى) ومعانا رابط مشارك: الرئيسية تكمّله بعد الدخول
+      if (peekShare()) { window.location.replace('/?share=1' + (isDemo() ? '&demo=1' : '')); return; }
+      setErr('الجلسة غير موجودة أو لا تملك صلاحية قراءتها.'); setLoading(false); return;
+    }
     setSession(s);
     const [r, m, a, rep, j] = await Promise.all([
       store2.getRounds(sid), store2.getMessages(sid), store2.getAttachments(sid), store2.getReport(sid), store2.getJobs(sid)
     ]);
     setRounds(r); setMsgs(m); setAtts(a); setReport(rep); setJobs(j);
     setLoading(false);
-  }, []);
+    applyPendingShare();
+  }, [applyPendingShare]);
 
   useEffect(() => { if (id) { void load(id).catch((e) => { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }); } }, [id, load, lock.tick]);
 
@@ -640,6 +668,9 @@ export default function SessionPage() {
     void saveToVault('local');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priv.incognito, inVault, lock.unlocked, session?.id, msgs.length, atts.length, report]);
+
+  // أي شيت مفتوح: نخفي شريط الأسفل والزر العائم تحته (كانا يغطّون زر الإرسال)
+  const sheetOpen = !!(settingsOpen || attOpen || paste || guide || finalOpen || actionsOpen);
 
   // المرحلة الحقيقية: طرح -> مناظرة -> تعديل -> قرار
   const phase = !rounds.length ? 1 : decided ? 4 : (complete && currentRound && currentRound.idx >= (session?.rounds ?? 1) - 1) ? 3 : 2;
@@ -1004,7 +1035,7 @@ export default function SessionPage() {
         </div>
       )}
 
-      {!inVault && (
+      {!inVault && !sheetOpen && (
       <div className={`bottombar no-print${decided ? ' no-primary' : ''}`}>
         {!decided && (
           <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal}
@@ -1016,7 +1047,7 @@ export default function SessionPage() {
       </div>
       )}
 
-      {!inVault && scrollable && (
+      {!inVault && !sheetOpen && scrollable && (
         <button className="scrollfab no-print" onClick={jump}
                 aria-label={atBottom ? 'لأول الجلسة' : 'لآخر الجلسة'}>
           <Icon name={atBottom ? 'up' : 'down'} size={19} />

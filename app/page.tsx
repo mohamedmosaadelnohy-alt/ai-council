@@ -14,7 +14,7 @@ import { LockButton } from '@/components/LockButton';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { ensureAuth, describeError } from '@/lib/net';
-import { readShare, cleanShareParams, stashShare, takeStashedShare } from '@/lib/share';
+import { peekShare, takeShare, cleanShareParams } from '@/lib/share';
 
 type Phase = 'loading' | 'login' | 'ready';
 const fmt = (iso: string) => {
@@ -48,30 +48,37 @@ export default function Page() {
 
   /* ---------- استقبال المشاركة من أندرويد (Web Share Target) ---------- */
   useEffect(() => {
-    const shared = readShare();
-    if (!shared) {
-      // اختصار «جلسة جديدة» من أيقونة التطبيق
-      const q = new URLSearchParams(window.location.search);
-      if (q.get('new') === '1') {
-        setNewOpen(true);
-        q.delete('new');
-        const qs = q.toString();
-        window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
-      }
+    const q = new URLSearchParams(window.location.search);
+
+    // مشاركة مباشرة على الجذر (أو رابط قديم): نحوّلها للموجّه /share ليختار القالب الصح
+    if (q.has('title') || q.has('text') || q.has('url')) {
+      window.location.replace('/share/?' + q.toString());
       return;
     }
-    // النص في المربع فورًا، ونخزّنه لحد ما الدخول يتم لو لسه مش مسجل
-    setTask(shared);
-    stashShare(shared);
-    cleanShareParams();
-    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.composer-in')?.focus(), 250);
+
+    // وصول من الموجّه بعد مشاركة: النص متخزّن، نعمّر المربع ونجهّزه لضغطة «ابدأ الجلسة»
+    if (q.get('share') === '1') {
+      const st = peekShare();
+      if (st) setTask((cur) => (cur.trim() ? cur : st.text));
+      cleanShareParams();
+      window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.composer-in')?.focus(), 250);
+      return;
+    }
+
+    // اختصار «جلسة جديدة» من أيقونة التطبيق
+    if (q.get('new') === '1') {
+      setNewOpen(true);
+      q.delete('new');
+      const qs = q.toString();
+      window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
+    }
   }, []);
 
   // لو المستخدم كان مش مسجل دخول: نكمّل النص المستلم بعد الدخول بدل ما يضيع
   useEffect(() => {
     if (phase !== 'ready') return;
-    const stashed = takeStashedShare();
-    if (stashed) setTask((cur) => (cur.trim() ? cur : stashed));
+    const st = takeShare();
+    if (st) setTask((cur) => (cur.trim() ? cur : st.text));
   }, [phase]);
 
   // الأوضاع الافتراضية للخصوصية: تُطبَّق على أي جلسة جديدة

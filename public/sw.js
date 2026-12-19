@@ -1,6 +1,6 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v1';
-const PRECACHE = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
+const CACHE = 'ai-council-v2';
+const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -27,6 +27,9 @@ self.addEventListener('fetch', (event) => {
   if (/\/(api|auth|functions)\//.test(url.pathname) || req.headers.get('authorization')) return;
 
   // صفحات: شبكة أولًا، ولو فشلت نرجع النسخة المحفوظة
+  // صفحات المشاركة فيها نص المستخدم: بلا كاش، ولا تتخزن على الجهاز
+  if (req.mode === 'navigate' && /[?&](title|text|url|share)=/.test(url.search)) return;
+
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {
