@@ -13,6 +13,7 @@ import type { Folder, Preset, SessionRow } from '@/lib/types';
 import { LockButton } from '@/components/LockButton';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
+import { ensureAuth, describeError } from '@/lib/net';
 
 type Phase = 'loading' | 'login' | 'ready';
 const fmt = (iso: string) => {
@@ -88,11 +89,12 @@ export default function Page() {
       } else if (alive) {
         setPhase('login');
       }
-      const { data: sub } = supabase.auth.onAuthStateChange(async (_evt, session) => {
+      // مهم: ممنوع await لأي نداء Supabase جوه هذا الـcallback — بيقفل الـauth lock ويعلّق كل الطلبات.
+      const { data: sub } = supabase.auth.onAuthStateChange((_evt, session) => {
         if (session) {
           setEmail(session.user.email ?? null);
-          try { await reload(); } catch { /* ignore */ }
           setPhase('ready');
+          window.setTimeout(() => { void reload().catch(() => { /* ignore */ }); }, 0);
         } else {
           setPhase('login'); setEmail(null);
         }
@@ -151,19 +153,63 @@ export default function Page() {
   }
 
   async function addSession(input: store.NewSessionInput) {
+    if (busy) return;
     setBusy(true);
+    let createdId: string | null = null;
     try {
-      const row = await store2.createAndStart(input);
+      // ١) تأكيد صلاحية الدخول أولًا (بمهلة، بدون تعليق) — نتخطاه في وضع المعاينة
+      if (!store.isDemo()) {
+        const auth = await ensureAuth();
+        if (!auth.ok) throw new Error(auth.error ?? 'جلسة الدخول غير صالحة');
+      }
+
+      // ٢) إنشاء الجلسة (فيه مهلة + محاولة واحدة + قراءة تأكيد جوه createSession)
+      const row = await store2.createSessionOnly(input);
+      createdId = row.id;
       if (privDef.incognito || privDef.neutral) {
         try { vault.setPriv(row.id, privDef); } catch { /* ignore */ }
       }
+
+      // ٣) بدء التشغيل — لو فشل، الجلسة تفضل مسودة في القائمة بزر «أكمل التشغيل»
+      try {
+        await store2.startEngine({ ...row, member_keys: input.member_keys });
+      } catch (e: any) {
+        setNewOpen(false);
+        await reload().catch(() => { /* ignore */ });
+        say(`حُفظت الجلسة كمسودة، لكن بدء التشغيل فشل — ${describeError(e)}. اضغط «أكمل التشغيل» في الكارت.`, 'err');
+        return;
+      }
+
       setNewOpen(false);
       const suffix = store.isDemo() ? '&demo=1' : '';
       window.location.href = `/session/?id=${row.id}${suffix}`;
     } catch (e: any) {
-      setBusy(false);
-      say(e?.message ?? 'تعذّر إنشاء الجلسة', 'err');
+      const msg = describeError(e);
+      say(createdId ? `حُفظت الجلسة (${createdId.slice(0, 8)}…) لكن التشغيل لم يبدأ — ${msg}` : `تعذّر إنشاء الجلسة — ${msg}`, 'err');
+      if (createdId) await reload().catch(() => { /* ignore */ });
       throw e;
+    } finally {
+      // ٤) الزر لا يعلّق أبدًا مهما حدث
+      setBusy(false);
+    }
+  }
+
+  async function resume(s: SessionRow) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!store.isDemo()) {
+        const auth = await ensureAuth();
+        if (!auth.ok) throw new Error(auth.error ?? 'جلسة الدخول غير صالحة');
+      }
+      await store2.resumeSession(s);
+      await reload();
+      say('اكتمل تشغيل الجلسة.', 'ok');
+      window.location.href = `/session/?id=${s.id}${demo ? '&demo=1' : ''}`;
+    } catch (e: any) {
+      say(`تعذّر إكمال التشغيل — ${describeError(e)}`, 'err');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -297,7 +343,11 @@ export default function Page() {
                       })}
                     </div>
                     <div className="card-actions">
-                      <a className="btn primary small" href={`/session/?id=${s.id}${demo ? '&demo=1' : ''}`}>فتح الجلسة</a>
+                      {s.status === 'draft' ? (
+                        <button className="btn primary small" onClick={() => void resume(s)}>أكمل التشغيل</button>
+                      ) : (
+                        <a className="btn primary small" href={`/session/?id=${s.id}${demo ? '&demo=1' : ''}`}>فتح الجلسة</a>
+                      )}
                       <span className="grow" />
                       <div className="kebab">
                         <button aria-label="خيارات الجلسة" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋮</button>

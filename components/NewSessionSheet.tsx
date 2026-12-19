@@ -24,6 +24,7 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
   const [showPresetSave, setShowPresetSave] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showTpl, setShowTpl] = useState(false);
   const baseRef = useRef('');
 
   const speech = useSpeech((text, final) => {
@@ -61,18 +62,6 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
 
   return (
     <Sheet title="جلسة جديدة" onClose={onClose}>
-      <div className="field">
-        <span className="lbl">قالب جاهز</span>
-        <div className="presets">
-          {TEMPLATES.map((t) => (
-            <button key={t.key} type="button" className="btn small ghost" title={t.desc}
-                    onClick={() => { setTask(t.task); baseRef.current = t.task; setRounds(t.rounds); setKeys(t.members); }}>
-              {t.name}
-            </button>
-          ))}
-        </div>
-        <span className="hint">القالب يملأ المهمة والجولات والأعضاء، وتعدّلها بعدها كما تريد.</span>
-      </div>
       <label className="field">
         <span className="lbl">المهمة <span className="req">*</span></span>
         <div className="mic-row">
@@ -88,6 +77,23 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
         </span>
         {speech.error && <span className="hint" style={{ color: '#ffb4ad' }}>{speech.error}</span>}
       </label>
+
+      <div className="tplrow">
+        <button type="button" className="btn small ghost" aria-expanded={showTpl} onClick={() => setShowTpl((v) => !v)}>
+          قالب جاهز {showTpl ? '▴' : '▾'}
+        </button>
+        <span className="hint" style={{ margin: 0 }}>اختياري — يملأ المهمة والجولات والأعضاء.</span>
+      </div>
+      {showTpl && (
+        <div className="presets">
+          {TEMPLATES.map((t) => (
+            <button key={t.key} type="button" className="btn small ghost" title={t.desc}
+                    onClick={() => { setTask(t.task); baseRef.current = t.task; setRounds(t.rounds); setKeys(t.members); setShowTpl(false); }}>
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <label className="field">
         <span className="lbl">عنوان مختصر (اختياري)</span>
@@ -145,7 +151,7 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
       </div>
 
       {error && <div className="err" style={{ marginTop: 12 }}>{error}</div>}
-      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14, paddingBottom: 12 }}>
         <button className="btn primary" onClick={submit} disabled={busy || !valid}>{busy ? 'جارٍ الإنشاء…' : 'أنشئ الجلسة'}</button>
         <button className="btn ghost" onClick={onClose}>إلغاء</button>
       </div>

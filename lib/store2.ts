@@ -1,6 +1,10 @@
 import { supabase } from './supabase';
 import { isDemo, createSession, type NewSessionInput } from './store';
+
+/** إنشاء الصف فقط (بلا بدء تشغيل) — عشان نقدر نفصل الفشل بين الحفظ والتشغيل */
+export const createSessionOnly = createSession;
 import { MEMBERS } from './types';
+import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
 
@@ -117,8 +121,6 @@ async function insertJobs(rows: any[]): Promise<void> {
 
 /* ---------- المحرك ---------- */
 export async function startEngine(session: SessionRow, flags: JobFlags = {}): Promise<void> {
-  const rounds = await getRounds(session.id);
-  if (rounds.length) return;
   if (isDemo()) {
     const st = demoState(session.id);
     if (!st.rounds.length) {
@@ -133,15 +135,42 @@ export async function startEngine(session: SessionRow, flags: JobFlags = {}): Pr
     return;
   }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
-  const { data: r, error } = await supabase.from('rounds')
-    .insert({ session_id: session.id, idx: 0, kind: 'round0', started_at: now() })
-    .select('id').single();
-  if (error) throw error;
-  await supabase.from('sessions').update({ status: 'running', started_at: now(), current_round: 0 }).eq('id', session.id);
-  const prompt = buildPrompt(session, 'round0', null);
-  await insertJobs(
-    session.member_keys.map((k) => ({ session_id: session.id, round_id: r.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!flags.incognito, neutral_context: !!flags.neutral }))
-  );
+
+  /* idempotent: لو الجولة موجودة نكمّل الناقص فقط، وما نكرّرش أي مهمة */
+  const rounds = await getRounds(session.id);
+  let roundId: string;
+  if (rounds.length) {
+    roundId = rounds[0].id;
+  } else {
+    const { data: r, error } = await withTimeout(supabase.from('rounds')
+      .insert({ session_id: session.id, idx: 0, kind: 'round0', started_at: now() })
+      .select('id').single(), 15000, 'إنشاء الجولة');
+    if (error) throw new Error(describeError(error));
+    roundId = r.id;
+  }
+
+  const jobs = await getJobs(session.id);
+  const have = new Set(jobs.filter((j) => j.round_id === roundId).map((j) => j.member_key));
+  const missing = session.member_keys.filter((k) => !have.has(k));
+  if (missing.length) {
+    const prompt = buildPrompt(session, 'round0', null);
+    await insertJobs(missing.map((k) => ({
+      session_id: session.id, round_id: roundId, member_key: k, kind: 'member_answer', prompt, status: 'queued',
+      incognito: !!flags.incognito, neutral_context: !!flags.neutral
+    })));
+  }
+
+  if (session.status !== 'running') {
+    const { error: sErr } = await withTimeout(supabase.from('sessions')
+      .update({ status: 'running', started_at: session.started_at ?? now(), current_round: 0 })
+      .eq('id', session.id), 15000, 'تحديث حالة الجلسة');
+    if (sErr) throw new Error(describeError(sErr));
+  }
+}
+
+/** إكمال تشغيل جلسة محفوظة كمسودة (نفس المحرك، بلا تكرار) */
+export async function resumeSession(session: SessionRow, flags: JobFlags = {}): Promise<void> {
+  await startEngine(session, flags);
 }
 
 const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;

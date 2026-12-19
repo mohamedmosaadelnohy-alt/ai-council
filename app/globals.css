@@ -769,3 +769,11 @@ body{background-image:
 }
 .drawer{text-align:start}
 .folderbar{flex-wrap:wrap;overflow:visible}
+
+/* ===== نافذة «جلسة جديدة»: خلفية معتمة تمامًا + قالب مطوي ===== */
+.overlay{background:rgba(6,9,14,.97)}
+[data-theme="warm"] .overlay{background:rgba(30,24,16,.55)}
+.sheet{background:#0E1218}
+[data-theme="warm"] .sheet{background:#FFFDF8}
+.tplrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}

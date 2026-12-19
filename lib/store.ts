@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type { Folder, Preset, SessionRow } from './types';
 import { deriveTitle } from './title';
+import { withTimeout, retryOnce, describeError } from './net';
 
 export type NewSessionInput = {
   folder_id: string | null;
@@ -96,7 +97,8 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
     db.sessions.unshift(row); demoWrite(db); return row;
   }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
-  const { data, error } = await supabase
+  // ١) إنشاء الصف: سقف زمني + محاولة واحدة عند فشل الشبكة
+  const { data, error } = await retryOnce(() => supabase!
     .from('sessions')
     .insert({
       folder_id: input.folder_id,
@@ -107,14 +109,22 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
       status: 'draft'
     })
     .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at')
-    .single();
-  if (error) throw error;
+    .single(), 15000, 'حفظ الجلسة');
+  if (error) throw new Error(describeError(error));
   const row = data as SessionRow;
-  // لقطة الأعضاء وقت البدء (تمنع تعديل الأعضاء بعد البدء)
-  const { error: mErr } = await supabase.from('session_members').insert(
-    input.member_keys.map((k) => ({ session_id: row.id, member_key: k, mode: k === 'instinct' ? 'browser' : 'browser', active: true }))
-  );
-  if (mErr) throw mErr;
+  // ٢) لقطة الأعضاء وقت البدء (تمنع تعديل الأعضاء بعد البدء)
+  const { error: mErr } = await withTimeout(supabase.from('session_members').insert(
+    input.member_keys.map((k) => ({ session_id: row.id, member_key: k, mode: 'browser', active: true }))
+  ), 15000, 'حفظ أعضاء الجلسة');
+  if (mErr) {
+    // الصف اتحفظ: نرجّعه ونبلّغ بالجزء الناقص بدل ما نضيّع الجلسة
+    throw new Error(`حُفظت الجلسة (${row.id}) لكن أعضاؤها لم يُحفظوا — ${describeError(mErr)}`);
+  }
+  // ٣) قراءة تأكيد: نتأكد إن الصف موجود فعلًا قبل ما نكمل
+  const { data: check, error: cErr } = await withTimeout(supabase!
+    .from('sessions').select('id,status').eq('id', row.id).maybeSingle(), 15000, 'تأكيد الجلسة');
+  if (cErr) throw new Error(describeError(cErr));
+  if (!check) throw new Error('لم يُعثر على الجلسة بعد الحفظ. أعد المحاولة.');
   return row;
 }
 
