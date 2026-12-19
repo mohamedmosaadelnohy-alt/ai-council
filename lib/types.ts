@@ -23,15 +23,17 @@ export type Member = {
   name: string;
   ar: string;
   role: string;
+  /** شارة مختصرة تحت الأفاتار */
+  tag: string;
   color: string;
 };
 
 export const MEMBERS: Member[] = [
-  { key: 'instinct', name: 'Instinct', ar: 'إنستنكت', role: 'المنظّم وعضو خامس باحث', color: '#e2b567' },
-  { key: 'gemini',   name: 'Gemini Pro', ar: 'جيميناي برو', role: 'البحث وصياغة التقرير', color: '#5b9cf8' },
-  { key: 'chatgpt',  name: 'ChatGPT', ar: 'شات جي بي تي', role: 'المراجعة ومسودة التدقيق', color: '#3ecfbb' },
-  { key: 'claude',   name: 'Claude', ar: 'كلود', role: 'الصياغة والسرد', color: '#d99b6c' },
-  { key: 'deepseek', name: 'DeepSeek', ar: 'ديب سيك', role: 'المنطق والأرقام', color: '#a78bfa' }
+  { key: 'instinct', name: 'Instinct', ar: 'إنستنكت', role: 'المنظّم وعضو خامس باحث', tag: 'المنسق', color: '#D4AF37' },
+  { key: 'gemini',   name: 'Gemini Pro', ar: 'جيميناي برو', role: 'البحث وصياغة التقرير', tag: 'محلل', color: '#3B82F6' },
+  { key: 'chatgpt',  name: 'ChatGPT', ar: 'شات جي بي تي', role: 'المراجعة ومسودة التدقيق', tag: 'أفكار', color: '#10B981' },
+  { key: 'claude',   name: 'Claude', ar: 'كلود', role: 'الصياغة والسرد', tag: 'ناقد', color: '#FF6B35' },
+  { key: 'deepseek', name: 'DeepSeek', ar: 'ديب سيك', role: 'المنطق والأرقام', tag: 'منطق', color: '#06B6D4' }
 ];
 
 export const memberByKey = (k: string) => MEMBERS.find((m) => m.key === k);

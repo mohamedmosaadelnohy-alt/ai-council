@@ -7,13 +7,13 @@ import { memberByKey } from '@/lib/types';
 import { AccountMenu } from '@/components/AccountMenu';
 import { supabase } from '@/lib/supabase';
 import type { SessionRow } from '@/lib/types';
-import type { Attachment, Msg, Round } from '@/lib/types2';
+import type { Attachment, Job, Msg, Round } from '@/lib/types2';
 import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { isDemo } from '@/lib/store';
 
-type Mode = 'full' | 'chat';
 type Honesty = 'balanced' | 'strict';
+type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
@@ -21,26 +21,189 @@ const fmt = (iso?: string | null) => {
   catch { return ''; }
 };
 const CONF: Record<string, string> = { confirmed: 'مؤكد', estimated: 'تقديري', needs_check: 'يحتاج تحقق' };
-const MODE_LABEL: Record<Mode, string> = { full: 'المجلس الشامل', chat: 'الدردشة الجماعية' };
 
 /** اقتراح Gemini الهادئ: يعتمد على شكل المهمة لا على تخمين مزاج. */
-function suggestMode(task: string, rounds: number): Mode {
+function suggestView(task: string, rounds: number): View {
   const t = task || '';
   const conversational = /فيديو|عنوان|سكربت|محتوى|تصميم|قصة|نص|رسالة|إعلان/.test(t);
   const structural = /قرار|ميزانية|مقارنة|خطة|تكلفة|أرقام|اختيار|جدوى/.test(t);
-  if (conversational && !structural) return 'chat';
-  if (structural && !conversational) return 'full';
-  return rounds > 2 ? 'full' : 'chat';
+  if (conversational && !structural) return 'thread';
+  if (structural && !conversational) return 'compare';
+  return rounds > 2 ? 'compare' : 'thread';
 }
+
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'compare', label: 'مقارنة متوازية' },
+  { key: 'thread', label: 'نقاش متسلسل' },
+  { key: 'vs', label: 'مواجهة الحسم VS' },
+  { key: 'consensus', label: 'قائمة التوافق' },
+  { key: 'table', label: 'طاولة المجلس' }
+];
+const VIEW_LABEL: Record<View, string> = VIEWS.reduce((acc, v) => ({ ...acc, [v.key]: v.label }), {} as Record<View, string>);
 
 const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 const ar = (x: number) => String(x).split('').map((d) => AR_DIGITS[Number(d)] ?? d).join('');
 /** اسم مختصر للتبويب فقط (لا يغيّر اسم العضو في الكروت): «Gemini Pro» -> «Gemini» */
 const tabName = (name: string) => name.replace(/\s+Pro$/i, '');
 
-/** جولة واحدة: كروت الأعضاء أفقياً + تبويبات الأسماء + مؤشر رقمي */
-function RoundStrip({ round, memberKeys, msgs, currentRoundId, onPaste }: {
-  round: Round; memberKeys: string[]; msgs: Msg[]; currentRoundId: string | null;
+/** عنوان الكارت: أول جملة من الرد، مقصوصة عند حدّ كلمة */
+function headline(text: string): string {
+  const flat = (text || '').replace(/\s+/g, ' ').trim();
+  if (!flat) return '';
+  const m = flat.match(/^(.{20,90}?[.؟!؛])\s/);
+  const head = m ? m[1] : flat;
+  if (head.length <= 90) return head;
+  const cut = head.slice(0, 90);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > 40 ? cut.slice(0, sp) : cut).replace(/[\s،,.;:]+$/, '') + '…';
+}
+const excerpt = (text: string, n = 56) => {
+  const flat = (text || '').replace(/\s+/g, ' ').trim();
+  if (flat.length <= n) return flat;
+  const cut = flat.slice(0, n);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > 20 ? cut.slice(0, sp) : cut).replace(/[\s،,.;:]+$/, '') + '…';
+};
+
+/** حالة العضو: من الردود والمهام الحقيقية، بلا تخمين */
+function memberState(key: string, roundMsgs: Msg[], jobs: Job[]): { label: string; tone: 'done' | 'live' | 'wait' } {
+  if (roundMsgs.some((m) => m.member_key === key)) return { label: 'ردّ ✓', tone: 'done' };
+  const job = jobs.find((j) => j.member_key === key && (j.status === 'running' || j.status === 'queued'));
+  if (job?.status === 'running') return { label: 'يكتب…', tone: 'live' };
+  if (job?.status === 'queued') return { label: 'بانتظار', tone: 'wait' };
+  return { label: 'جاهز', tone: 'wait' };
+}
+
+type IconName = 'crown' | 'moon' | 'paper' | 'gear' | 'scales';
+/** أيقونات SVG خفيفة بدل الإيموجي (الإيموجي بيطلع مربع على أجهزة بدون خط إيموجي) */
+function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+  if (name === 'crown') return (
+    <svg {...common}><path d="M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-1.6 10.2H4.6L3 8z" /><path d="M4.6 18.2h14.8" /></svg>
+  );
+  if (name === 'moon') return (
+    <svg {...common}><path d="M20.5 14.4A8.6 8.6 0 0 1 9.6 3.5 8.6 8.6 0 1 0 20.5 14.4z" /></svg>
+  );
+  if (name === 'paper') return (
+    <svg {...common}><path d="M6 3.5h8.5L19 8v12.5H6z" /><path d="M14.2 3.6V8H19" /><path d="M9 12.5h7M9 16h5" /></svg>
+  );
+  if (name === 'gear') return (
+    <svg {...common}><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M4.5 12H2.1M21.9 12h-2.4M6.4 6.4 4.7 4.7M19.3 19.3l-1.7-1.7M6.4 17.6l-1.7 1.7M19.3 4.7l-1.7 1.7" /></svg>
+  );
+  return (
+    <svg {...common}><path d="M12 3.5v16M5 19.5h14M7 8.5h10M7 8.5l-2.6 6h5.2L7 8.5zM17 8.5l-2.6 6h5.2L17 8.5z" /></svg>
+  );
+}
+
+/** شريط المراحل: مشتق من حالة الجلسة الحقيقية */
+function Stepper({ phase }: { phase: number }) {
+  const steps = ['الطرح', 'المناظرة', 'التعديل', 'القرار النهائي'];
+  return (
+    <div className="stepper" aria-label="مراحل الجلسة">
+      {steps.map((s, i) => {
+        const n = i + 1;
+        const state = n < phase ? 'done' : n === phase ? 'now' : 'next';
+        return (
+          <span key={s} className={`step ${state}`}>
+            <span className="step-n">{state === 'done' ? '✓' : state === 'now' ? '◉' : '○'}</span>
+            <span className="step-l">{ar(n)}: {s}</span>
+            {n < steps.length && <span className="step-a">←</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** صف الأفاتارات: إطار مضيء بلون العضو + دوره + حالته الحقيقية */
+function Avatars({ memberKeys, roundMsgs, jobs }: { memberKeys: string[]; roundMsgs: Msg[]; jobs: Job[] }) {
+  return (
+    <div className="avatars" role="list">
+      {memberKeys.map((k) => {
+        const m = memberByKey(k); if (!m) return null;
+        const st = memberState(k, roundMsgs, jobs);
+        return (
+          <div key={k} className="av" role="listitem" style={{ ['--mc' as any]: m.color }}>
+            <span className="av-ring"><span className="av-i">{m.name.slice(0, 1)}</span></span>
+            <span className="av-n">{tabName(m.name)}</span>
+            <span className="av-r">{m.tag}</span>
+            <span className={`av-s ${st.tone}`}>{st.label}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** مؤشر الاكتمال: رقم حقيقي من الردود، لا نسبة توافق مخترعة */
+function CompletionBar({ answered, total }: { answered: number; total: number }) {
+  const pct = total ? Math.round((answered / total) * 100) : 0;
+  return (
+    <div className="consensus">
+      <div className="consensus-t">
+        <span>اكتمال الجولة: {ar(answered)} من {ar(total)} <b>• {ar(pct)}٪</b></span>
+        <span className="chip">{pct === 100 ? 'مكتملة ✓' : 'قيد التجميع'}</span>
+      </div>
+      <div className="cbar"><span style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
+/** كارت الرد الزجاجي */
+function GlassCard({ memberKey, msg, round, isCurrent, isActive, onPaste }: {
+  memberKey: string; msg?: Msg; round: Round; isCurrent: boolean; isActive: boolean;
+  onPaste: (roundId: string, memberKey: string) => void;
+}) {
+  const m = memberByKey(memberKey);
+  if (!m) return null;
+  const sources: string[] = msg && Array.isArray(msg.sources) ? msg.sources : [];
+  return (
+    <article className={`gcard${isActive ? ' on' : ''}`} style={{ ['--mc' as any]: m.color }}>
+      <header className="gcard-h">
+        <span className="gdot" />
+        <div className="gcard-t">
+          <b>رأي {m.name} • {m.tag}</b>
+          <span className="chip">{msg ? `ردّ • ${round.kind === 'round0' ? 'الطرح الأول' : `الجولة ${ar(round.idx)}`}` : 'بانتظار'}</span>
+        </div>
+      </header>
+
+      {msg ? (
+        <>
+          <h4 className="gcard-title">{headline(msg.content)}</h4>
+          <details className="acc" open>
+            <summary><span>✓</span> الرؤية الأساسية</summary>
+            <div className="acc-b">{msg.content}</div>
+          </details>
+          <details className="acc">
+            <summary><span>▾</span> المصادر والدليل{sources.length ? ` • ${ar(sources.length)}` : ''}</summary>
+            <div className="acc-b">{sources.length ? sources.join(' · ') : 'لا مصادر مذكورة في هذا الرد.'}</div>
+          </details>
+          <details className="acc">
+            <summary><span>▾</span> درجة الثقة</summary>
+            <div className="acc-b">{CONF[msg.confidence ?? ''] ?? 'غير محددة'} — {msg.source_mode === 'manual' ? 'رد يدوي' : 'رد الوكيل'}.</div>
+          </details>
+          <footer className="gcard-f">
+            <span>درجة الثقة: {CONF[msg.confidence ?? ''] ?? '—'}</span>
+            <span>•</span>
+            <span>{msg.source_mode === 'manual' ? 'يدوي' : 'وكيل'}</span>
+            <span>•</span>
+            <span>{fmt(msg.captured_at)}</span>
+          </footer>
+        </>
+      ) : (
+        <div className="gcard-empty">
+          <p>بانتظار رد {m.name} في هذه الجولة.</p>
+          {isCurrent && <button className="btn small ghost" onClick={() => onPaste(round.id, memberKey)}>لصق رد يدوي</button>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** جولة واحدة في وضع المقارنة: تبويبات + سحب أفقي + نقاط تصفح */
+function RoundStrip({ round, memberKeys, msgs, jobs, currentRoundId, onPaste }: {
+  round: Round; memberKeys: string[]; msgs: Msg[]; jobs: Job[]; currentRoundId: string | null;
   onPaste: (roundId: string, memberKey: string) => void;
 }) {
   const [active, setActive] = useState(0);
@@ -73,22 +236,20 @@ function RoundStrip({ round, memberKeys, msgs, currentRoundId, onPaste }: {
     if (raf.current) return;
     raf.current = window.requestAnimationFrame(() => { raf.current = 0; measure(); });
   }
-
   function go(i: number) {
     const strip = stripRef.current;
     const el = cards.current[i];
     if (!strip || !el) return;
     const s = strip.getBoundingClientRect();
     const c = el.getBoundingClientRect();
-    // نفس الإشارة في RTL وLTR: نحرّك المحتوى بمقدار فرق المركزين
     strip.scrollBy({ left: (c.left + c.width / 2) - (s.left + s.width / 2), behavior: 'smooth' });
     setActive(i);
   }
 
   return (
-    <section style={{ marginTop: 16 }}>
+    <section className="round">
       <div className="rhead">
-        <h3>{round.kind === 'round0' ? 'الجولة ٠ — آراء مستقلة' : `الجولة ${ar(round.idx)} — مناظرة`}</h3>
+        <h3>{round.kind === 'round0' ? 'الطرح الأول — آراء مستقلة' : `الجولة ${ar(round.idx)} — مناظرة`}</h3>
         <span className="chip">{answered}/{n}</span>
         <span style={{ flex: 1 }} />
         <span className="rnum" aria-label={`العضو ${active + 1} من ${n}`}>{ar(active + 1)}/{ar(n)}</span>
@@ -106,27 +267,160 @@ function RoundStrip({ round, memberKeys, msgs, currentRoundId, onPaste }: {
 
       <div className="rstrip" ref={stripRef} onScroll={onScroll}>
         {memberKeys.map((k, i) => {
-          const m = memberByKey(k); if (!m) return null;
           const msg = msgs.find((x) => x.round_id === round.id && x.member_key === k);
           return (
-            <div key={k} ref={(el) => { cards.current[i] = el; }} className="rcard" style={{ ['--mc' as any]: m.color }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <b style={{ fontSize: 13 }}>{m.name}</b>
-                <span className="chip">{msg ? (msg.source_mode === 'manual' ? 'يدوي' : 'وكيل') : 'بانتظار الوكيل'}</span>
-                {msg?.confidence && <span className="chip">{CONF[msg.confidence] ?? msg.confidence}</span>}
-                {msg && <span className="chip">{fmt(msg.captured_at)}</span>}
-                <span style={{ flex: 1 }} />
-                {!msg && round.id === currentRoundId && (
-                  <button className="btn small ghost" onClick={() => onPaste(round.id, k)}>لصق رد يدوي</button>
-                )}
-              </div>
-              {msg && <p className="reply">{msg.content}</p>}
-              {msg && Array.isArray(msg.sources) && msg.sources.length > 0 && (
-                <p className="hint" style={{ marginTop: 6 }}>المصادر: {msg.sources.join(' · ')}</p>
-              )}
+            <div key={k} ref={(el) => { cards.current[i] = el; }} className="rslot">
+              <GlassCard memberKey={k} msg={msg} round={round} isCurrent={round.id === currentRoundId}
+                         isActive={i === active} onPaste={onPaste} />
             </div>
           );
         })}
+      </div>
+
+      <div className="dots" role="tablist" aria-label="نقاط التصفح">
+        {memberKeys.map((k, i) => (
+          <button key={k} role="tab" aria-selected={i === active} aria-label={`العضو ${i + 1}`}
+                  className={`dot-btn${i === active ? ' on' : ''}`} onClick={() => go(i)} />
+        ))}
+      </div>
+      <p className="swipe-hint">← اسحب للمقارنة بين الأعضاء →</p>
+    </section>
+  );
+}
+
+/** نقاش متسلسل: كل الردود بالترتيب الزمني */
+function ThreadView({ rounds, msgs }: { rounds: Round[]; msgs: Msg[] }) {
+  const ordered = [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1));
+  if (!ordered.length) return <p className="hint" style={{ marginTop: 12 }}>لا ردود بعد.</p>;
+  return (
+    <div className="thread">
+      {ordered.map((m) => {
+        const mm = memberByKey(m.member_key);
+        const r = rounds.find((x) => x.id === m.round_id);
+        return (
+          <article key={m.id} className="titem" style={{ ['--mc' as any]: mm?.color ?? 'var(--gold)' }}>
+            <div className="titem-h">
+              <span className="gdot" />
+              <b>{mm?.name ?? m.member_key}</b>
+              {r && <span className="chip">{r.kind === 'round0' ? 'الطرح الأول' : `الجولة ${ar(r.idx)}`}</span>}
+              <span className="chip">{m.source_mode === 'manual' ? 'يدوي' : 'وكيل'}</span>
+              <span style={{ flex: 1 }} />
+              <span className="hint" style={{ margin: 0 }}>{fmt(m.captured_at)}</span>
+            </div>
+            <p className="reply">{m.content}</p>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+/** مواجهة الحسم: عضوان جنبًا إلى جنب في الجولة الحالية */
+function VsView({ round, memberKeys, msgs }: { round: Round | null; memberKeys: string[]; msgs: Msg[] }) {
+  if (!round) return <p className="hint" style={{ marginTop: 12 }}>لم تبدأ الجولة بعد.</p>;
+  const answered = memberKeys.filter((k) => msgs.some((m) => m.round_id === round.id && m.member_key === k));
+  const pair = (answered.length >= 2 ? answered : memberKeys).slice(0, 2);
+  return (
+    <div className="vs">
+      {pair.map((k, i) => {
+        const m = memberByKey(k); if (!m) return null;
+        const msg = msgs.find((x) => x.round_id === round.id && x.member_key === k);
+        return (
+          <div key={k} className="vs-side" style={{ ['--mc' as any]: m.color }}>
+            <div className="vs-h"><span className="gdot" /><b>{m.name}</b><span className="chip">{m.tag}</span></div>
+            {msg ? (
+              <>
+                <p className="vs-title">{headline(msg.content)}</p>
+                <p className="reply" style={{ fontSize: 13.5 }}>{excerpt(msg.content, 240)}</p>
+                <div className="gcard-f"><span>{CONF[msg.confidence ?? ''] ?? '—'}</span><span>•</span><span>{fmt(msg.captured_at)}</span></div>
+              </>
+            ) : <p className="hint">بانتظار الرد.</p>}
+            {i === 0 && <span className="vs-badge">VS</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** قائمة التوافق: صف لكل عضو بما لديه فعلًا (ثقة، مصادر، مقتطف) */
+function ConsensusView({ round, memberKeys, msgs, jobs }: { round: Round | null; memberKeys: string[]; msgs: Msg[]; jobs: Job[] }) {
+  const roundMsgs = round ? msgs.filter((m) => m.round_id === round.id) : [];
+  return (
+    <div className="clist">
+      {memberKeys.map((k) => {
+        const m = memberByKey(k); if (!m) return null;
+        const msg = roundMsgs.find((x) => x.member_key === k);
+        const st = memberState(k, roundMsgs, jobs);
+        const src = msg && Array.isArray(msg.sources) ? msg.sources.length : 0;
+        return (
+          <div key={k} className="crow" style={{ ['--mc' as any]: m.color }}>
+            <span className="gdot" />
+            <b>{m.name}</b>
+            <span className="chip">{m.tag}</span>
+            <span className={`av-s ${st.tone}`}>{st.label}</span>
+            <span style={{ flex: 1 }} />
+            <span className="hint" style={{ margin: 0 }}>{msg ? `${CONF[msg.confidence ?? ''] ?? '—'} • ${ar(src)} مصدر` : '—'}</span>
+          </div>
+        );
+      })}
+      {roundMsgs.length === 0 && <p className="hint">لا ردود في هذه الجولة بعد.</p>}
+    </div>
+  );
+}
+
+/** طاولة المجلس: طاولة دائرية حولها الأعضاء، والضغط على عضو يعرض رده تحتها */
+function RoundTableView({ round, memberKeys, msgs, title }: {
+  round: Round | null; memberKeys: string[]; msgs: Msg[]; title: string;
+}) {
+  const [sel, setSel] = useState(0);
+  if (!round) return <p className="hint" style={{ marginTop: 12 }}>لم تبدأ الجولة بعد.</p>;
+  const n = memberKeys.length;
+  const roundMsgs = msgs.filter((m) => m.round_id === round.id);
+  const activeKey = memberKeys[Math.min(sel, n - 1)];
+  const active = memberByKey(activeKey);
+  const msg = roundMsgs.find((m) => m.member_key === activeKey);
+  const sources: string[] = msg && Array.isArray(msg.sources) ? msg.sources : [];
+
+  return (
+    <section className="rtablewrap">
+      <div className="rtable">
+        <div className="rtable-disc">
+          <span className="rtable-kicker">طاولة المجلس</span>
+          <b className="rtable-topic">{excerpt(title, 74)}</b>
+          <span className="rtable-round">{round.kind === 'round0' ? 'الطرح الأول' : `الجولة ${ar(round.idx)}`} • {ar(roundMsgs.length)}/{ar(n)}</span>
+        </div>
+        {memberKeys.map((k, i) => {
+          const m = memberByKey(k); if (!m) return null;
+          const a = (360 / n) * i - 90;
+          const answered = roundMsgs.some((x) => x.member_key === k);
+          return (
+            <button key={k} type="button" title={m.name} aria-pressed={i === sel}
+                    className={`seat${i === sel ? ' on' : ''}${answered ? ' done' : ''}`}
+                    style={{ ['--a' as any]: `${a}deg`, ['--mc' as any]: m.color }}
+                    onClick={() => setSel(i)}>
+              <span className="seat-i">{m.name.slice(0, 1)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="rtable-panel" style={{ ['--mc' as any]: active?.color ?? 'var(--gold)' }}>
+        <div className="rtable-panel-h">
+          <span className="gdot" />
+          <b>{active?.name ?? ''}</b>
+          <span className="chip">{active?.tag ?? ''}</span>
+          <span className="chip">{msg ? 'ردّ' : 'بانتظار'}</span>
+          <span style={{ flex: 1 }} />
+          {msg && <span className="hint" style={{ margin: 0 }}>{CONF[msg.confidence ?? ''] ?? '—'}</span>}
+        </div>
+        {msg ? (
+          <>
+            <p className="rtable-title">{headline(msg.content)}</p>
+            <p className="reply" style={{ fontSize: 14 }}>{msg.content}</p>
+            {sources.length > 0 && <p className="hint" style={{ marginTop: 6 }}>المصادر: {sources.join(' · ')}</p>}
+          </>
+        ) : <p className="hint" style={{ marginTop: 8 }}>بانتظار رد {active?.name} في هذه الجولة.</p>}
       </div>
     </section>
   );
@@ -138,6 +432,7 @@ export default function SessionPage() {
   const [rounds, setRounds] = useState<Round[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [atts, setAtts] = useState<Attachment[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [report, setReport] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -147,12 +442,16 @@ export default function SessionPage() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [mode, setMode] = useState<Mode>('full');
+  const [view, setView] = useState<View>('compare');
   const [honesty, setHonesty] = useState<Honesty>('balanced');
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
   const [guideText, setGuideText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [attOpen, setAttOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
+  const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
   const [finalJobMember, setFinalJobMember] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
   const [finalText, setFinalText] = useState('');
@@ -165,17 +464,29 @@ export default function SessionPage() {
     const q = new URLSearchParams(window.location.search).get('id');
     setId(q);
     if (q) {
-      setMode((localStorage.getItem('ai-council-mode-' + q) as Mode) || 'full');
+      setView((localStorage.getItem('ai-council-view-' + q) as View) || 'compare');
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
+    setTheme((localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark');
+    setZoom((localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md');
   }, []);
+
+  const applyLook = (t: 'dark' | 'warm', z: 'sm' | 'md' | 'lg') => {
+    setTheme(t); setZoom(z);
+    localStorage.setItem('ai-council-theme', t);
+    localStorage.setItem('ai-council-zoom', z);
+    document.documentElement.setAttribute('data-theme', t);
+    document.documentElement.setAttribute('data-zoom', z);
+  };
 
   const load = useCallback(async (sid: string) => {
     const s = await store2.getSession(sid);
     if (!s) { setErr('الجلسة غير موجودة أو لا تملك صلاحية قراءتها.'); setLoading(false); return; }
     setSession(s);
-    const [r, m, a, rep] = await Promise.all([store2.getRounds(sid), store2.getMessages(sid), store2.getAttachments(sid), store2.getReport(sid)]);
-    setRounds(r); setMsgs(m); setAtts(a); setReport(rep);
+    const [r, m, a, rep, j] = await Promise.all([
+      store2.getRounds(sid), store2.getMessages(sid), store2.getAttachments(sid), store2.getReport(sid), store2.getJobs(sid)
+    ]);
+    setRounds(r); setMsgs(m); setAtts(a); setReport(rep); setJobs(j);
     setLoading(false);
   }, []);
 
@@ -194,13 +505,16 @@ export default function SessionPage() {
   const answeredEarlier = useCallback((k: string) => msgs.some((m) => m.member_key === k), [msgs]);
   const complete = session ? session.member_keys.every((k) => answersInRound.has(k)) : false;
   const canNext = complete && currentRound && session ? currentRound.idx < session.rounds : false;
-  const suggestion = useMemo(() => (session ? suggestMode(session.task_text, session.rounds) : 'full'), [session]);
+  const suggestion = useMemo(() => (session ? suggestView(session.task_text, session.rounds) : 'compare'), [session]);
   const anyRoundComplete = useMemo(() => {
     if (!session) return false;
     return debateRounds.some((r) => session.member_keys.every((k) => msgs.some((m) => m.round_id === r.id && m.member_key === k)));
   }, [debateRounds, msgs, session]);
   const decided = !!verdict || session?.status === 'done';
   const canFinal = anyRoundComplete && !decided && !finalRound;
+
+  // المرحلة الحقيقية: طرح -> مناظرة -> تعديل -> قرار
+  const phase = !rounds.length ? 1 : decided ? 4 : (complete && currentRound && currentRound.idx >= (session?.rounds ?? 1) - 1) ? 3 : 2;
 
   // بعد وصول قرار الحسم: الجلسة تُغلق وتتوقف المتابعة
   useEffect(() => {
@@ -212,9 +526,9 @@ export default function SessionPage() {
   useEffect(() => {
     if (!id || !finalRound || verdict) { setFinalJobMember(null); return; }
     let alive = true;
-    void store2.getJobs(id).then((jobs) => {
+    void store2.getJobs(id).then((js) => {
       if (!alive) return;
-      setFinalJobMember(jobs.find((j) => j.round_id === finalRound.id)?.member_key ?? null);
+      setFinalJobMember(js.find((j) => j.round_id === finalRound.id)?.member_key ?? null);
     }).catch(() => { /* ignore */ });
     return () => { alive = false; };
   }, [id, finalRound, verdict]);
@@ -226,9 +540,9 @@ export default function SessionPage() {
     return () => window.clearInterval(t);
   }, [id, demo, finalRound, verdict, load]);
 
-  function switchMode(next: Mode) {
-    setMode(next);
-    if (id) localStorage.setItem('ai-council-mode-' + id, next);
+  function switchView(next: View) {
+    setView(next);
+    if (id) localStorage.setItem('ai-council-view-' + id, next);
   }
   function switchHonesty(next: Honesty) {
     setHonesty(next);
@@ -289,6 +603,9 @@ export default function SessionPage() {
     </div>
   );
 
+  const title = isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان');
+  const roundMsgs = currentRound ? msgs.filter((m) => m.round_id === currentRound.id) : [];
+
   return (
     <>
       <header className="topbar no-print">
@@ -302,67 +619,54 @@ export default function SessionPage() {
         </div>
       </header>
 
-      <main className="wrap" style={{ paddingBottom: 110 }}>
-        <section className="hero">
-          <h2>{isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان')}</h2>
-          {!isDerivedTitle(session.title, session.task_text) && <p>{session.task_text}</p>}
-          <div className="hero-row">
-            <span className="chip gold">{session.rounds} جولات</span>
-            <span className="chip">{session.member_keys.length} أعضاء</span>
-            <span className="chip">{session.status === 'draft' ? 'مسودة' : session.status === 'done' ? 'مكتملة' : 'جارية'}</span>
-            {session.started_at && <span className="chip">بدأت {fmt(session.started_at)}</span>}
+      <main className="wrap" style={{ paddingBottom: 170 }}>
+        <section className="statusbar">
+          <div className="sb-right">
+            <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
+            <div className="sb-sub">{VIEW_LABEL[view]} • {title}</div>
+          </div>
+          <div className="sb-left">
+            <div className="zoomctl">
+              <button onClick={() => applyLook(theme, zoom === 'lg' ? 'md' : 'sm')} aria-label="تصغير الخط">أ−</button>
+              <button onClick={() => applyLook(theme, zoom === 'sm' ? 'md' : 'lg')} aria-label="تكبير الخط">أ+</button>
+            </div>
+            <button className="themebtn" aria-label="تبديل المظهر" onClick={() => applyLook(theme === 'dark' ? 'warm' : 'dark', zoom)}>
+              <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
+              {theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'} <span className="sw">⇄</span>
+            </button>
           </div>
         </section>
 
-        <button className="settings-toggle" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
-          <span>إعدادات الجلسة</span>
-          <span className="hint" style={{ margin: 0 }}>{MODE_LABEL[mode]}</span>
-          <span className="chev">⌄</span>
-        </button>
+        <div className="metarow">
+          <span className="chip gold">{ar(session.rounds)} جولات</span>
+          <span className="chip">{ar(session.member_keys.length)} أعضاء</span>
+          <span className="chip">{session.status === 'draft' ? 'مسودة' : session.status === 'done' ? 'مكتملة' : 'جارية'}</span>
+          {session.started_at && <span className="chip">بدأت {fmt(session.started_at)}</span>}
+        </div>
 
-        {settingsOpen && (
-          <div className="settings-body">
-            <div className="modeswitch" role="tablist" aria-label="وضع العرض">
-              {(['full', 'chat'] as Mode[]).map((m) => (
-                <button key={m} role="tab" aria-pressed={mode === m} onClick={() => switchMode(m)}>{MODE_LABEL[m]}</button>
-              ))}
-            </div>
+        <Stepper phase={phase} />
 
-            <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 12 }}>
-              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
-              <div className="seg" style={{ maxWidth: 320 }}>
-                <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
-                <button aria-pressed={honesty === 'strict'} onClick={() => switchHonesty('strict')}>الحقيقة الصارمة</button>
-              </div>
-              <span className="hint">تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</span>
-            </div>
+        <Avatars memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs} />
+        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} />
 
-            <div className="members memberstrip" style={{ margin: '12px 0' }}>
-              {session.member_keys.map((k) => {
-                const m = memberByKey(k); if (!m) return null;
-                const has = answersInRound.has(k);
-                const label = has ? 'ردّ في هذه الجولة' : (answeredEarlier(k) ? 'ردّ في جولة سابقة' : 'بانتظار الوكيل');
-                return (
-                  <span key={k} className="member" style={{ ['--mc' as any]: m.color }} aria-pressed={has}>
-                    <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{label}</span>
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {suggestion !== mode && !dismissed && rounds.length > 0 && (
+        {suggestion !== view && !dismissed && rounds.length > 0 && (
           <div className="suggest thin">
             <span className="chip gold">اقتراح</span>
-            <span className="msg"><b>Gemini Pro</b>: وضع {MODE_LABEL[suggestion]} أنسب لموضوع الجلسة.</span>
+            <span className="msg"><b>Gemini Pro</b>: عرض «{VIEW_LABEL[suggestion]}» أنسب لموضوع الجلسة.</span>
             <button className="btn small primary" onClick={() => {
-              switchMode(suggestion); setDismissed(true);
-              say('تم التحويل إلى وضع ' + MODE_LABEL[suggestion], 'ok');
+              switchView(suggestion); setDismissed(true);
+              say('تم التحويل إلى ' + VIEW_LABEL[suggestion], 'ok');
             }}>موافق</button>
             <button className="x" aria-label="إخفاء الاقتراح" onClick={() => setDismissed(true)}>✕</button>
           </div>
         )}
+
+        <div className="viewswitch" role="tablist" aria-label="شكل العرض">
+          {VIEWS.map((v) => (
+            <button key={v.key} role="tab" aria-selected={view === v.key} className={view === v.key ? 'on' : ''}
+                    onClick={() => switchView(v.key)}>{v.label}{view === v.key ? ' ◉' : ''}</button>
+          ))}
+        </div>
 
         {!rounds.length ? (
           <div className="card">
@@ -372,41 +676,20 @@ export default function SessionPage() {
               {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
             </button>
           </div>
-        ) : mode === 'full' ? (
-          <>
-            {debateRounds.map((r) => (
-              <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs}
-                          currentRoundId={currentRound?.id ?? null}
-                          onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
-            ))}
-          </>
+        ) : view === 'compare' ? (
+          debateRounds.map((r) => (
+            <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs} jobs={jobs}
+                        currentRoundId={currentRound?.id ?? null}
+                        onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
+          ))
+        ) : view === 'thread' ? (
+          <ThreadView rounds={debateRounds} msgs={msgs} />
+        ) : view === 'vs' ? (
+          <VsView round={currentRound} memberKeys={session.member_keys} msgs={msgs} />
+        ) : view === 'consensus' ? (
+          <ConsensusView round={currentRound} memberKeys={session.member_keys} msgs={msgs} jobs={jobs} />
         ) : (
-          <div className="chat">
-            {msgs.length === 0 && <p className="hint">لا رسائل بعد.</p>}
-            {msgs.map((m) => {
-              const mm = memberByKey(m.member_key);
-              return (
-                <div key={m.id} className="bubble">
-                  <div className="who"><span className="dot" style={{ background: mm?.color ?? 'var(--gold)' }} />{mm?.name ?? m.member_key}<span className="chip">{m.source_mode === 'manual' ? 'يدوي' : 'وكيل'}</span></div>
-                  <div className="txt">{m.content}</div>
-                  {Array.isArray(m.sources) && m.sources.length > 0 && <div className="src">المصادر: {m.sources.join(' · ')}</div>}
-                </div>
-              );
-            })}
-            {currentRound && !complete && (
-              <p className="hint">بانتظار {session.member_keys.length - answersInRound.size} ردًا في هذه الجولة.</p>
-            )}
-          </div>
-        )}
-
-        {canFinal && (
-          <div className="card no-print" style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 210 }}>
-              <b style={{ fontSize: 13 }}>حسم الرئيس</b>
-              <p className="hint" style={{ margin: '2px 0 0' }}>توقّف النقاش على خلاف؟ اكتب شرطك الحاسم، ويتولّى عضو واحد كتابة القرار وخطة الأيام القادمة.</p>
-            </div>
-            <button className="btn primary" onClick={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
-          </div>
+          <RoundTableView round={currentRound} memberKeys={session.member_keys} msgs={msgs} title={title} />
         )}
 
         {finalRound && !verdict && (
@@ -421,23 +704,10 @@ export default function SessionPage() {
           </div>
         )}
 
-        {rounds.length > 0 && answersInRound.size > 0 && (
-          <div className="card no-print" style={{ marginTop: 14 }}>
-            <div className="round-tools">
-              {canNext && <button className="btn primary" onClick={() => nextRound()} disabled={busy}>الجولة التالية ({ar(currentRound!.idx + 1)})</button>}
-              <button className="btn" onClick={() => { setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
-              <button className="btn" onClick={() => { setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
-              {complete && currentRound!.idx >= session.rounds && <button className="btn primary" onClick={makeReport} disabled={busy}>أنشئ التقرير النهائي</button>}
-              {report && <button className="btn ghost" onClick={() => window.print()}>تصدير PDF</button>}
-            </div>
-            {!complete && <p className="hint" style={{ marginTop: 8 }}>توجيه النقاش أو نقد رأيك يفتح جولة جديدة فورًا، ولا يمس ردود الجولة الحالية.</p>}
-          </div>
-        )}
-
         {verdict && (
           <section className="verdict" id="verdict">
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="verdict-seal">⚖</span>
+              <span className="verdict-seal"><Icon name="scales" size={15} /></span>
               <h3>قرار الحسم النهائي</h3>
               <span style={{ flex: 1 }} />
               <span className="chip gold">{memberByKey(verdict.member_key)?.name ?? verdict.member_key}</span>
@@ -451,7 +721,33 @@ export default function SessionPage() {
           </section>
         )}
 
-        <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say} />
+        {settingsOpen && (
+          <section className="settings-body card" style={{ marginTop: 14 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
+              <div className="seg" style={{ maxWidth: 320 }}>
+                <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
+                <button aria-pressed={honesty === 'strict'} onClick={() => switchHonesty('strict')}>الحقيقة الصارمة</button>
+              </div>
+            </div>
+            <p className="hint" style={{ marginTop: 6 }}>تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</p>
+            <div className="members memberstrip" style={{ margin: '10px 0 0' }}>
+              {session.member_keys.map((k) => {
+                const m = memberByKey(k); if (!m) return null;
+                const has = answersInRound.has(k);
+                const label = has ? 'ردّ في هذه الجولة' : (answeredEarlier(k) ? 'ردّ في جولة سابقة' : 'بانتظار الوكيل');
+                return (
+                  <span key={k} className="member" style={{ ['--mc' as any]: m.color }} aria-pressed={has}>
+                    <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
+                     open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
 
         {report && (
           <section className="card" id="report" style={{ marginTop: 16 }}>
@@ -464,8 +760,21 @@ export default function SessionPage() {
             <pre className="report-body">{report}</pre>
           </section>
         )}
-
       </main>
+
+      <div className="bottombar no-print">
+        {!decided && (
+          <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal}
+                  onClick={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>
+            <Icon name="crown" size={16} /> حسم الرئيس
+          </button>
+        )}
+        <button className="bb-secondary" onClick={() => setActionsOpen(true)}>+ جولة جديدة / توجيه</button>
+        <button className="bb-icon" aria-label="مرفقات وإعدادات" onClick={() => {
+          setSettingsOpen(true); setAttOpen(true);
+          window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+        }}><Icon name="gear" size={18} /></button>
+      </div>
 
       {paste && (
         <Sheet title={`لصق رد ${memberByKey(paste.memberKey)?.name ?? ''}`} onClose={() => setPaste(null)}>
@@ -520,6 +829,25 @@ export default function SessionPage() {
             </button>
             <button className="btn ghost" onClick={() => setFinalOpen(false)}>إلغاء</button>
           </div>
+        </Sheet>
+      )}
+
+      {actionsOpen && (
+        <Sheet title="جولة جديدة / توجيه" onClose={() => setActionsOpen(false)}>
+          <div className="actionlist">
+            {canNext && (
+              <button className="btn primary" disabled={busy} onClick={async () => { setActionsOpen(false); await nextRound(); }}>
+                جولة جديدة بدون توجيه ({ar((currentRound?.idx ?? 0) + 1)})
+              </button>
+            )}
+            <button className="btn" onClick={() => { setActionsOpen(false); setGuide({ intent: 'guide' }); setGuideText(''); }}>وجّه النقاش</button>
+            <button className="btn" onClick={() => { setActionsOpen(false); setGuide({ intent: 'critique' }); setGuideText(''); }}>اختبروا رأيي وانتقدوه</button>
+            {complete && currentRound && currentRound.idx >= session.rounds && (
+              <button className="btn" disabled={busy} onClick={async () => { setActionsOpen(false); await makeReport(); }}>أنشئ التقرير النهائي</button>
+            )}
+            {report && <button className="btn ghost" onClick={() => { setActionsOpen(false); window.print(); }}>تصدير PDF</button>}
+          </div>
+          {!canNext && <p className="hint" style={{ marginTop: 10 }}>التوجيه أو نقد رأيك يفتح جولة جديدة فورًا، ولا يمس ردود الجولة الحالية.</p>}
         </Sheet>
       )}
 
