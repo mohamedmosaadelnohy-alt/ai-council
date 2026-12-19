@@ -154,7 +154,8 @@ function CompletionBar({ answered, total, done }: { answered: number; total: num
   return (
     <div className="consensus">
       <div className="consensus-t">
-        <span>اكتمال الجولة: {ar(answered)} من {ar(total)} <b>• {ar(pct)}٪</b></span>
+        <span>اكتمال الجولة: {ar(answered)} من {ar(total)}</span>
+        <b className="cpct">{ar(pct)}٪</b>
         <span className="chip">{pct === 100 || done ? `مكتملة • ${ar(answered)}/${ar(total)}` : 'قيد التجميع'}</span>
       </div>
       <div className="cbar"><span style={{ width: `${pct}%` }} /></div>
