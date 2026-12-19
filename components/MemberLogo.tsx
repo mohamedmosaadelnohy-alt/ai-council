@@ -10,10 +10,6 @@ export function MemberLogo({ k, size = 18 }: { k: string; size?: number }) {
     // شعار OpenAI أحادي اللون: نلوّنه بأخضر الهوية عبر mask
     return <span className="mlogo mask" aria-hidden style={{ ...st, ['--logo' as any]: 'url(/logos/openai.svg)', ['--logo-c' as any]: '#10B981' }} />;
   }
-  // Instinct: شرارة ذهبية حادة
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden style={{ display: 'block' }}>
-      <path d="M13.4 2.5 5.8 13.4h5.1L9.9 21.5l7.9-11.1h-5.2z" fill="currentColor" />
-    </svg>
-  );
+  // Instinct: الشعار الرسمي (دايرة بيضا بحواف ناعمة)
+  return <img className="mlogo" src="/logos/instinct.png" style={st} alt="" aria-hidden />;
 }
