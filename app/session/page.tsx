@@ -35,6 +35,8 @@ function suggestMode(task: string, rounds: number): Mode {
 
 const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 const ar = (x: number) => String(x).split('').map((d) => AR_DIGITS[Number(d)] ?? d).join('');
+/** اسم مختصر للتبويب فقط (لا يغيّر اسم العضو في الكروت): «Gemini Pro» -> «Gemini» */
+const tabName = (name: string) => name.replace(/\s+Pro$/i, '');
 
 /** جولة واحدة: كروت الأعضاء أفقياً + تبويبات الأسماء + مؤشر رقمي */
 function RoundStrip({ round, memberKeys, msgs, currentRoundId, onPaste }: {
@@ -97,7 +99,7 @@ function RoundStrip({ round, memberKeys, msgs, currentRoundId, onPaste }: {
           const m = memberByKey(k); if (!m) return null;
           return (
             <button key={k} role="tab" aria-selected={i === active} className={`rtab${i === active ? ' on' : ''}`}
-                    style={{ ['--mc' as any]: m.color }} onClick={() => go(i)}>{m.name}</button>
+                    style={{ ['--mc' as any]: m.color }} onClick={() => go(i)} title={m.name}>{tabName(m.name)}</button>
           );
         })}
       </div>
