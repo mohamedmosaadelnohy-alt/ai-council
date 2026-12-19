@@ -4,6 +4,7 @@ import { Login } from '@/components/Login';
 import { NewSessionSheet } from '@/components/NewSessionSheet';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
+import { PushToggle } from '@/components/PushToggle';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
 import * as store2 from '@/lib/store2';
@@ -295,6 +296,7 @@ export default function Page() {
               </button>
             </div>
           </div>
+          <PushToggle compact />
           <div className="nc-members">
             {MEMBERS.map((m) => (
               <span key={m.key} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span>

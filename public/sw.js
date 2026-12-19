@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v2';
+const CACHE = 'ai-council-v3';
 const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -55,4 +55,47 @@ self.addEventListener('fetch', (event) => {
       return res;
     })());
   }
+});
+
+/* ---------- إشعارات Web Push ---------- */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; }
+  catch (e) { data = { body: event.data ? event.data.text() : '' }; }
+
+  const title = data.title || 'المجلس';
+  const body = data.body || 'فيه تحديث في المجلس.';
+  const url = data.url || '/';
+  const tag = data.tag || 'council';
+
+  event.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    tag: tag,
+    renotify: true,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    data: { url: url }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // الجلسة مفتوحة بالفعل: نركّز عليها
+    const exact = all.find((c) => c.url.startsWith(target));
+    if (exact) { try { await exact.focus(); } catch (e) { /* ignore */ } return; }
+    // فيه نافذة للتطبيق: نوجّهها للجلسة
+    if (all.length) {
+      try { await all[0].navigate(target); } catch (e) { /* ignore */ }
+      try { await all[0].focus(); } catch (e) { /* ignore */ }
+      return;
+    }
+    // مفيش نافذة: نفتح واحدة (مسموح لأن ده جاي من ضغطة إشعار)
+    try { await self.clients.openWindow(target); } catch (e) { /* ignore */ }
+  })());
 });

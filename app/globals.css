@@ -825,3 +825,14 @@ body{background-image:
   overflow-x:auto;margin:8px 0;white-space:pre}
 [data-theme="warm"] .md .md-q{background:rgba(0,0,0,.03)}
 [data-theme="warm"] .md .md-code-in,[data-theme="warm"] .md .md-code{background:rgba(0,0,0,.05)}
+
+/* صف إشعارات الموبايل */
+.pushrow{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:14px;
+  border:1px solid var(--line2);background:color-mix(in srgb,var(--bg) 55%,var(--panel2));text-align:start}
+.pushrow.compact{padding:9px 11px;border-radius:12px}
+.push-ic{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;flex:0 0 auto;
+  color:var(--gold);background:var(--goldbg);border:1px solid rgba(226,181,103,.35)}
+.push-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.push-tx b{font-size:12.5px;color:var(--text)}
+.push-tx span{font-size:11px;line-height:1.5;color:var(--faint)}
+.push-tx .push-err{color:#e06a6a}

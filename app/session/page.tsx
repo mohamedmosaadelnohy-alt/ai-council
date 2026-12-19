@@ -16,6 +16,7 @@ import { MemberLogo } from '@/components/MemberLogo';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { Markdown, plain, cardParts } from '@/lib/md';
+import { PushToggle } from '@/components/PushToggle';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
 
 type Honesty = 'balanced' | 'strict';
@@ -988,6 +989,7 @@ export default function SessionPage() {
               </div>
             </div>
             <p className="hint" style={{ marginTop: 6 }}>تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</p>
+            <PushToggle compact />
             <div className="members memberstrip" style={{ margin: '10px 0 0' }}>
               {session.member_keys.map((k) => {
                 const m = memberByKey(k); if (!m) return null;
