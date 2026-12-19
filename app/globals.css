@@ -640,3 +640,23 @@ body{background-image:
 .sb-sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   line-height:1.5;max-width:100%}
 .sb-right{min-width:0;flex:1 1 100%}
+
+/* ===== البوابة ٨: توازن شعار Instinct + شارات الكروت في سطر واحد ===== */
+/* شعار Instinct يملأ الهالة زي باقي الشعارات */
+.av-ring img[src*="instinct"]{width:36px!important;height:36px!important;object-fit:contain;border-radius:50%;margin:0}
+.seat-i img[src*="instinct"]{width:30px!important;height:30px!important;object-fit:contain;border-radius:50%}
+.av-ring img[src*="instinct"],.seat-i img[src*="instinct"]{filter:drop-shadow(0 0 6px var(--mc))}
+
+/* شارات الأعضاء في كروت الجلسات: الخمسة في سطر واحد على 360 */
+.card .meta{gap:4px;flex-wrap:wrap}
+.card .meta .chip{font-size:9.5px;padding:1px 6px;letter-spacing:0}
+.card .meta .chip:last-child{margin-inline-end:0}
+
+/* صف أزرار الكارت: الزر و«⋮» في سطر واحد */
+.card-actions{flex-wrap:nowrap;align-items:center}
+.card-actions .grow{flex:1 1 0;min-width:0}
+.card-actions .btn.primary{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-actions .kebab{flex:0 0 auto}
+/* رأس الخزنة: يلف بدل ما يتداخل */
+.vault-h{flex-wrap:wrap;row-gap:4px}
+.vault-h .hint{flex:1 1 100%;margin:0}

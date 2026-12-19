@@ -60,7 +60,9 @@ export function LockScreen() {
 
         {showPin ? (
           <div className="pinwrap">
-            <label className="pinlbl" htmlFor="pininput">{hasPin ? 'PIN الاحتياطي (٤ أرقام)' : 'لا يوجد PIN مضبوط'}</label>
+            <label className="pinlbl" htmlFor="pininput" dir="rtl">
+              {hasPin ? <><bdi>PIN</bdi> الاحتياطي (٤ أرقام)</> : 'لا يوجد قفل مضبوط'}
+            </label>
             <input
               id="pininput" ref={inputRef} className="pininput" inputMode="numeric" autoComplete="off"
               maxLength={4} value={pin} disabled={!hasPin || busy}
@@ -70,7 +72,7 @@ export function LockScreen() {
             <div className="pindots" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i} className={pin.length > i ? 'on' : ''} />)}</div>
           </div>
         ) : (
-          <button className="linkbtn" onClick={() => setShowPin(true)}>استخدم الـPIN الاحتياطي</button>
+          <button className="linkbtn" dir="rtl" onClick={() => setShowPin(true)}>استخدم <bdi>PIN</bdi> الاحتياطي</button>
         )}
 
         {error && <p className="lockerr">{error}</p>}
