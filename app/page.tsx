@@ -38,7 +38,26 @@ export default function Page() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
   const [vaultItems, setVaultItems] = useState<vault.VaultRecord[]>([]);
+  const [drawer, setDrawer] = useState(false);
+  const [privOpen, setPrivOpen] = useState(false);
+  const [task, setTask] = useState('');
+  const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
   const lock = useLock();
+
+  // الأوضاع الافتراضية للخصوصية: تُطبَّق على أي جلسة جديدة
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('ai-council-priv-default');
+      if (raw) setPrivDef({ incognito: false, neutral: false, ...JSON.parse(raw) });
+    } catch { /* ignore */ }
+  }, []);
+  const togglePriv = useCallback((k: 'incognito' | 'neutral') => {
+    setPrivDef((prev) => {
+      const next = { ...prev, [k]: !prev[k] };
+      try { localStorage.setItem('ai-council-priv-default', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
   const say = useCallback((msg: string, kind?: 'ok' | 'err') => {
     setToast({ msg, kind });
@@ -104,6 +123,19 @@ export default function Page() {
     [shown, activeFolder]
   );
 
+  async function startQuick() {
+    const text = task.trim();
+    if (!text) {
+      const el = document.querySelector<HTMLTextAreaElement>('.composer-in');
+      el?.focus();
+      say('اكتب طلبك الأول.', 'err');
+      return;
+    }
+    if (busy) return;
+    setTask('');
+    await addSession({ folder_id: activeFolder, title: '', task_text: text, rounds: 2, member_keys: MEMBERS.map((m) => m.key) });
+  }
+
   async function signOut() {
     if (demo) { window.location.href = window.location.pathname; return; }
     await supabase?.auth.signOut();
@@ -122,6 +154,9 @@ export default function Page() {
     setBusy(true);
     try {
       const row = await store2.createAndStart(input);
+      if (privDef.incognito || privDef.neutral) {
+        try { vault.setPriv(row.id, privDef); } catch { /* ignore */ }
+      }
       setNewOpen(false);
       const suffix = store.isDemo() ? '&demo=1' : '';
       window.location.href = `/session/?id=${row.id}${suffix}`;
@@ -151,140 +186,142 @@ export default function Page() {
             <b>مجلس الذكاء الاصطناعي</b>
             {demo && <span className="demo-badge">معاينة محلية</span>}
           </div>
+          <button className="privbtn" aria-label="الخصوصية" aria-expanded={privOpen} onClick={() => setPrivOpen(true)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3.2l7 2.6v5.5c0 4.2-2.8 7.4-7 9.1-4.2-1.7-7-4.9-7-9.1V5.8z" />
+              <path d="M9.4 12.1l1.9 1.9 3.5-3.7" />
+            </svg>
+          </button>
           <LockButton />
           <AccountMenu email={email} onSignOut={signOut} demo={demo} />
         </div>
       </header>
 
-      <main className="wrap" style={{ paddingBottom: 110 }}>
-        <section className="hero">
-          <h2>المجلدات والجلسات</h2>
-          <p>كل جلسة تبدأ بطلب منك، لا تلقائيًا. اختر مجلدًا ثم ابدأ جلسة جديدة.</p>
-          <div className="hero-row">
-            <button className="btn primary" onClick={() => setNewOpen(true)}>＋ جلسة جديدة</button>
-            <button className="btn ghost" onClick={() => setFolderOpen(true)}>مجلد جديد</button>
-            <span className="chip">{shown.length} جلسة</span>
-          </div>
-        </section>
-
-        <div className="folderbar" role="tablist" aria-label="المجلدات">
-          <button className="folder" role="tab" aria-current={activeFolder === null} onClick={() => setActiveFolder(null)}>
-            الكل <span className="count">{shown.length}</span>
-          </button>
-          {folders.map((f) => (
-            <button key={f.id} className="folder" role="tab" aria-current={activeFolder === f.id} onClick={() => setActiveFolder(f.id)}>
-              {f.name} <span className="count">{counts[f.id] ?? 0}</span>
-              <span role="button" aria-label={`حذف ${f.name}`} style={{ opacity: 0.55, paddingInlineStart: 2 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setConfirm({
-                        text: `حذف مجلد «${f.name}»؟ الجلسات بداخله تبقى لكن بلا مجلد.`,
-                        run: async () => { await store.deleteFolder(f.id); await reload(); if (activeFolder === f.id) setActiveFolder(null); say('حُذف المجلد.', 'ok'); }
-                      });
-                    }}>✕</span>
-            </button>
-          ))}
-          <button className="folder add" role="tab" aria-current={false} onClick={() => setFolderOpen(true)}>＋ مجلد</button>
-        </div>
-
-        <section className="vaultcard">
-          <div className="vault-h">
-            <span className="vlock" aria-hidden>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
-                {lock.unlocked ? <path d="M8 10.5V7.6a4 4 0 0 1 7.6-1.7" /> : <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />}
-                <circle cx="12" cy="15.3" r="1.2" />
-              </svg>
-            </span>
-            <b>الخزنة الخاصة</b>
-            <span className="chip">{lock.unlocked ? `${vaultItems.length} محفوظ` : 'مقفولة'}</span>
-            <span style={{ flex: 1 }} />
-            {lock.hasPin ? (
-              lock.unlocked
-                ? <button className="btn small ghost" onClick={lock.lockNow}>قفل الآن</button>
-                : <button className="btn small primary" onClick={() => lock.requireVault()}>
-                    {lock.hasBio ? 'فتح بالبصمة' : 'فتح بالـPIN'}
-                  </button>
-            ) : (
-              <span className="hint" style={{ margin: 0 }}>اضبط القفل من أيقونة القفل في الأعلى</span>
-            )}
-          </div>
-          {lock.unlocked ? (
-            vaultItems.length ? (
-              <ul className="vlist">
-                {vaultItems.map((r) => (
-                  <li key={r.id} className="vrow">
-                    <span className="chip gold">{r.kind === 'local' ? 'تخفّي محلي' : 'خزنة'}</span>
-                    <span className="vt">{r.title}</span>
-                    <span className="hint" style={{ margin: 0 }}>{fmt(r.updated_at)}</span>
-                    <span style={{ flex: 1 }} />
-                    <a className="btn small" href={`/session/?id=${r.id}&vault=1`}>فتح</a>
-                    <button className="btn small ghost" onClick={async () => {
-                      await vault.remove(r.id); vault.showId(r.id);
-                      setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
-                      say('أُخرجت من الخزنة.', 'ok');
-                    }}>إخراج</button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="hint" style={{ marginTop: 6 }}>لا جلسات في الخزنة بعد. افتح أي جلسة وانقلها للخزنة من أيقونة القفل.</p>
-          ) : (
-            <p className="hint" style={{ marginTop: 6 }}>المحتوى مشفّر ومحفوظ على جهازك فقط. افتح القفل لعرض الجلسات الخاصة.</p>
-          )}
-        </section>
-
-        {visible.length === 0 ? (
-          <div className="empty">
-            لا توجد جلسات هنا بعد.
-            <div style={{ marginTop: 12 }}>
-              <button className="btn" onClick={() => setNewOpen(true)}>ابدأ أول جلسة</button>
+      <main className="wrap" style={{ paddingBottom: 40 }}>
+        <section className="newchat">
+          <h2>بماذا نبدأ؟</h2>
+          <p>اكتب طلبك مرة واحدة، والمجلس يوزّعه على الأعضاء ويجمع الحسم.</p>
+          <div className="composer">
+            <textarea className="composer-in" rows={3} value={task} placeholder="اكتب طلبك هنا…"
+                      onChange={(e) => setTask(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void startQuick(); }} />
+            <div className="composer-bar">
+              <button className="btn small ghost" onClick={() => setNewOpen(true)}>خيارات الجلسة</button>
+              <span style={{ flex: 1 }} />
+              <button className="btn primary" onClick={() => void startQuick()}>
+                ابدأ الجلسة
+              </button>
             </div>
           </div>
-        ) : (
-          <div className="grid">
-            {visible.map((s) => (
-              <article key={s.id} className="card">
-                <h3>{isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title}</h3>
-                {!isDerivedTitle(s.title, s.task_text) && (
-                  <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                    {s.task_text}
-                  </p>
-                )}
-                <div className="meta">
-                  <span className="chip gold">{s.rounds} {s.rounds === 1 ? 'جولة' : 'جولات'}</span>
-                  <span className="chip">{s.member_keys.length} أعضاء</span>
-                  <span className="chip">{s.status === 'draft' ? 'مسودة' : s.status === 'done' ? 'مكتملة' : 'جارية'}</span>
-                  <span className="chip">{fmt(s.created_at)}</span>
-                </div>
-                <div className="meta">
-                  {s.member_keys.map((k) => {
-                    const m = MEMBERS.find((x) => x.key === k);
-                    return m ? <span key={k} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span> : null;
-                  })}
-                </div>
-                <div className="card-actions">
-                  <a className="btn primary small" href={`/session/?id=${s.id}`}>فتح الجلسة</a>
-                  <span className="grow" />
-                  <div className="kebab">
-                    <button aria-label="خيارات الجلسة" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋮</button>
-                    {menuFor === s.id && (
-                      <div className="kebab-menu" role="menu">
-                        <button role="menuitem" onClick={() => {
-                          setMenuFor(null);
-                          setConfirm({
-                            text: `حذف جلسة «${s.title || 'بدون عنوان'}» نهائيًا؟ لا يمكن التراجع.`,
-                            run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
-                          });
-                        }}>حذف الجلسة</button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </article>
+          <div className="nc-members">
+            {MEMBERS.map((m) => (
+              <span key={m.key} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span>
             ))}
+            <span className="hint" style={{ margin: 0 }}>٥ أعضاء · جولتان</span>
           </div>
-        )}
+        </section>
+
+        <button className="drawer-btn" onClick={() => setDrawer(true)}>
+          <span className="drawer-ic" aria-hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 6.5h16M4 12h16M4 17.5h10" />
+            </svg>
+          </span>
+          <span>الجلسات والمجلدات</span>
+          <span className="chip">{shown.length}</span>
+          <span style={{ flex: 1 }} />
+          <span className="drawer-caret" aria-hidden>⌄</span>
+        </button>
       </main>
+
+      {drawer && (
+        <div className="drawer" role="dialog" aria-label="الجلسات والمجلدات">
+          <div className="wrap drawer-h">
+            <b>الجلسات والمجلدات</b>
+            <span style={{ flex: 1 }} />
+            <button className="btn small ghost" onClick={() => setDrawer(false)}>إغلاق</button>
+          </div>
+          <div className="wrap">
+            <div className="folderbar" role="tablist" aria-label="المجلدات">
+              <button className="folder" role="tab" aria-current={activeFolder === null} onClick={() => setActiveFolder(null)}>
+                الكل <span className="count">{shown.length}</span>
+              </button>
+              {folders.map((f) => (
+                <button key={f.id} className="folder" role="tab" aria-current={activeFolder === f.id} onClick={() => setActiveFolder(f.id)}>
+                  {f.name} <span className="count">{counts[f.id] ?? 0}</span>
+                  <span role="button" aria-label={`حذف ${f.name}`} style={{ opacity: 0.55, paddingInlineStart: 2 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirm({
+                            text: `حذف مجلد «${f.name}»؟ الجلسات بداخله تبقى لكن بلا مجلد.`,
+                            run: async () => { await store.deleteFolder(f.id); await reload(); if (activeFolder === f.id) setActiveFolder(null); say('حُذف المجلد.', 'ok'); }
+                          });
+                        }}>✕</span>
+                </button>
+              ))}
+              <button className="folder add" role="tab" aria-current={false} onClick={() => setFolderOpen(true)}>＋ مجلد</button>
+            </div>
+
+            <div className="drawer-actions">
+              <button className="btn small primary" onClick={() => { setDrawer(false); setNewOpen(true); }}>＋ جلسة جديدة</button>
+              <button className="btn small ghost" onClick={() => setFolderOpen(true)}>مجلد جديد</button>
+            </div>
+
+            {visible.length === 0 ? (
+              <div className="empty">
+                لا توجد جلسات هنا بعد.
+                <div style={{ marginTop: 12 }}>
+                  <button className="btn" onClick={() => { setDrawer(false); setNewOpen(true); }}>ابدأ أول جلسة</button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid">
+                {visible.map((s) => (
+                  <article key={s.id} className="card">
+                    <h3>{isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title}</h3>
+                    {!isDerivedTitle(s.title, s.task_text) && (
+                      <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {s.task_text}
+                      </p>
+                    )}
+                    <div className="meta">
+                      <span className="chip gold">{s.rounds} {s.rounds === 1 ? 'جولة' : 'جولات'}</span>
+                      <span className="chip">{s.member_keys.length} أعضاء</span>
+                      <span className="chip">{s.status === 'draft' ? 'مسودة' : s.status === 'done' ? 'مكتملة' : 'جارية'}</span>
+                      <span className="chip">{fmt(s.created_at)}</span>
+                    </div>
+                    <div className="meta mchips">
+                      {s.member_keys.map((k) => {
+                        const m = MEMBERS.find((x) => x.key === k);
+                        return m ? <span key={k} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span> : null;
+                      })}
+                    </div>
+                    <div className="card-actions">
+                      <a className="btn primary small" href={`/session/?id=${s.id}${demo ? '&demo=1' : ''}`}>فتح الجلسة</a>
+                      <span className="grow" />
+                      <div className="kebab">
+                        <button aria-label="خيارات الجلسة" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋮</button>
+                        {menuFor === s.id && (
+                          <div className="kebab-menu" role="menu">
+                            <button role="menuitem" onClick={() => {
+                              setMenuFor(null);
+                              setConfirm({
+                                text: `حذف جلسة «${s.title || 'بدون عنوان'}» نهائيًا؟ لا يمكن التراجع.`,
+                                run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
+                              });
+                            }}>حذف الجلسة</button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
 
       {newOpen && (
         <NewSessionSheet
@@ -317,6 +354,59 @@ export default function Page() {
       {confirm && (
         <Confirm text={confirm.text} onClose={() => setConfirm(null)}
                  onConfirm={async () => { const run = confirm.run; setConfirm(null); try { await run(); } catch (e: any) { say(e?.message ?? 'تعذّرت العملية', 'err'); } }} />
+      )}
+
+      {privOpen && (
+        <Sheet title="الخصوصية" onClose={() => setPrivOpen(false)}>
+          <div className="privlist">
+            <button className="privrow" aria-pressed={privDef.incognito} onClick={() => togglePriv('incognito')}>
+              <span className="privtx">
+                <span className="pt">تخفّي محلي</span>
+                <span className="pd">الجلسات الجديدة تتحفظ على جهازك فقط.</span>
+              </span>
+              <span className={`sw${privDef.incognito ? ' on' : ''}`} aria-hidden />
+            </button>
+            <button className="privrow" aria-pressed={privDef.neutral} onClick={() => togglePriv('neutral')}>
+              <span className="privtx">
+                <span className="pt">جلسة محايدة</span>
+                <span className="pd">الأعضاء يردّون بدون بطاقتك الشخصية أو مشاريعك السابقة.</span>
+              </span>
+              <span className={`sw${privDef.neutral ? ' on' : ''}`} aria-hidden />
+            </button>
+          </div>
+
+          <div className="privvault">
+            <div className="privvault-h">
+              <b>الخزنة الخاصة</b>
+              <span className="chip">{lock.unlocked ? `${vaultItems.length} محفوظ` : 'مقفولة'}</span>
+              <span style={{ flex: 1 }} />
+              {lock.unlocked
+                ? <button className="btn small ghost" onClick={lock.lockNow}>قفل الآن</button>
+                : <button className="btn small primary" onClick={() => lock.requireVault()}>{lock.hasBio ? 'فتح بالبصمة' : <>{'فتح بالـ'}<bdi>PIN</bdi></>}</button>}
+            </div>
+            {lock.unlocked ? (
+              vaultItems.length ? (
+                <ul className="vlist">
+                  {vaultItems.map((r) => (
+                    <li key={r.id} className="vrow">
+                      <span className="chip gold">{r.kind === 'local' ? 'تخفّي محلي' : 'خزنة'}</span>
+                      <span className="vt">{r.title}</span>
+                      <span style={{ flex: 1 }} />
+                      <a className="btn small" href={`/session/?id=${r.id}&vault=1${demo ? '&demo=1' : ''}`}>فتح</a>
+                      <button className="btn small ghost" onClick={async () => {
+                        await vault.remove(r.id); vault.showId(r.id);
+                        setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
+                        say('أُخرجت من الخزنة.', 'ok');
+                      }}>إخراج</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="hint" style={{ marginTop: 6 }}>لا جلسات في الخزنة بعد. انقل أي جلسة للخزنة من أيقونة القفل جوه الجلسة.</p>
+            ) : (
+              <p className="hint" style={{ marginTop: 6 }}>المحتوى مشفّر ومحفوظ على جهازك فقط. افتح القفل لعرض الجلسات الخاصة.</p>
+            )}
+          </div>
+        </Sheet>
       )}
 
       {toast && <div className="toast"><div className={toast.kind ?? ''}>{toast.msg}</div></div>}
