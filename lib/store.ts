@@ -8,7 +8,6 @@ export type NewSessionInput = {
   task_text: string;
   rounds: number;
   member_keys: string[];
-  context_card: string | null;
 };
 
 const DEMO_KEY = 'ai-council-demo-v1';
@@ -105,7 +104,6 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
       task_text: input.task_text,
       rounds: input.rounds,
       member_keys: input.member_keys,
-      context_card: input.context_card,
       status: 'draft'
     })
     .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at')

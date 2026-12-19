@@ -150,11 +150,6 @@ a{color:var(--blue)}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:10px;padding:8px 0;font-size:12.5px;cursor:pointer;font-weight:600}
 .seg button[aria-pressed="true"]{background:var(--goldbg);border-color:rgba(226,181,103,.55);color:var(--gold)}
-.switch{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--muted);cursor:pointer;margin-bottom:10px}
-.switch input{appearance:none;width:38px;height:21px;border-radius:20px;background:var(--line2);position:relative;cursor:pointer;transition:.2s;margin:0;flex:0 0 auto}
-.switch input::after{content:"";position:absolute;top:3px;inset-inline-end:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:.2s}
-.switch input:checked{background:rgba(226,181,103,.85)}
-.switch input:checked::after{inset-inline-end:20px}
 .mic-row{display:flex;gap:8px;align-items:flex-start}
 .mic-row .area{flex:1}
 .mic{width:42px;height:42px;flex:0 0 auto;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);display:grid;place-items:center;cursor:pointer;font-size:17px}

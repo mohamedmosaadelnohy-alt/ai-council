@@ -20,8 +20,6 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
   const [folderId, setFolderId] = useState<string | null>(defaultFolderId);
   const [keys, setKeys] = useState<string[]>(MEMBERS.map((m) => m.key));
   const [rounds, setRounds] = useState(2);
-  const [useContext, setUseContext] = useState(false);
-  const [contextCard, setContextCard] = useState('');
   const [presetName, setPresetName] = useState('');
   const [showPresetSave, setShowPresetSave] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +51,7 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
         title: title.trim(),
         task_text: task.trim(),
         rounds,
-        member_keys: keys,
-        context_card: useContext && contextCard.trim() ? contextCard.trim() : null
+        member_keys: keys
       });
     } catch (e: any) {
       setError(e?.message || 'تعذّر إنشاء الجلسة.');
@@ -146,15 +143,6 @@ export function NewSessionSheet({ folders, presets, defaultFolderId, onClose, on
           ))}
         </div>
       </div>
-
-      <label className="switch">
-        <input type="checkbox" checked={useContext} onChange={(e) => setUseContext(e.target.checked)} />
-        إرفاق بطاقة سياق شخصي (اختياري، بلا أسرار)
-      </label>
-      {useContext && (
-        <textarea className="area" value={contextCard} onChange={(e) => setContextCard(e.target.value)}
-                  placeholder="خلفية، قيود، أرقام، جمهور…" style={{ minHeight: 78 }} />
-      )}
 
       {error && <div className="err" style={{ marginTop: 12 }}>{error}</div>}
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
