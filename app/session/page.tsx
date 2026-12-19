@@ -12,6 +12,7 @@ import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { isDemo } from '@/lib/store';
 import { LockButton } from '@/components/LockButton';
+import { MemberLogo } from '@/components/MemberLogo';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 
@@ -59,6 +60,14 @@ function headline(text: string): string {
   const cut = head.slice(0, 90);
   const sp = cut.lastIndexOf(' ');
   return (sp > 40 ? cut.slice(0, sp) : cut).replace(/[\s،,.;:]+$/, '') + '…';
+}
+/** نشيل أول جملة من الجسم لو هي نفسها العنوان، عشان ما تتكررش */
+function bodyText(text: string, head: string): string {
+  const flat = (text || '').replace(/\s+/g, ' ').trim();
+  if (!head) return flat;
+  const h = head.replace(/…$/, '').trim();
+  if (h && flat.startsWith(h)) return flat.slice(h.length).replace(/^[\s،,.;:]+/, '');
+  return flat;
 }
 const excerpt = (text: string, n = 56) => {
   const flat = (text || '').replace(/\s+/g, ' ').trim();
@@ -128,7 +137,7 @@ function Avatars({ memberKeys, roundMsgs, jobs }: { memberKeys: string[]; roundM
         const st = memberState(k, roundMsgs, jobs);
         return (
           <div key={k} className="av" role="listitem" style={{ ['--mc' as any]: m.color }}>
-            <span className="av-ring"><span className="av-i">{m.name.slice(0, 1)}</span></span>
+            <span className="av-ring"><MemberLogo k={k} size={22} /></span>
             <span className="av-n">{tabName(m.name)}</span>
             <span className="av-r">{m.tag}</span>
             <span className={`av-s ${st.tone}`}>{st.label}</span>
@@ -140,13 +149,13 @@ function Avatars({ memberKeys, roundMsgs, jobs }: { memberKeys: string[]; roundM
 }
 
 /** مؤشر الاكتمال: رقم حقيقي من الردود، لا نسبة توافق مخترعة */
-function CompletionBar({ answered, total }: { answered: number; total: number }) {
+function CompletionBar({ answered, total, done }: { answered: number; total: number; done?: boolean }) {
   const pct = total ? Math.round((answered / total) * 100) : 0;
   return (
     <div className="consensus">
       <div className="consensus-t">
         <span>اكتمال الجولة: {ar(answered)} من {ar(total)} <b>• {ar(pct)}٪</b></span>
-        <span className="chip">{pct === 100 ? 'مكتملة ✓' : 'قيد التجميع'}</span>
+        <span className="chip">{pct === 100 || done ? `مكتملة • ${ar(answered)}/${ar(total)}` : 'قيد التجميع'}</span>
       </div>
       <div className="cbar"><span style={{ width: `${pct}%` }} /></div>
     </div>
@@ -176,6 +185,7 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onTog
 
   if (!m) return null;
   const sources: string[] = msg && Array.isArray(msg.sources) ? msg.sources : [];
+  const head = msg ? headline(msg.content) : '';
   return (
     <article className={`gcard${isActive ? ' on' : ''}${expanded ? ' expanded' : ''}`} style={{ ['--mc' as any]: m.color }}>
       <header className="gcard-h">
@@ -189,11 +199,13 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onTog
       {msg ? (
         <>
           <div className="gcard-scroll" ref={bodyRef}>
-            <h4 className="gcard-title">{headline(msg.content)}</h4>
-            <details className="acc" open>
-              <summary><span>✓</span> الرؤية الأساسية</summary>
-              <div className="acc-b">{msg.content}</div>
-            </details>
+            <h4 className="gcard-title">{head}</h4>
+            {bodyText(msg.content, head) ? (
+              <details className="acc" open>
+                <summary><span>✓</span> الرؤية الأساسية</summary>
+                <div className="acc-b">{bodyText(msg.content, head)}</div>
+              </details>
+            ) : null}
             {expanded && (
               <>
                 <details className="acc">
@@ -357,7 +369,7 @@ function VsView({ round, memberKeys, msgs }: { round: Round | null; memberKeys: 
   const pair = (answered.length >= 2 ? answered : memberKeys).slice(0, 2);
   return (
     <div className="vs">
-      {pair.map((k, i) => {
+      {pair.map((k) => {
         const m = memberByKey(k); if (!m) return null;
         const msg = msgs.find((x) => x.round_id === round.id && x.member_key === k);
         return (
@@ -366,14 +378,14 @@ function VsView({ round, memberKeys, msgs }: { round: Round | null; memberKeys: 
             {msg ? (
               <>
                 <p className="vs-title">{headline(msg.content)}</p>
-                <p className="reply" style={{ fontSize: 13.5 }}>{excerpt(msg.content, 240)}</p>
+                <p className="reply" style={{ fontSize: 13.5 }}>{excerpt(bodyText(msg.content, headline(msg.content)), 240)}</p>
                 <div className="gcard-f"><span>{CONF[msg.confidence ?? ''] ?? '—'}</span><span>•</span><span>{fmt(msg.captured_at)}</span></div>
               </>
             ) : <p className="hint">بانتظار الرد.</p>}
-            {i === 0 && <span className="vs-badge">VS</span>}
           </div>
         );
       })}
+      {pair.length === 2 && <span className="vs-badge" aria-hidden>VS</span>}
     </div>
   );
 }
@@ -395,7 +407,7 @@ function ConsensusView({ round, memberKeys, msgs, jobs }: { round: Round | null;
             <span className="chip">{m.tag}</span>
             <span className={`av-s ${st.tone}`}>{st.label}</span>
             <span style={{ flex: 1 }} />
-            <span className="hint" style={{ margin: 0 }}>{msg ? `${CONF[msg.confidence ?? ''] ?? '—'} • ${ar(src)} مصدر` : '—'}</span>
+            {msg ? <span className="crow-open" aria-label="عرض الرد">←</span> : <span className="hint" style={{ margin: 0 }}>—</span>}
           </div>
         );
       })}
@@ -404,7 +416,7 @@ function ConsensusView({ round, memberKeys, msgs, jobs }: { round: Round | null;
   );
 }
 
-/** طاولة المجلس: طاولة دائرية حولها الأعضاء، والضغط على عضو يعرض رده تحتها */
+/** طاولة المجلس: طاولة دائرية زجاجية + كراسي مديرين + موجات على العضو المختار فقط */
 function RoundTableView({ round, memberKeys, msgs, title }: {
   round: Round | null; memberKeys: string[]; msgs: Msg[]; title: string;
 }) {
@@ -419,25 +431,56 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
 
   return (
     <section className="rtablewrap">
-      <div className="rtable">
-        <div className="rtable-disc">
-          <span className="rtable-kicker">طاولة المجلس</span>
-          <b className="rtable-topic">{excerpt(title, 74)}</b>
-          <span className="rtable-round">{round.kind === 'round0' ? 'الطرح الأول' : `الجولة ${ar(round.idx)}`} • {ar(roundMsgs.length)}/{ar(n)}</span>
-        </div>
+      <div className="rtable" style={{ ['--n' as any]: n }}>
+        <svg className="rtable-svg" viewBox="0 0 200 200" aria-hidden>
+          <defs>
+            <radialGradient id="tglass" cx="36%" cy="26%" r="82%">
+              <stop offset="0%" stopColor="rgba(255,255,255,.18)" />
+              <stop offset="52%" stopColor="rgba(28,34,46,.94)" />
+              <stop offset="100%" stopColor="rgba(13,17,24,.98)" />
+            </radialGradient>
+          </defs>
+          <circle cx="100" cy="100" r="70" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="1" />
+          <circle cx="100" cy="100" r="64" fill="url(#tglass)" stroke="rgba(212,175,55,.55)" strokeWidth="1.3" />
+          <ellipse cx="100" cy="74" rx="38" ry="13" fill="rgba(255,255,255,.06)" />
+        </svg>
+
         {memberKeys.map((k, i) => {
           const m = memberByKey(k); if (!m) return null;
           const a = (360 / n) * i - 90;
+          const rad = (a * Math.PI) / 180;
+          const cx = 50 + 33 * Math.cos(rad);
+          const cy = 50 + 33 * Math.sin(rad);
+          const chx = 50 + 40 * Math.cos(rad);
+          const chy = 50 + 40 * Math.sin(rad);
+          const on = i === sel;
           const answered = roundMsgs.some((x) => x.member_key === k);
           return (
-            <button key={k} type="button" title={m.name} aria-pressed={i === sel}
-                    className={`seat${i === sel ? ' on' : ''}${answered ? ' done' : ''}`}
-                    style={{ ['--a' as any]: `${a}deg`, ['--mc' as any]: m.color }}
-                    onClick={() => setSel(i)}>
-              <span className="seat-i">{m.name.slice(0, 1)}</span>
-            </button>
+            <span key={k}>
+              <span className="chair" aria-hidden style={{ left: `${chx}%`, top: `${chy}%`, transform: `translate(-50%,-50%) rotate(${a + 90}deg)` }}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M7 3.5h10v7.2a5 5 0 0 1-10 0z" />
+                  <path d="M5.2 11.2h13.6" />
+                  <path d="M9.6 20.5l1-4.2M14.4 20.5l-1-4.2" />
+                </svg>
+              </span>
+              <button type="button" title={m.name} aria-pressed={on}
+                      className={`seat${on ? ' on' : ''}${answered ? ' done' : ''}`}
+                      style={{ left: `${cx}%`, top: `${cy}%`, ['--mc' as any]: m.color }}
+                      onClick={() => setSel(i)}>
+                {on && <><span className="ring" /><span className="ring d2" /></>}
+                <span className="seat-i"><MemberLogo k={k} size={17} /></span>
+                <span className="seat-n">{tabName(m.name)}</span>
+              </button>
+            </span>
           );
         })}
+
+        <div className="rtable-disc">
+          <span className="rtable-kicker">طاولة المجلس</span>
+          <b className="rtable-topic">{excerpt(title, 60)}</b>
+          <span className="rtable-round">{round.kind === 'round0' ? 'الطرح الأول' : `الجولة ${ar(round.idx)}`} • {ar(roundMsgs.length)}/{ar(n)}</span>
+        </div>
       </div>
 
       <div className="rtable-panel" style={{ ['--mc' as any]: active?.color ?? 'var(--gold)' }}>
@@ -452,7 +495,7 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
         {msg ? (
           <>
             <p className="rtable-title">{headline(msg.content)}</p>
-            <p className="reply" style={{ fontSize: 14 }}>{msg.content}</p>
+            <p className="reply" style={{ fontSize: 14 }}>{bodyText(msg.content, headline(msg.content))}</p>
             {sources.length > 0 && <p className="hint" style={{ marginTop: 6 }}>المصادر: {sources.join(' · ')}</p>}
           </>
         ) : <p className="hint" style={{ marginTop: 8 }}>بانتظار رد {active?.name} في هذه الجولة.</p>}
@@ -774,7 +817,7 @@ export default function SessionPage() {
         </div>
       </header>
 
-      <main className="wrap" style={{ paddingBottom: 170 }}>
+      <main className="wrap" style={{ paddingBottom: 150 }}>
         <section className="statusbar">
           <div className="sb-right">
             <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
@@ -820,19 +863,7 @@ export default function SessionPage() {
         <Stepper phase={phase} />
 
         <Avatars memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs} />
-        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} />
-
-        {suggestion !== view && !dismissed && rounds.length > 0 && (
-          <div className="suggest thin">
-            <span className="chip gold">اقتراح</span>
-            <span className="msg"><b>Gemini Pro</b>: عرض «{VIEW_LABEL[suggestion]}» أنسب لموضوع الجلسة.</span>
-            <button className="btn small primary" onClick={() => {
-              switchView(suggestion); setDismissed(true);
-              say('تم التحويل إلى ' + VIEW_LABEL[suggestion], 'ok');
-            }}>موافق</button>
-            <button className="x" aria-label="إخفاء الاقتراح" onClick={() => setDismissed(true)}>✕</button>
-          </div>
-        )}
+        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} done={session.status === 'done'} />
 
         <div className="viewswitch" role="tablist" aria-label="شكل العرض">
           {VIEWS.map((v) => (
@@ -945,7 +976,7 @@ export default function SessionPage() {
       )}
 
       {!inVault && (
-      <div className="bottombar no-print">
+      <div className={`bottombar no-print${decided ? ' no-primary' : ''}`}>
         {!decided && (
           <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal}
                   onClick={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>
