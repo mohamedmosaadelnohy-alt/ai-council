@@ -14,6 +14,7 @@ import { LockButton } from '@/components/LockButton';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { ensureAuth, describeError } from '@/lib/net';
+import { readShare, cleanShareParams, stashShare, takeStashedShare } from '@/lib/share';
 
 type Phase = 'loading' | 'login' | 'ready';
 const fmt = (iso: string) => {
@@ -44,6 +45,34 @@ export default function Page() {
   const [task, setTask] = useState('');
   const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
   const lock = useLock();
+
+  /* ---------- استقبال المشاركة من أندرويد (Web Share Target) ---------- */
+  useEffect(() => {
+    const shared = readShare();
+    if (!shared) {
+      // اختصار «جلسة جديدة» من أيقونة التطبيق
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('new') === '1') {
+        setNewOpen(true);
+        q.delete('new');
+        const qs = q.toString();
+        window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
+      }
+      return;
+    }
+    // النص في المربع فورًا، ونخزّنه لحد ما الدخول يتم لو لسه مش مسجل
+    setTask(shared);
+    stashShare(shared);
+    cleanShareParams();
+    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.composer-in')?.focus(), 250);
+  }, []);
+
+  // لو المستخدم كان مش مسجل دخول: نكمّل النص المستلم بعد الدخول بدل ما يضيع
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const stashed = takeStashedShare();
+    if (stashed) setTask((cur) => (cur.trim() ? cur : stashed));
+  }, [phase]);
 
   // الأوضاع الافتراضية للخصوصية: تُطبَّق على أي جلسة جديدة
   useEffect(() => {

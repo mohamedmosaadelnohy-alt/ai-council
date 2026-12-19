@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { LockShell } from '@/components/LockShell';
+import { Pwa } from '@/components/Pwa';
 
 const plex = IBM_Plex_Sans_Arabic({
   subsets: ['arabic', 'latin'],
@@ -14,11 +15,13 @@ export const metadata: Metadata = {
   title: 'مجلس الذكاء الاصطناعي',
   description: 'غرفة مجلس خاصة: آراء مستقلة، مناظرة، وتقرير نهائي.',
   manifest: '/manifest.webmanifest',
+  applicationName: 'مجلس الذكاء الاصطناعي',
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'المجلس' },
   icons: { icon: '/icon.svg', apple: '/icon-192.png' }
 };
 
 export const viewport: Viewport = {
-  themeColor: '#111827',
+  themeColor: '#070c16',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover'
@@ -32,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><script dangerouslySetInnerHTML={{ __html: boot }} /></head>
       <body style={{ fontFamily: 'var(--font-plex), var(--font)' }}>
         <LockShell>{children}</LockShell>
+        <Pwa />
       </body>
     </html>
   );
