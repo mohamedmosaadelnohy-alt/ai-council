@@ -220,12 +220,12 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onTog
               </>
             )}
             {overflowing && !expanded && <span className="gcard-fade" aria-hidden />}
-            {overflowing && (
-              <button className="more-btn" onClick={onToggle} aria-expanded={expanded}>
-                {expanded ? 'عرض أقل ▴' : 'عرض المزيد ▾'}
-              </button>
-            )}
           </div>
+          {overflowing && (
+            <button className="more-btn" onClick={onToggle} aria-expanded={expanded}>
+              {expanded ? 'عرض أقل ▴' : 'عرض المزيد ▾'}
+            </button>
+          )}
           <footer className="gcard-f">
             <span>درجة الثقة: {CONF[msg.confidence ?? ''] ?? '—'}</span>
             <span>•</span>
@@ -443,8 +443,7 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
               <stop offset="100%" stopColor="rgba(13,17,24,.98)" />
             </radialGradient>
           </defs>
-          <circle cx="100" cy="100" r="70" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="1" />
-          <circle cx="100" cy="100" r="64" fill="url(#tglass)" stroke="rgba(212,175,55,.55)" strokeWidth="1.3" />
+          <circle cx="100" cy="100" r="68" fill="url(#tglass)" stroke="rgba(212,175,55,.55)" strokeWidth="1.3" />
           <ellipse cx="100" cy="74" rx="38" ry="13" fill="rgba(255,255,255,.06)" />
         </svg>
 
@@ -452,10 +451,10 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
           const m = memberByKey(k); if (!m) return null;
           const a = (360 / n) * i - 90;
           const rad = (a * Math.PI) / 180;
-          const cx = 50 + 33 * Math.cos(rad);
-          const cy = 50 + 33 * Math.sin(rad);
-          const chx = 50 + 40 * Math.cos(rad);
-          const chy = 50 + 40 * Math.sin(rad);
+          const cx = 50 + 34 * Math.cos(rad);
+          const cy = 50 + 34 * Math.sin(rad);
+          const chx = 50 + 45 * Math.cos(rad);
+          const chy = 50 + 45 * Math.sin(rad);
           const on = i === sel;
           const answered = roundMsgs.some((x) => x.member_key === k);
           return (
@@ -473,7 +472,7 @@ function RoundTableView({ round, memberKeys, msgs, title }: {
                       onClick={() => setSel(i)}>
                 {on && <><span className="ring" /><span className="ring d2" /></>}
                 <span className="seat-i"><MemberLogo k={k} size={17} /></span>
-                <span className="seat-n">{tabName(m.name)}</span>
+                <span className="seat-n" style={cy > 55 ? { top: 'auto', bottom: '100%', marginTop: 0, marginBottom: 2 } : undefined}>{tabName(m.name)}</span>
               </button>
             </span>
           );

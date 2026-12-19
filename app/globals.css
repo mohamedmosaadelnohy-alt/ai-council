@@ -660,3 +660,16 @@ body{background-image:
 /* رأس الخزنة: يلف بدل ما يتداخل */
 .vault-h{flex-wrap:wrap;row-gap:4px}
 .vault-h .hint{flex:1 1 100%;margin:0}
+
+/* ===== البوابة ٩: الطاولة — الكراسي والأعضاء على المحيط بالظبط، والنص جوّه القرص ===== */
+.rtable-disc{inset:26%;padding:0 12%;overflow:hidden}
+.rtable-topic{font-size:10.5px;line-height:1.5;max-width:100%;overflow-wrap:anywhere}
+.rtable-kicker{font-size:8.5px}
+.rtable-round{font-size:8.5px}
+.chair{width:20px;height:20px;opacity:.6}
+.chair svg{width:20px;height:20px}
+.seat-n{font-size:8px;margin-top:2px}
+/* «عرض المزيد» منفصل عن آخر سطر: مساحة محجوزة تحت النص */
+/* «عرض المزيد» خارج منطقة النص: صف مستقل تحت المتن، فمافيش سطر بيتغطى */
+.more-btn{position:static;align-self:center;margin:6px auto 0;padding:2px 12px}
+.gcard:not(.expanded) .gcard-fade{height:40px}
