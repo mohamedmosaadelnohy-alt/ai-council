@@ -222,6 +222,94 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   return data.id;
 }
 
+/* ---------- حسم الرئيس ---------- */
+export const FINAL_SECTIONS = [
+  '1. القرار النهائي المعتمد (بناءً على توجيه الرئيس)',
+  '2. نقاط الاتفاق وأصل الخلاف الذي تم حسمه',
+  '3. خطة تنفيذية عملية للأيام القادمة (خطوات مرتبة تناسب أجهزتي ووقتي)',
+  '4. مؤشر اختبار واضح بعد ٧ أيام أعرف بيه أكمّل ولا أغيّر المسار'
+];
+
+export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
+  const strict = opts.honesty === 'strict';
+  const rules = strict
+    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.`
+    : ANTI_SYCOPHANCY;
+  const priorText = buildPriorBlock(prior);
+  const priorPart = priorText ? `الآراء السابقة:\n${priorText}\n\n` : '';
+  return `المهمة: ${session.task_text}
+
+${rules}
+
+توجيه الرئيس / الشرط الحاسم:
+${directive.trim()}
+
+${priorPart}هذه جولة الحسم النهائي. اكتب قرارًا واحدًا قابلًا للتنفيذ الآن، يلتزم بتوجيه الرئيس أعلاه ولا يخالفه حتى لو خالف رأي الأغلبية.
+
+اكتب أربعة أقسام قصيرة فقط، بهذا الترتيب وبنفس العناوين:
+${FINAL_SECTIONS.join('\n')}
+
+استخدم من ٣ إلى ٦ رموز تعبيرية فقط، رمزًا واحدًا في بداية كل عنوان. لا تتجاوز ٣٠٠ كلمة، ولا مقدمات ولا خاتمة.`;
+}
+
+export async function startFinal(session: SessionRow, prior: Msg[], opts: { directive: string; memberKey: string; honesty?: 'balanced' | 'strict' }): Promise<string> {
+  const directive = opts.directive.trim();
+  if (directive.length < 3) throw new Error('اكتب توجيه الرئيس أولًا.');
+  if (!session.member_keys.includes(opts.memberKey)) throw new Error('العضو المختار ليس في هذه الجلسة.');
+  const prompt = buildFinalPrompt(session, prior, directive, { honesty: opts.honesty });
+  if (isDemo()) {
+    const st = demoState(session.id);
+    const round: Round = { id: 'rf-' + Date.now(), session_id: session.id, idx: 1, kind: 'final', started_at: now(), closed_at: null };
+    st.rounds.push(round);
+    // وضع المعاينة فقط: لا وكيل هنا، فنضع قرار حسم نموذجيًا ليظهر الشكل النهائي
+    st.messages.push({
+      id: 'mf-' + Date.now(), session_id: session.id, round_id: round.id, member_key: opts.memberKey, role: 'answer',
+      content: DEMO_VERDICT, sources: [], confidence: 'estimated', source_mode: 'browser', captured_at: now()
+    });
+    demoWrite(session.id, st);
+    return round.id;
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { data, error } = await supabase.from('rounds')
+    .insert({ session_id: session.id, idx: 1, kind: 'final', started_at: now() })
+    .select('id').single();
+  if (error) throw error;
+  // مهمة واحدة فقط: العضو المختار يكتب القرار
+  const { error: jErr } = await supabase.from('jobs').insert({
+    session_id: session.id, round_id: data.id, member_key: opts.memberKey, kind: 'member_answer', prompt, status: 'queued'
+  });
+  if (jErr) throw jErr;
+  await supabase.from('sessions').update({ current_round: 1 }).eq('id', session.id);
+  return data.id;
+}
+
+export async function markSessionDone(sessionId: string): Promise<void> {
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      const row = (db.sessions || []).find((x: SessionRow) => x.id === sessionId);
+      if (row && row.status !== 'done') { row.status = 'done'; row.completed_at = now(); localStorage.setItem('ai-council-demo-v1', JSON.stringify(db)); }
+    } catch { /* ignore */ }
+    return;
+  }
+  if (!supabase) return;
+  await supabase.from('sessions').update({ status: 'done', completed_at: now() }).eq('id', sessionId);
+}
+
+const DEMO_VERDICT = `🎯 ١. القرار النهائي المعتمد (بناءً على توجيه الرئيس)
+نبدأ بحيّ واحد (المعادي) و٥٠ مطعمًا فقط، بفيديو واحد أسبوعيًا، ونؤجل التوسّع حتى تظهر إشارة العودة في الأسبوع الثاني.
+
+🤝 ٢. نقاط الاتفاق وأصل الخلاف الذي تم حسمه
+اتفقنا على ضيق الميزانية وأهمية جودة البيانات. الخلاف كان على عدد الفيديوهات أسبوعيًا؛ حُسم لصالح فيديو واحد لأن وقتك المتاح ٦ ساعات أسبوعيًا، ولأن الانقطاع أسوأ من البطء.
+
+🗺️ ٣. خطة تنفيذية عملية للأيام القادمة (خطوات مرتبة تناسب أجهزتي ووقتي)
+١) غدًا: قائمة ٢٠ مطعمًا في المعادي بأرقامها وأسعارها.
+٢) خلال ٣ أيام: صفحة هبوط ونموذج طلب بسيط.
+٣) الأسبوع القادم: تصوير فيديو واحد ونشره مع رابط الصفحة.
+
+📈 ٤. مؤشر اختبار واضح بعد ٧ أيام أعرف بيه أكمّل ولا أغيّر المسار
+إذا طلب ٣٠ شخصًا من ٢٠٠ زيارة (١٥٪) أُكمل بنفس الخطة؛ وأقل من ١٠٪ يعني أن الزاوية خاطئة فنغيّرها إلى مقارنة الأسعار.`;
+
 /* ---------- المرفقات ---------- */
 export async function addLinkAttachment(sessionId: string, input: { kind: string; source: string; title: string; url: string }): Promise<void> {
   if (isDemo()) { const st = demoState(sessionId); st.attachments.push({ id: 'a' + Math.random(), session_id: sessionId, kind: input.kind, source: input.source, title: input.title, url: input.url, storage_path: null, mime_type: null, size_bytes: null, status: 'pending', instinct_transcript: null, gemini_review: null, final_text: null, auto_approve_at: null, timer_paused: false, approved_at: null, approved_by: null, cleaned_at: null, created_at: now() }); demoWrite(sessionId, st); return; }

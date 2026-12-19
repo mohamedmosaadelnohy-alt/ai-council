@@ -53,6 +53,10 @@ export default function SessionPage() {
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
   const [guideText, setGuideText] = useState('');
+  const [finalJobMember, setFinalJobMember] = useState<string | null>(null);
+  const [finalOpen, setFinalOpen] = useState(false);
+  const [finalText, setFinalText] = useState('');
+  const [finalMember, setFinalMember] = useState('instinct');
 
   const say = (m: string, k?: 'ok' | 'err') => { setToast({ m, k }); window.setTimeout(() => setToast(null), 3600); };
 
@@ -77,7 +81,10 @@ export default function SessionPage() {
 
   useEffect(() => { if (id) { void load(id).catch((e) => { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }); } }, [id, load]);
 
-  const currentRound = rounds.length ? rounds[rounds.length - 1] : null;
+  const debateRounds = useMemo(() => rounds.filter((r) => r.kind !== 'final'), [rounds]);
+  const finalRound = useMemo(() => rounds.find((r) => r.kind === 'final') ?? null, [rounds]);
+  const verdict = useMemo(() => (finalRound ? msgs.find((m) => m.round_id === finalRound.id) ?? null : null), [finalRound, msgs]);
+  const currentRound = debateRounds.length ? debateRounds[debateRounds.length - 1] : null;
   const answersInRound = useMemo(() => {
     const map = new Map<string, Msg>();
     if (!currentRound) return map;
@@ -88,6 +95,36 @@ export default function SessionPage() {
   const complete = session ? session.member_keys.every((k) => answersInRound.has(k)) : false;
   const canNext = complete && currentRound && session ? currentRound.idx < session.rounds : false;
   const suggestion = useMemo(() => (session ? suggestMode(session.task_text, session.rounds) : 'full'), [session]);
+  const anyRoundComplete = useMemo(() => {
+    if (!session) return false;
+    return debateRounds.some((r) => session.member_keys.every((k) => msgs.some((m) => m.round_id === r.id && m.member_key === k)));
+  }, [debateRounds, msgs, session]);
+  const decided = !!verdict || session?.status === 'done';
+  const canFinal = anyRoundComplete && !decided && !finalRound;
+
+  // بعد وصول قرار الحسم: الجلسة تُغلق وتتوقف المتابعة
+  useEffect(() => {
+    if (!verdict || !session || session.status === 'done') return;
+    void store2.markSessionDone(session.id).then(() => load(session.id)).catch(() => { /* ignore */ });
+  }, [verdict, session, load]);
+
+  // من يكتب الحسم؟ من مهمة الجولة، لا تخمينًا
+  useEffect(() => {
+    if (!id || !finalRound || verdict) { setFinalJobMember(null); return; }
+    let alive = true;
+    void store2.getJobs(id).then((jobs) => {
+      if (!alive) return;
+      setFinalJobMember(jobs.find((j) => j.round_id === finalRound.id)?.member_key ?? null);
+    }).catch(() => { /* ignore */ });
+    return () => { alive = false; };
+  }, [id, finalRound, verdict]);
+
+  // انتظار قرار الحسم من الوكيل: متابعة خفيفة تتوقف فور وصوله
+  useEffect(() => {
+    if (!id || demo || !finalRound || verdict) return;
+    const t = window.setInterval(() => { void load(id); }, 10000);
+    return () => window.clearInterval(t);
+  }, [id, demo, finalRound, verdict, load]);
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -113,6 +150,18 @@ export default function SessionPage() {
       await load(session.id);
       say(guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الانتقال', 'err'); } finally { setBusy(false); }
+  }
+
+  async function confirmFinal() {
+    if (!session) return;
+    if (finalText.trim().length < 3) { say('اكتب توجيه الرئيس / الشرط الحاسم.', 'err'); return; }
+    setBusy(true);
+    try {
+      await store2.startFinal(session, msgs, { directive: finalText.trim(), memberKey: finalMember, honesty });
+      setFinalOpen(false); setFinalText('');
+      await load(session.id);
+      say('أُرسل الحسم إلى ' + (memberByKey(finalMember)?.name ?? finalMember) + ' لتوليد القرار والخطة.', 'ok');
+    } catch (e: any) { say(e?.message ?? 'تعذر إنشاء الحسم', 'err'); } finally { setBusy(false); }
   }
 
   async function makeReport() {
@@ -215,7 +264,7 @@ export default function SessionPage() {
           </div>
         ) : mode === 'full' ? (
           <>
-            {rounds.map((r) => (
+            {debateRounds.map((r) => (
               <section key={r.id} style={{ marginTop: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                   <h3 style={{ fontSize: 14, color: 'var(--gold)', margin: 0 }}>{r.kind === 'round0' ? 'الجولة ٠ — آراء مستقلة' : `الجولة ${r.idx} — مناظرة`}</h3>
@@ -265,6 +314,28 @@ export default function SessionPage() {
           </div>
         )}
 
+        {canFinal && (
+          <div className="card no-print" style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 210 }}>
+              <b style={{ fontSize: 13 }}>حسم الرئيس</b>
+              <p className="hint" style={{ margin: '2px 0 0' }}>توقّف النقاش على خلاف؟ اكتب شرطك الحاسم، ويتولّى عضو واحد كتابة القرار وخطة الأيام القادمة.</p>
+            </div>
+            <button className="btn primary" onClick={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
+          </div>
+        )}
+
+        {finalRound && !verdict && (
+          <div className="card no-print" style={{ marginTop: 14 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span className="spin" />
+              <b style={{ fontSize: 13 }}>جارٍ توليد قرار الحسم…</b>
+            </div>
+            <p className="hint" style={{ marginTop: 6 }}>
+              يكتبه {memberByKey(finalJobMember ?? '')?.name ?? 'العضو المختار'} في مهمة واحدة. تُحدَّث الصفحة تلقائيًا كل ١٠ ثوانٍ حتى يصل القرار، ثم تتوقف المتابعة.
+            </p>
+          </div>
+        )}
+
         {rounds.length > 0 && answersInRound.size > 0 && (
           <div className="card no-print" style={{ marginTop: 14 }}>
             <div className="round-tools">
@@ -289,6 +360,23 @@ export default function SessionPage() {
               <button className="btn small ghost no-print" onClick={() => { void navigator.clipboard?.writeText(report); say('نُسخ التقرير.', 'ok'); }}>نسخ</button>
             </div>
             <pre className="report-body">{report}</pre>
+          </section>
+        )}
+
+        {verdict && (
+          <section className="verdict" id="verdict">
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="verdict-seal">⚖</span>
+              <h3>قرار الحسم النهائي</h3>
+              <span style={{ flex: 1 }} />
+              <span className="chip gold">{memberByKey(verdict.member_key)?.name ?? verdict.member_key}</span>
+              <span className="chip">{fmt(verdict.captured_at)}</span>
+            </div>
+            <div className="verdict-body">{verdict.content}</div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }} className="no-print">
+              <button className="btn small ghost" onClick={() => { void navigator.clipboard?.writeText(verdict.content); say('نُسخ قرار الحسم.', 'ok'); }}>نسخ القرار</button>
+              <button className="btn small ghost" onClick={() => window.print()}>تصدير PDF</button>
+            </div>
           </section>
         )}
       </main>
@@ -321,6 +409,30 @@ export default function SessionPage() {
               if (intent === 'critique') say('أُرسل رأيك للاختبار في جولة جديدة.', 'ok');
             }}>أرسل وابدأ جولة</button>
             <button className="btn ghost" onClick={() => setGuide(null)}>إلغاء</button>
+          </div>
+        </Sheet>
+      )}
+
+      {finalOpen && (
+        <Sheet title="حسم الرئيس" onClose={() => setFinalOpen(false)}>
+          <p className="hint">اكتب الشرط الذي يحسم الخلاف: أولوية، ساعات متاحة، أو خيار تريد اعتماده. يُبنى القرار عليه، لا على رأي الأغلبية.</p>
+          <label className="field">
+            <span className="lbl">توجيه الرئيس / الشرط الحاسم <span className="req">*</span></span>
+            <textarea className="area" style={{ minHeight: 120 }} value={finalText} onChange={(e) => setFinalText(e.target.value)}
+                      placeholder="مثال: عندي ٦ ساعات أسبوعيًا فقط، والأولوية للعائد السريع لا للتوسّع." />
+          </label>
+          <label className="field">
+            <span className="lbl">من يكتب القرار؟</span>
+            <select className="input" value={finalMember} onChange={(e) => setFinalMember(e.target.value)}>
+              {session.member_keys.map((k) => <option key={k} value={k}>{memberByKey(k)?.name ?? k}</option>)}
+            </select>
+            <span className="hint">عضو واحد فقط يكتب القرار، بمهمة واحدة على جولة الحسم.</span>
+          </label>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <button className="btn primary" onClick={confirmFinal} disabled={busy || finalText.trim().length < 3}>
+              {busy ? 'جارٍ الإرسال…' : 'اعتماد الحسم وتوليد الخطة'}
+            </button>
+            <button className="btn ghost" onClick={() => setFinalOpen(false)}>إلغاء</button>
           </div>
         </Sheet>
       )}
