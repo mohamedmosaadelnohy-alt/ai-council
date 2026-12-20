@@ -7,6 +7,9 @@ import { MEMBERS } from './types';
 import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
+import { buildPrompt, buildFinalPrompt, type PromptOpts } from './prompt';
+import { buildReportMarkdown } from './report';
+export { buildReportMarkdown } from './report';
 
 /* ---------- وضع المعاينة: بيانات جلسة محلية ---------- */
 const DKEY = (id: string) => `ai-council-demo-session-${id}`;
@@ -173,72 +176,6 @@ export async function resumeSession(session: SessionRow, flags: JobFlags = {}): 
   await startEngine(session, flags);
 }
 
-const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
-
-/* حدّ حجم رد الجولة الأولى: يقلّل التوكنز وزمن الرد واستهلاك الحصة المجانية */
-const ROUND0_LENGTH_LINE = `حجم الرد: من 200 إلى 300 كلمة كحد أقصى. ابدأ بالقرار المباشر، ثم الأرقام أو الدليل الذي يسنده، ثم أكبر خطر على المشروع. بلا حشو ولا مقدمة.`;
-
-/* الآراء السابقة تُختصر: مقتطف 500 حرف، والكتلة كلها تحت 4000 حرف */
-const PRIOR_EXCERPT_FULL = 500;
-const PRIOR_EXCERPT_TIGHT = 300;
-const PRIOR_BUDGET = 4000;
-
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: JobFlags };
-
-function shortenAnswer(text: string, limit: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  if (flat.length <= limit) return flat;
-  const head = flat.slice(0, limit);
-  const space = head.lastIndexOf(' ');
-  const cut = space > 0 ? head.slice(0, space) : head;
-  return cut.replace(/[\s،,.;:]+$/, '') + '…';
-}
-
-function priorGroups(prior: Msg[]): Msg[][] {
-  const order: string[] = [];
-  const byRound = new Map<string, Msg[]>();
-  for (const m of prior) {
-    const key = m.round_id ?? '';
-    if (!byRound.has(key)) { byRound.set(key, []); order.push(key); }
-    byRound.get(key)!.push(m);
-  }
-  return order.map((k) => byRound.get(k)!);
-}
-
-function renderPrior(groups: Msg[][], limit: number): string {
-  return groups.map((g) => g.map((m) => `• ${m.member_key}: ${shortenAnswer(m.content, limit)}`).join('\n')).join('\n');
-}
-
-export function buildPriorBlock(prior: Msg[]): string {
-  let groups = priorGroups(prior);
-  if (!groups.length) return '';
-  // الحالة الشائعة: مقتطف 500 حرف لكل رد
-  let text = renderPrior(groups, PRIOR_EXCERPT_FULL);
-  if (text.length < PRIOR_BUDGET) return text;
-  // فوق الميزانية: نقصّر كل المقتطفات إلى 300 حرف مع إبقاء كل الجولات
-  text = renderPrior(groups, PRIOR_EXCERPT_TIGHT);
-  // آخر حل فقط: نحذف أقدم جولة
-  while (text.length >= PRIOR_BUDGET && groups.length > 1) {
-    groups = groups.slice(1);
-    text = renderPrior(groups, PRIOR_EXCERPT_TIGHT);
-  }
-  return text;
-}
-
-export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
-  const strict = opts.honesty === 'strict';
-  const base = `المهمة: ${session.task_text}`;
-  const rules = strict
-    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
-    : ANTI_SYCOPHANCY;
-  const guidance = opts.guidance ? `\nتوجيه المستخدم لهذه الجولة: ${opts.guidance}` : '';
-  if (kind === 'round0') {
-    return `${base}\n\n${rules}${guidance}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).\n${ROUND0_LENGTH_LINE}`;
-  }
-  const priorText = buildPriorBlock(prior ?? []);
-  return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
-}
-
 export async function submitAnswer(sessionId: string, roundId: string, memberKey: string, content: string, sources: string[] = [], mode: 'manual' | 'browser' = 'manual', flags: JobFlags = {}): Promise<void> {
   if (!content.trim()) throw new Error('النص مطلوب');
   if (isDemo()) {
@@ -272,35 +209,6 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
 }
 
 /* ---------- حسم الرئيس ---------- */
-export const FINAL_SECTIONS = [
-  '1. القرار النهائي المعتمد (بناءً على توجيه الرئيس)',
-  '2. نقاط الاتفاق وأصل الخلاف الذي تم حسمه',
-  '3. خطة تنفيذية عملية للأيام القادمة (خطوات مرتبة تناسب أجهزتي ووقتي)',
-  '4. مؤشر اختبار واضح بعد ٧ أيام أعرف بيه أكمّل ولا أغيّر المسار'
-];
-
-export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
-  const strict = opts.honesty === 'strict';
-  const rules = strict
-    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.`
-    : ANTI_SYCOPHANCY;
-  const priorText = buildPriorBlock(prior);
-  const priorPart = priorText ? `الآراء السابقة:\n${priorText}\n\n` : '';
-  return `المهمة: ${session.task_text}
-
-${rules}
-
-توجيه الرئيس / الشرط الحاسم:
-${directive.trim()}
-
-${priorPart}هذه جولة الحسم النهائي. اكتب قرارًا واحدًا قابلًا للتنفيذ الآن، يلتزم بتوجيه الرئيس أعلاه ولا يخالفه حتى لو خالف رأي الأغلبية.
-
-اكتب أربعة أقسام قصيرة فقط، بهذا الترتيب وبنفس العناوين:
-${FINAL_SECTIONS.join('\n')}
-
-استخدم من ٣ إلى ٦ رموز تعبيرية فقط، رمزًا واحدًا في بداية كل عنوان. لا تتجاوز ٣٠٠ كلمة، ولا مقدمات ولا خاتمة.`;
-}
-
 export async function startFinal(session: SessionRow, prior: Msg[], opts: { directive: string; memberKey: string; honesty?: 'balanced' | 'strict'; flags?: JobFlags }): Promise<string> {
   const directive = opts.directive.trim();
   if (directive.length < 3) throw new Error('اكتب توجيه الرئيس أولًا.');
@@ -319,8 +227,13 @@ export async function startFinal(session: SessionRow, prior: Msg[], opts: { dire
     return round.id;
   }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  // رقم جولة الحسم: أعلى حسم سابق + ١ (بعد «جولة إضافية» مسموح حسم جديد)
+  const { data: prevFinal } = await supabase.from('rounds')
+    .select('idx').eq('session_id', session.id).eq('kind', 'final')
+    .order('idx', { ascending: false }).limit(1);
+  const finalIdx = ((prevFinal?.[0]?.idx as number | undefined) ?? 0) + 1;
   const { data, error } = await supabase.from('rounds')
-    .insert({ session_id: session.id, idx: 1, kind: 'final', started_at: now() })
+    .insert({ session_id: session.id, idx: finalIdx, kind: 'final', started_at: now() })
     .select('id').single();
   if (error) throw error;
   // مهمة واحدة فقط: العضو المختار يكتب القرار
@@ -419,48 +332,6 @@ export async function cleanupAttachments(sessionId: string): Promise<number> {
 }
 
 /* ---------- التقرير ---------- */
-export function buildReportMarkdown(session: SessionRow, msgs: Msg[], attachments: Attachment[]): string {
-  const byMember = (k: string) => msgs.filter((m) => m.member_key === k);
-  const name = (k: string) => MEMBERS.find((m) => m.key === k)?.name ?? k;
-  const lines: string[] = [];
-  lines.push(`# ${session.title || 'تقرير الجلسة'}`);
-  lines.push('');
-  lines.push(`**المهمة:** ${session.task_text}`);
-  lines.push('');
-  if (attachments.length) {
-    lines.push('## المرفقات المعتمدة');
-    attachments.filter((a) => a.status === 'approved' || a.status === 'cleaned').forEach((a) => {
-      lines.push(`- **${a.title ?? a.kind}**${a.url ? ` — ${a.url}` : ''}`);
-      if (a.final_text) lines.push(`  - ${a.final_text}`);
-    });
-    lines.push('');
-  }
-  lines.push('## آراء الأعضاء');
-  session.member_keys.forEach((k) => {
-    const own = byMember(k);
-    if (!own.length) return;
-    lines.push(`### ${name(k)}`);
-    own.forEach((m) => lines.push(`- ${m.content}`));
-    lines.push('');
-  });
-  lines.push('## نقاط الاتفاق');
-  const allText = msgs.map((m) => m.content).join(' ');
-  lines.push(allText.includes('أتفق') ? '- ظهر اتفاق صريح في بعض النقاط، راجع الاقتباسات أعلاه.' : '- لم يُسجَّل اتفاق صريح.');
-  lines.push('');
-  lines.push('## نقاط الاختلاف');
-  lines.push('- راجع المواضع التي ردّ فيها الأعضاء على بعضهم في جولات المناظرة.');
-  lines.push('');
-  lines.push('## التوصية النهائية');
-  lines.push(`- ${msgs.length ? 'بناءً على ' + msgs.length + ' مداخلة مسجّلة، والمصادر المرفقة.' : 'لا توجد مداخلات بعد.'}`);
-  lines.push('');
-  lines.push('## الخطوات العملية');
-  lines.push('1. ...');
-  lines.push('');
-  lines.push('---');
-  lines.push('_تقرير مُجمَّع من مداخلات الأعضاء كما هي، بلا تعديل._');
-  return lines.join('\n');
-}
-
 export async function saveReport(sessionId: string, markdown: string): Promise<void> {
   if (isDemo()) { const st = demoState(sessionId); st.report = markdown; demoWrite(sessionId, st); return; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');

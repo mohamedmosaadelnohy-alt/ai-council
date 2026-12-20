@@ -1,0 +1,43 @@
+/* أزرار كل حالة في الإشعار + توكن موقّع لكل أمر.
+   حد أقصى ٢ أزرار عشان أندرويد كروم يعرضهم دايماً. */
+
+import { signAction, type ActionKind } from './token.ts';
+import type { SummaryState } from './summary.ts';
+
+export type Button = { action: string; title: string; token?: string };
+
+export const TOKEN_TTL_SECONDS = 12 * 60 * 60;
+
+export async function actionsFor(
+  state: SummaryState,
+  sessionId: string,
+  secret: string,
+  nowMs: number = Date.now()
+): Promise<{ actions: Button[]; url: string }> {
+  const base = `/session/?id=${sessionId}`;
+  const sign = (a: ActionKind) =>
+    signAction({ s: sessionId, a, e: Math.floor(nowMs / 1000) + TOKEN_TTL_SECONDS }, secret);
+
+  if (state === 'waiting') {
+    return {
+      url: base,
+      actions: [
+        { action: 'next', title: 'جولة تالية', token: await sign('next') },
+        { action: 'report', title: 'التقرير النهائي', token: await sign('report') }
+      ]
+    };
+  }
+  if (state === 'blocked') {
+    return { url: `${base}&guide=1`, actions: [{ action: 'guide', title: 'أضف توجيه' }] };
+  }
+  if (state === 'done') {
+    return {
+      url: `${base}#report`,
+      actions: [
+        { action: 'open', title: 'افتح الخلاصة' },
+        { action: 'extra', title: 'جولة إضافية', token: await sign('extra') }
+      ]
+    };
+  }
+  return { url: base, actions: [] };
+}

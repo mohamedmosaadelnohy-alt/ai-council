@@ -581,6 +581,25 @@ export default function SessionPage() {
     setGuideText(st.text);
   }, []);
 
+  // وصول من زر «أضف توجيه» في الإشعار: نفتح مربع التوجيه جاهز للكتابة
+  useEffect(() => {
+    if (!session || inVault) return;
+    const u = new URL(window.location.href);
+    if (u.searchParams.get('guide') !== '1') return;
+    u.searchParams.delete('guide');
+    window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+    setGuide({ intent: 'guide' });
+    setGuideText('');
+  }, [session, inVault]);
+
+  // وصول من زر «افتح الخلاصة»: ننزل على قسم التقرير
+  useEffect(() => {
+    if (!report) return;
+    if (window.location.hash !== '#report') return;
+    const el = document.getElementById('report');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [report]);
+
   const load = useCallback(async (sid: string) => {
     const wantVault = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('vault') === '1';
     if (wantVault) {
@@ -616,7 +635,15 @@ export default function SessionPage() {
   useEffect(() => { if (id) { void load(id).catch((e) => { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }); } }, [id, load, lock.tick]);
 
   const debateRounds = useMemo(() => rounds.filter((r) => r.kind !== 'final'), [rounds]);
-  const finalRound = useMemo(() => rounds.find((r) => r.kind === 'final') ?? null, [rounds]);
+  const finalRound = useMemo(() => {
+    const finals = rounds.filter((r) => r.kind === 'final').sort((a, b) => a.idx - b.idx);
+    return finals.length ? finals[finals.length - 1] : null;
+  }, [rounds]);
+  // جولة إضافية بعد الحسم: الجولة العادية الأحدث بدأت بعد آخر حسم → الجلسة رجعت مفتوحة
+  const reopened = useMemo(
+    () => !!finalRound && rounds.some((r) => r.kind !== 'final' && (r.started_at ?? '') > (finalRound.started_at ?? '')),
+    [rounds, finalRound]
+  );
   const verdict = useMemo(() => (finalRound ? msgs.find((m) => m.round_id === finalRound.id) ?? null : null), [finalRound, msgs]);
   const currentRound = debateRounds.length ? debateRounds[debateRounds.length - 1] : null;
   const answersInRound = useMemo(() => {
@@ -633,8 +660,9 @@ export default function SessionPage() {
     if (!session) return false;
     return debateRounds.some((r) => session.member_keys.every((k) => msgs.some((m) => m.round_id === r.id && m.member_key === k)));
   }, [debateRounds, msgs, session]);
-  const decided = !!verdict || session?.status === 'done';
-  const canFinal = anyRoundComplete && !decided && !finalRound;
+  const decided = (!!verdict || session?.status === 'done') && !reopened;
+  const finalPending = !!finalRound && !reopened && !verdict;
+  const canFinal = anyRoundComplete && !decided && !finalPending;
 
   // زر عائم زجاجي: ينزّل لآخر الجلسة لو أنت فوق، ويطلّعك لأولها لو أنت تحت
   const [atBottom, setAtBottom] = useState(false);

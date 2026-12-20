@@ -1,12 +1,23 @@
-/* Edge Function: إرسال إشعار Web Push لكل اشتراكات المستخدم.
-   الاستدعاء داخلي فقط (trigger من الداتابيز أو agent-bridge) — مش من الواجهة.
+/* Edge Function: إرسال إشعار Web Push لكل اشتراكات المستخدم، وتنفيذ أوامر أزرار الإشعار.
+   الاستدعاء الأساسي داخلي فقط (trigger من الداتابيز أو agent-bridge) — مش من الواجهة.
+   أوامر الأزرار تيجي من الـservice worker بتوكن موقّع قصير الصلاحية، مش بسر.
    الأسرار المطلوبة: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT / PUSH_TRIGGER_SECRET */
 import { createClient } from 'npm:@supabase/supabase-js@2.48.1';
 import webpush from 'npm:web-push@3.6.7';
 import { pickText, pickMember, MEMBER_KEYS, type PushKind } from './texts.ts';
+import { verifyAction } from './token.ts';
+import { actionsFor } from './buttons.ts';
+import { runAction } from './actions.ts';
+import { buildSummary, type SummaryState } from './summary.ts';
+
+const CORS: Record<string, string> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'content-type, x-push-secret, authorization',
+  'access-control-allow-methods': 'POST, OPTIONS'
+};
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...CORS } });
 
 /** عنوان الجلسة مختصر: أول ٤٨ حرف عند حدّ كلمة */
 function shortTitle(raw: string): string {
@@ -19,17 +30,35 @@ function shortTitle(raw: string): string {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const triggerSecret = Deno.env.get('PUSH_TRIGGER_SECRET') ?? '';
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  const db = createClient(supabaseUrl, serviceKey);
+
+  const body = await req.json().catch(() => null) as
+    | { token?: string; session_id?: string; kind?: PushKind; member_key?: string }
+    | null;
+
+  /* ---------- أوامر الأزرار: توكن موقّع بس، بلا سر ---------- */
+  if (body?.token) {
+    const check = await verifyAction(body.token, triggerSecret);
+    if (!check.ok) {
+      const status = check.reason === 'expired' ? 410 : 401;
+      return json({ ok: false, error: check.reason }, status);
+    }
+    const out = await runAction(db, check.payload.a, check.payload.s);
+    return json({ ok: out.ok, message: out.message, action: check.payload.a, ...(out.detail ?? {}) }, out.status);
+  }
+
+  /* ---------- إرسال إشعار ---------- */
   const auth = req.headers.get('authorization') ?? '';
   const given = req.headers.get('x-push-secret') ?? '';
-
   const authorized = (serviceKey && auth === `Bearer ${serviceKey}`) || (triggerSecret && given === triggerSecret);
   if (!authorized) return json({ error: 'unauthorized' }, 401);
 
-  const body = await req.json().catch(() => null) as { session_id?: string; kind?: PushKind; member_key?: string } | null;
   const sessionId = body?.session_id;
   const kind = body?.kind;
   if (!sessionId || (kind !== 'round' && kind !== 'done')) return json({ error: 'bad_request' }, 400);
@@ -40,8 +69,6 @@ Deno.serve(async (req: Request) => {
   if (!pub || !priv) return json({ error: 'missing_vapid_keys' }, 500);
 
   webpush.setVapidDetails(subject, pub, priv);
-
-  const db = createClient(Deno.env.get('SUPABASE_URL') ?? '', serviceKey);
 
   // عنوان الجلسة (ومعه آخر عضو ردّ لو النداء جاي من الـtrigger)
   const { data: sess } = await db.from('sessions').select('title, task_text').eq('id', sessionId).maybeSingle();
@@ -60,16 +87,69 @@ Deno.serve(async (req: Request) => {
     member = last?.member_key && MEMBER_KEYS.includes(last.member_key) ? last.member_key : pickMember();
   }
 
+  /* ---------- الحالة من بيانات حقيقية (session_overview + الجولات) ---------- */
+  const { data: ov } = await db
+    .from('session_overview')
+    .select('status,members,answered,decided,needs_human,round_idx,round_id')
+    .eq('id', sessionId)
+    .maybeSingle();
+
+  const { data: roundRows } = await db
+    .from('rounds')
+    .select('id,idx,kind,started_at')
+    .eq('session_id', sessionId)
+    .order('idx');
+  const rounds = (roundRows ?? []) as { id: string; idx: number; kind: string; started_at?: string }[];
+  const finalRound = rounds.filter((r) => r.kind === 'final').sort((a, b) => a.idx - b.idx).pop();
+  const newerDebate = !!finalRound && rounds.some((r) => r.kind !== 'final' && (r.started_at ?? '') > (finalRound.started_at ?? ''));
+  const decided = !!finalRound && !newerDebate;
+
+  const members = ov?.members ?? 0;
+  const answered = ov?.answered ?? 0;
+  const status = ov?.status ?? 'draft';
+  const state: SummaryState =
+    ov?.needs_human ? 'blocked'
+      : (decided || status === 'done') ? 'done'
+        : status === 'draft' ? 'draft'
+          : (members > 0 && answered >= members) ? 'waiting'
+            : 'running';
+
+  // آخر مداخلة + قرار الحسم للخلاصة
+  const { data: lastMsg } = await db
+    .from('messages')
+    .select('member_key,content,captured_at')
+    .eq('session_id', sessionId)
+    .eq('role', 'answer')
+    .order('captured_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data: verdictMsg } = finalRound
+    ? await db.from('messages').select('content').eq('round_id', finalRound.id).eq('role', 'answer').limit(1).maybeSingle()
+    : { data: null };
+
+  const summary = buildSummary({
+    state,
+    members,
+    answered,
+    roundIdx: ov?.round_idx ?? 0,
+    verdict: verdictMsg?.content ?? null,
+    lastAnswer: lastMsg ? { member_key: lastMsg.member_key, content: lastMsg.content } : null
+  });
+
+  const { actions, url } = await actionsFor(state, sessionId, triggerSecret);
+
   const { data: subs, error } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth');
   if (error) return json({ error: error.message }, 500);
-  if (!subs?.length) return json({ ok: true, sent: 0, removed: 0, member });
+  if (!subs?.length) return json({ ok: true, sent: 0, removed: 0, member, state });
 
   const payload = JSON.stringify({
     title,                                   // عنوان الجلسة (مختصر)
-    body: pickText(kind),                    // الجملة الودودة
+    body: `${pickText(kind)}\n${summary}`,   // الجملة الودودة + خلاصة الجولة
     icon: `/member-icons/${member}.png`,     // أيقونة العضو
-    url: `/session/?id=${sessionId}`,
-    tag: sessionId                           // إشعار واحد لكل جلسة
+    url,                                     // وجهة الضغط (تتغيّر حسب الحالة)
+    tag: sessionId,                          // إشعار واحد لكل جلسة
+    actions,                                 // أزرار الحالة (حد أقصى ٢)
+    action_url: `${supabaseUrl}/functions/v1/push`
   });
 
   let sent = 0;
@@ -90,5 +170,5 @@ Deno.serve(async (req: Request) => {
   }
   if (gone.length) await db.from('push_subscriptions').delete().in('id', gone);
 
-  return json({ ok: true, sent, removed: gone.length, total: subs.length, member });
+  return json({ ok: true, sent, removed: gone.length, total: subs.length, member, state, actions: actions.length });
 });
