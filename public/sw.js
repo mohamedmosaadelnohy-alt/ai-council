@@ -1,6 +1,6 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v11';
-const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
+const CACHE = 'ai-council-v12';
+const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/badge-72.png', '/notif-icon-192.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
 self.addEventListener('install', (event) => {
@@ -79,7 +79,7 @@ self.addEventListener('push', (event) => {
   const body = data.body || 'فيه تحديث في المجلس.';
   const url = data.url || '/';
   const tag = data.tag || 'council';
-  const icon = data.icon || '/icon-192.png';
+  const icon = data.icon || '/notif-icon-192.png';   // الأيقونة العامة (إشعار مش تابع لعضو)
 
   // أزرار الحالة (حد أقصى ٢ عشان تظهر دايماً على أندرويد كروم)
   const actions = Array.isArray(data.actions) ? data.actions.slice(0, 2).map((a) => ({ action: a.action, title: a.title })) : [];
@@ -89,7 +89,7 @@ self.addEventListener('push', (event) => {
     tag: tag,
     renotify: true,
     icon: icon,              // أيقونة العضو (كبيرة)
-    badge: '/badge-96.png',  // شارة أحادية اللون (M أبيض)
+    badge: '/badge-96.png',  // شارة أحادية اللون (كلمة «المجلس» بيضاء)
     dir: 'rtl',
     lang: 'ar',
     actions: actions,
@@ -144,7 +144,7 @@ async function runAction(notif, d, spec) {
   const tag = d.tag || 'council';
   const base = {
     tag: tag,                                  // نفس الـtag = استبدال في نفس المكان
-    icon: d.icon || '/icon-192.png',
+    icon: d.icon || '/notif-icon-192.png',
     badge: '/badge-96.png',
     dir: 'rtl',
     lang: 'ar',

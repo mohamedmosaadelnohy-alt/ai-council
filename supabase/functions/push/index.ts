@@ -178,7 +178,7 @@ Deno.serve(async (req: Request) => {
   const payload = JSON.stringify({
     title,                                   // عنوان الجلسة (مختصر)
     body: `${pickText(kind)}\n${summary}`,   // الجملة الودودة + خلاصة الجولة
-    icon: `/member-icons/${member}.png`,     // أيقونة العضو
+    icon: kind === 'done' ? '/notif-icon-192.png' : `/member-icons/${member}.png`,  // التقرير النهائي: الأيقونة العامة؛ إشعارات الجولات: أيقونة العضو
     url,                                     // وجهة الضغط: رابط كامل فيه معرّف الجلسة
     session_id: sessionId,                   // للـservice worker (توجيه النافذة المفتوحة)
     tag: sessionId,                          // إشعار واحد لكل جلسة
@@ -204,8 +204,8 @@ Deno.serve(async (req: Request) => {
   }
   if (gone.length) await db.from('push_subscriptions').delete().in('id', gone);
 
-  // نحفظ آخر عضو ظهر عشان الإشعار الجاي يختار غيره
-  if (sent > 0 && iconRoundId) {
+  // نحفظ آخر عضو ظهر عشان الإشعار الجاي يختار غيره (إشعارات الجولات بس، التقرير النهائي مالوش عضو)
+  if (sent > 0 && iconRoundId && kind !== 'done') {
     await db.from('push_log').update({ member_key: member }).eq('round_id', iconRoundId);
   }
 

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   applicationName: 'مجلس الذكاء الاصطناعي',
   appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'المجلس' },
-  icons: { icon: '/icon.svg', apple: '/icon-192.png' }
+  icons: { icon: '/icon-192.png?v=2', apple: '/icon-192.png?v=2' }
 };
 
 export const viewport: Viewport = {
