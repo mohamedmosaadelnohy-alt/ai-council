@@ -9,6 +9,8 @@ import { actionsFor, TOKEN_TTL_SECONDS } from '../supabase/functions/push/button
 import { buildSummary, firstSentence, ar, cleanSummary } from '../supabase/functions/push/summary.ts';
 import { buildPrompt as fnPrompt } from '../supabase/functions/push/prompts.ts';
 import { buildReportMarkdown as fnReport } from '../supabase/functions/push/report.ts';
+import { pickIconMember } from '../supabase/functions/push/icon.ts';
+import { sinceLabel } from '../lib/time.ts';
 import { buildPrompt as appPrompt } from '../lib/prompt.ts';
 import { buildReportMarkdown as appReport } from '../lib/report.ts';
 
@@ -202,6 +204,39 @@ await test('ملخص طويل بيتقطع عند نهاية جملة، بلا �
 await test('ملخص أكتر من سطرين → أول سطرين بس', () => {
   const out = cleanSummary('سطر أول\nسطر تاني\nسطر تالت', 120);
   assert.equal(out, 'سطر أول\nسطر تاني');
+});
+
+/* ---------- أيقونة الإشعار: تدوير ---------- */
+const FIVE = ['instinct', 'gemini', 'chatgpt', 'claude', 'deepseek'];
+
+await test('أيقونة الإشعار ما تتكررش مرتين ورا بعض', () => {
+  for (let i = 0; i < 30; i++) {
+    const pick = pickIconMember(FIVE, 'deepseek');
+    assert.notEqual(pick, 'deepseek');
+    assert.ok(FIVE.includes(pick));
+  }
+});
+
+await test('لو كل الأعضاء واحد، بنختاره برضه', () => {
+  assert.equal(pickIconMember(['claude'], 'claude'), 'claude');
+  assert.equal(pickIconMember([], 'claude'), '');
+});
+
+await test('الاختيار من الأعضاء اللي ردّوا بس', () => {
+  const answered = ['gemini', 'claude'];
+  for (let i = 0; i < 20; i++) {
+    assert.ok(answered.includes(pickIconMember(answered, null)));
+    assert.equal(pickIconMember(answered, 'gemini'), 'claude');
+  }
+});
+
+/* ---------- عدّاد الوقت ---------- */
+await test('صياغة الوقت: ثواني ودقايق وساعات بأرقام عربية', () => {
+  const t0 = 1_800_000_000_000;
+  assert.equal(sinceLabel(new Date(t0).toISOString(), t0 + 45_000), '٤٥ ث');
+  assert.equal(sinceLabel(new Date(t0).toISOString(), t0 + 3 * 60_000), '٣ د');
+  assert.equal(sinceLabel(new Date(t0).toISOString(), t0 + 65 * 60_000), '١ س ٥ د');
+  assert.equal(sinceLabel(null, t0), '');
 });
 
 /* ---------- تطابق البرومبت والتقرير مع الواجهة ---------- */

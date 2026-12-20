@@ -865,3 +865,79 @@ body{background-image:
   font-size:13px;line-height:1.55;font-family:inherit}
 .share-input::placeholder{color:var(--faint)}
 .share-input:focus{outline:none;border-color:rgba(226,181,103,.6);box-shadow:0 0 0 3px rgba(226,181,103,.12)}
+
+/* ========== دفعة التلميع: أوفلاين، تنقّل الأعضاء، بحث، أحجام لمس ========== */
+
+/* شريط «أوفلاين — وضع القراءة» */
+.offlinebar{display:flex;align-items:center;gap:8px;margin:10px 0 2px;padding:8px 11px;border-radius:12px;
+  border:1px solid rgba(226,181,103,.35);background:rgba(226,181,103,.10);font-size:12px;color:var(--text);flex-wrap:wrap}
+.offlinebar b{font-weight:600;font-size:12.5px}
+.offlinebar .ob-sub{font-size:11px;color:var(--muted)}
+.offlinebar .ob-dot{width:7px;height:7px;border-radius:50%;background:var(--gold);flex:0 0 7px;
+  box-shadow:0 0 0 3px rgba(226,181,103,.18);animation:obpulse 1.8s ease-in-out infinite}
+@keyframes obpulse{0%,100%{opacity:.45}50%{opacity:1}}
+
+/* تنقّل سريع بين الأعضاء */
+.membernav{display:flex;align-items:center;gap:6px;margin-top:10px}
+.mn-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;padding:2px 0}
+.mn-tabs::-webkit-scrollbar{display:none}
+.mn-tab{flex:0 0 auto;min-height:34px;padding:6px 11px;border-radius:999px;font-size:12px;
+  border:1px solid color-mix(in srgb,var(--mc) 38%,var(--line));background:color-mix(in srgb,var(--mc) 8%,transparent);
+  color:var(--muted);white-space:nowrap;cursor:pointer}
+.mn-tab.has{color:var(--text)}
+.mn-tab.on{background:color-mix(in srgb,var(--mc) 22%,transparent);color:#fff;border-color:var(--mc)}
+.mn-arrow{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--line2);
+  background:rgba(255,255,255,.04);color:var(--text);font-size:17px;line-height:1;cursor:pointer;
+  display:grid;place-items:center;padding:0}
+.mn-arrow:active{background:rgba(255,255,255,.1)}
+
+/* بحث الجلسات */
+.searchbar{display:flex;gap:8px;align-items:center;padding:10px 0 2px}
+.searchbar .input{flex:1;min-height:40px;font-size:13.5px}
+.searchbar input[type="search"]::-webkit-search-cancel-button{filter:invert(.6)}
+
+/* صف جلسة منتهية في /share */
+.share-row.done{opacity:.72;border-style:dashed}
+.chip.done-chip{color:var(--ok);border-color:rgba(78,203,141,.4);background:rgba(78,203,141,.1)}
+
+/* وضوح أكبر: الحالات والتواريخ درجة واحدة أعلى */
+.meta{font-size:11.5px}
+.meta .chip{font-size:11px}
+.card .meta .chip{font-size:11px}
+.statebadge,.sbadge,.state-badge{font-size:11px}
+
+/* أهداف لمس أكبر في الشريط العلوي (٣٦px) */
+.sb-gear{width:36px;height:36px;min-width:36px}
+.themebtn{min-height:36px;padding:6px 9px}
+.topbar .btn.small{min-height:36px}
+.topbar .brand .crest{width:34px;height:34px}
+.zoomctl button{min-width:34px;min-height:34px}
+
+/* مفيش سكرول أفقي على ٣٦٠ */
+@media (max-width:380px){
+  .wrap{overflow-x:hidden}
+  .membernav,.mn-tabs,.share-chips{max-width:100%}
+}
+
+/* تسمية المظهر ما تتكسرش على سطرين، وتختفي على الشاشات الضيقة */
+.themebtn{white-space:nowrap}
+.themebtn .tlabel{white-space:nowrap}
+@media (max-width:400px){
+  .themebtn .tlabel{display:none}
+  .themebtn .sw{display:none}
+  .themebtn{width:36px;justify-content:center;padding:0}
+}
+/* أهداف لمس أكبر لقائمة الحساب */
+.acct-btn{min-width:38px;min-height:38px}
+.acct-menu .btn.small{min-height:34px}
+.acct-menu .signout-link{min-height:36px}
+
+/* عدّاد الجولة: الشريحة على سطر لوحدها على الشاشات الضيقة عشان ما تتقطعش */
+@media (max-width:400px){
+  .consensus-t{row-gap:6px}
+  .consensus-t .chip{flex-basis:100%;text-align:center;order:9}
+}
+/* تبويبات الأعضاء: نقطة للعضو اللي ردّ، وتعبئة للعضو المحدد */
+.mn-tab{border-color:var(--line)}
+.mn-tab.has::before{content:"●";font-size:8px;margin-inline-end:5px;color:var(--mc);vertical-align:1px}
+.mn-tab.on{background:color-mix(in srgb,var(--mc) 24%,transparent);border-color:var(--mc);color:#fff}

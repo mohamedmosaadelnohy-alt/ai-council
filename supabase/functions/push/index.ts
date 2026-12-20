@@ -7,6 +7,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { pickText, pickMember, MEMBER_KEYS, type PushKind } from './texts.ts';
 import { verifyAction } from './token.ts';
 import { actionsFor } from './buttons.ts';
+import { pickIconMember } from './icon.ts';
 import { runAction } from './actions.ts';
 import { buildSummary, type SummaryState } from './summary.ts';
 
@@ -74,9 +75,33 @@ Deno.serve(async (req: Request) => {
   const { data: sess } = await db.from('sessions').select('title, task_text').eq('id', sessionId).maybeSingle();
   const title = shortTitle(sess?.title || sess?.task_text || '');
 
-  let member = body?.member_key && MEMBER_KEYS.includes(body.member_key) ? body.member_key : '';
+  /* ---------- أيقونة الإشعار: تدوير بين الأعضاء اللي ردّوا ---------- */
+  const { data: roundRows0 } = await db
+    .from('rounds')
+    .select('id,idx,kind,started_at,summary')
+    .eq('session_id', sessionId)
+    .order('idx');
+  const allRounds = (roundRows0 ?? []) as { id: string; idx: number; kind: string; started_at?: string }[];
+  const finalForIcon = allRounds.filter((r) => r.kind === 'final').sort((a, b) => a.idx - b.idx).pop();
+  const debateForIcon = allRounds.filter((r) => r.kind !== 'final').sort((a, b) => a.idx - b.idx).pop();
+  const iconRoundId = kind === 'done' ? finalForIcon?.id : debateForIcon?.id;
+
+  const { data: answeredRows } = iconRoundId
+    ? await db.from('messages').select('member_key').eq('round_id', iconRoundId).eq('role', 'answer')
+    : { data: [] };
+  const candidates = [...new Set(((answeredRows ?? []) as { member_key: string }[]).map((r) => r.member_key))]
+    .filter((k) => MEMBER_KEYS.includes(k));
+
+  const { data: lastShown } = await db
+    .from('push_log')
+    .select('member_key, sent_at')
+    .eq('session_id', sessionId)
+    .not('member_key', 'is', null)
+    .order('sent_at', { ascending: false })
+    .limit(1);
+
+  let member = pickIconMember(candidates, lastShown?.[0]?.member_key ?? null);
   if (!member) {
-    // مفيش عضو معروف: آخر عضو ردّ فعلًا في الجلسة، وإلا عشوائي
     const { data: last } = await db
       .from('messages')
       .select('member_key, captured_at')
@@ -178,6 +203,11 @@ Deno.serve(async (req: Request) => {
     }
   }
   if (gone.length) await db.from('push_subscriptions').delete().in('id', gone);
+
+  // نحفظ آخر عضو ظهر عشان الإشعار الجاي يختار غيره
+  if (sent > 0 && iconRoundId) {
+    await db.from('push_log').update({ member_key: member }).eq('round_id', iconRoundId);
+  }
 
   return json({ ok: true, sent, removed: gone.length, total: subs.length, member, state, actions: actions.length });
 });

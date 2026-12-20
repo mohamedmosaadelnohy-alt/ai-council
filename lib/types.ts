@@ -10,6 +10,7 @@ export type SessionRow = {
   template_key?: string | null;
   current_round?: number;
   title_manual?: boolean;
+  auto_approve?: boolean;
   started_at?: string | null;
   completed_at?: string | null;
   created_at: string;

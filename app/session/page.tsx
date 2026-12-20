@@ -18,6 +18,8 @@ import * as vault from '@/lib/vault';
 import { Markdown, plain, cardParts } from '@/lib/md';
 import { PushToggle } from '@/components/PushToggle';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
+import * as offline from '@/lib/offline';
+import { sinceLabel } from '@/lib/time';
 
 type Honesty = 'balanced' | 'strict';
 type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
@@ -150,14 +152,18 @@ function Avatars({ memberKeys, roundMsgs, jobs }: { memberKeys: string[]; roundM
 }
 
 /** مؤشر الاكتمال: رقم حقيقي من الردود، لا نسبة توافق مخترعة */
-function CompletionBar({ answered, total, done }: { answered: number; total: number; done?: boolean }) {
+function CompletionBar({ answered, total, done, since, nowMs }: { answered: number; total: number; done?: boolean; since?: string | null; nowMs?: number }) {
   const pct = total ? Math.round((answered / total) * 100) : 0;
+  const elapsed = since ? sinceLabel(since, nowMs ?? Date.now()) : '';
   return (
     <div className="consensus">
       <div className="consensus-t">
         <span>اكتمال الجولة: {ar(answered)} من {ar(total)}</span>
         <b className="cpct">{ar(pct)}٪</b>
-        <span className="chip">{pct === 100 || done ? `مكتملة • ${ar(answered)}/${ar(total)}` : 'قيد التجميع'}</span>
+        <span className="chip">
+          {pct === 100 || done ? `ردّ ${ar(answered)}/${ar(total)}` : `ردّ ${ar(answered)}/${ar(total)}`}
+          {elapsed ? ` • منذ ${elapsed}` : ''}
+        </span>
       </div>
       <div className="cbar"><span style={{ width: `${pct}%` }} /></div>
     </div>
@@ -189,7 +195,8 @@ function GlassCard({ memberKey, msg, round, isCurrent, isActive, expanded, onTog
   const sources: string[] = msg && Array.isArray(msg.sources) ? msg.sources : [];
   const parts = msg ? cardParts(msg.content) : { title: '', body: '' };
   return (
-    <article className={`gcard${isActive ? ' on' : ''}${expanded ? ' expanded' : ''}`} style={{ ['--mc' as any]: m.color }}>
+    <article className={`gcard${isActive ? ' on' : ''}${expanded ? ' expanded' : ''}`} style={{ ['--mc' as any]: m.color }}
+             data-member={m.key} id={`gcard-${m.key}`}>
       <header className="gcard-h">
         <span className="gdot" />
         <div className="gcard-t">
@@ -526,6 +533,12 @@ export default function SessionPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleBusy, setTitleBusy] = useState(false);
+  const [netOffline, setNetOffline] = useState(false);
+  const [fromCache, setFromCache] = useState(false);
+  const [focusMember, setFocusMember] = useState<string | null>(null);
+  const offlineMode = netOffline || fromCache;
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now());
   const [attOpen, setAttOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
@@ -631,10 +644,31 @@ export default function SessionPage() {
     ]);
     setRounds(r); setMsgs(m); setAtts(a); setReport(rep); setJobs(j);
     setLoading(false);
+    setFromCache(false);
+    // نسخة محلية للقراءة أوفلاين (IndexedDB)
+    void offline.saveBundle(sid, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j });
+    setSavedAt(new Date().toISOString());
     applyPendingShare();
   }, [applyPendingShare]);
 
-  useEffect(() => { if (id) { void load(id).catch((e) => { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }); } }, [id, load, lock.tick]);
+  /** فشل الشبكة: نقرأ النسخة المحفوظة ونفتح وضع القراءة */
+  const loadFromCache = useCallback(async (sid: string) => {
+    const saved = await offline.readBundle(sid);
+    if (!saved) return false;
+    setSession(saved.session); setRounds(saved.rounds ?? []); setMsgs(saved.messages ?? []);
+    setAtts(saved.attachments ?? []); setReport(saved.report ?? null); setJobs(saved.jobs ?? []);
+    setFromCache(true); setSavedAt(saved.saved_at); setErr(null); setLoading(false);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    void load(id).catch(async (e) => {
+      // انقطاع شبكة؟ النسخة المحلية تفتح في وضع القراءة بدل شاشة خطأ
+      const cached = await loadFromCache(id);
+      if (!cached) { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }
+    });
+  }, [id, load, loadFromCache, lock.tick]);
 
   const debateRounds = useMemo(() => rounds.filter((r) => r.kind !== 'final'), [rounds]);
   const finalRound = useMemo(() => {
@@ -665,6 +699,35 @@ export default function SessionPage() {
   const decided = (!!verdict || session?.status === 'done') && !reopened;
   const finalPending = !!finalRound && !reopened && !verdict;
   const canFinal = anyRoundComplete && !decided && !finalPending;
+
+  // أوفلاين/أونلاين: وضع القراءة + مزامنة تلقائية أول ما النت يرجع
+  useEffect(() => {
+    const goOffline = () => setNetOffline(true);
+    const goOnline = () => {
+      setNetOffline(false);
+      if (id) void load(id).catch(() => { /* لسه مفيش نت فعليًا */ });
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && id) {
+        void load(id).catch(() => { /* تجاهل */ });
+      }
+    };
+    if (offline.offlineNow()) setNetOffline(true);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [id, load]);
+
+  // عدّاد الوقت: يتحدّث كل ثانية عشان «منذ ٤٥ ث» تفضل حقيقية
+  useEffect(() => {
+    const t = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
 
   // زر عائم زجاجي: ينزّل لآخر الجلسة لو أنت فوق، ويطلّعك لأولها لو أنت تحت
   const [atBottom, setAtBottom] = useState(false);
@@ -734,6 +797,7 @@ export default function SessionPage() {
 
   async function start() {
     if (!session) return;
+    if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setStarting(true);
     try { await store2.startEngine(session, flags); await load(session.id); say('بدأت الجلسة، وأُرسلت مهام الجولة ٠ إلى الوكيل.', 'ok'); }
     catch (e: any) { say(e?.message ?? 'تعذر البدء', 'err'); } finally { setStarting(false); }
@@ -741,6 +805,7 @@ export default function SessionPage() {
 
   async function nextRound(guidance?: string) {
     if (!session) return;
+    if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setBusy(true);
     try {
       await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags });
@@ -751,6 +816,7 @@ export default function SessionPage() {
 
   async function confirmFinal() {
     if (!session) return;
+    if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     if (finalText.trim().length < 3) { say('اكتب توجيه الرئيس / الشرط الحاسم.', 'err'); return; }
     setBusy(true);
     try {
@@ -788,6 +854,20 @@ export default function SessionPage() {
       await vault.put({ id: session.id, kind, title: docTitle(), payload });
       return true;
     } catch { return false; }
+  }
+
+  /** تنقّل سريع بين الأعضاء: التبويبات أو السابق/التالي — والسحب شغال زي ما هو */
+  function jumpToMember(key: string) {
+    setFocusMember(key);
+    const el = document.getElementById(`gcard-${key}`) ?? document.querySelector(`.gcard[data-member="${key}"]`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function stepMember(dir: -1 | 1) {
+    if (!session) return;
+    const keys = session.member_keys;
+    const i = focusMember ? keys.indexOf(focusMember) : -1;
+    const next = keys[(i + dir + keys.length) % keys.length];
+    jumpToMember(next);
   }
 
   /** تعديل العنوان بإيد محمد: بنعلّمه title_manual عشان مفيش تغيير تلقائي بعد كده */
@@ -915,6 +995,15 @@ export default function SessionPage() {
       </header>
 
       <main className="wrap" style={{ paddingBottom: 150 }}>
+        {offlineMode && (
+          <div className="offlinebar" role="status" aria-live="polite">
+            <span className="ob-dot" aria-hidden />
+            <b>أوفلاين — وضع القراءة</b>
+            {savedAt && <span className="ob-sub">آخر تحديث {offline.savedAgo(savedAt)}</span>}
+            <span style={{ flex: 1 }} />
+            <span className="ob-sub">الإرسال متوقف</span>
+          </div>
+        )}
         <section className="statusbar">
           <div className="sb-right">
             <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
@@ -927,7 +1016,7 @@ export default function SessionPage() {
             </div>
             <button className="themebtn" aria-label="تبديل المظهر" onClick={() => applyLook(theme === 'dark' ? 'warm' : 'dark', zoom)}>
               <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
-              {theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'} <span className="sw">⇄</span>
+              <span className="tlabel">{theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'}</span> <span className="sw">⇄</span>
             </button>
             <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={14} /></button>
             <LockButton sessionId={session.id} priv={priv} inVault={inVault}
@@ -961,7 +1050,24 @@ export default function SessionPage() {
         <Stepper phase={phase} />
 
         <Avatars memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs} />
-        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} done={session.status === 'done'} />
+        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} done={session.status === 'done'}
+                       since={currentRound?.started_at ?? null} nowMs={nowTick} />
+
+        <div className="membernav" role="group" aria-label="تنقّل بين الأعضاء">
+          <button type="button" className="mn-arrow" onClick={() => stepMember(-1)} aria-label="العضو السابق">‹</button>
+          <div className="mn-tabs">
+            {session.member_keys.map((k) => {
+              const m = memberByKey(k);
+              const has = answersInRound.has(k);
+              return (
+                <button key={k} type="button" className={`mn-tab${focusMember === k ? ' on' : ''}${has ? ' has' : ''}`}
+                        style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}
+                        onClick={() => jumpToMember(k)}>{m?.name ?? k}</button>
+              );
+            })}
+          </div>
+          <button type="button" className="mn-arrow" onClick={() => stepMember(1)} aria-label="العضو التالي">›</button>
+        </div>
 
         <div className="viewswitch" role="tablist" aria-label="شكل العرض">
           {VIEWS.map((v) => (
@@ -974,7 +1080,7 @@ export default function SessionPage() {
           <div className="card">
             <h3>لم تبدأ الجلسة بعد</h3>
             <p className="hint">عند البدء تُنشأ الجولة ٠ العمياء وتُرسل مهامها إلى الوكيل. يمكنك لصق رد يدويًا بدل الوكيل في أي وقت.</p>
-            <button className="btn primary" onClick={start} disabled={starting}>
+            <button className="btn primary" onClick={start} disabled={starting || offlineMode}>
               {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
             </button>
           </div>
@@ -1036,6 +1142,21 @@ export default function SessionPage() {
               </div>
               <span className="hint">أي تعديل هنا يمنع أي تغيير تلقائي للعنوان بعد كده.</span>
             </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>اعتماد المرفقات تلقائيًا</span>
+              <button className={`btn small${session.auto_approve ? ' primary' : ''}`} disabled={offlineMode || busy}
+                      onClick={async () => {
+                        const next = !session.auto_approve;
+                        setBusy(true);
+                        try {
+                          await store2.setAutoApprove(session.id, next);
+                          await load(session.id);
+                          say(next ? 'الاعتماد التلقائي اتفعّل (٣٠ ثانية).' : 'الاعتماد التلقائي اتقفل — المراجعة يدوية.', 'ok');
+                        } catch (e: any) { say(e?.message ?? 'تعذر التغيير', 'err'); }
+                        finally { setBusy(false); }
+                      }}>{session.auto_approve ? 'مفعّل — ٣٠ ث' : 'مقفول (يدوي)'}</button>
+            </div>
+            <p className="hint" style={{ marginTop: 6 }}>الافتراضي يدوي: المرفق يستنى مراجعتك. لو فعّلته، أقصر مدة ٣٠ ثانية.</p>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
               <div className="seg" style={{ maxWidth: 320 }}>

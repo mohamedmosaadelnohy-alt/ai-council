@@ -1,6 +1,6 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v10';
-const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
+const CACHE = 'ai-council-v11';
+const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
 self.addEventListener('install', (event) => {
@@ -44,8 +44,14 @@ self.addEventListener('fetch', (event) => {
         cache.put(req, fresh.clone());
         return fresh;
       } catch (e) {
-        const cached = await caches.match(req);
-        return cached || caches.match('/') || new Response('غير متصل', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        // أوفلاين: نفس الرابط، وإلا نفس المسار بلا query (مثل /session/ مع ?id=…)، وإلا الرئيسية
+        const cache = await caches.open(CACHE);
+        const hit = (await caches.match(req))
+          || (await cache.match(url.pathname))
+          || (await caches.match('/'));
+        return hit || new Response('غير متصل — افتح التطبيق مرة وأنت متصل عشان تُحفظ نسخة للقراءة.', {
+          status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' }
+        });
       }
     })());
     return;

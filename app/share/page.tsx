@@ -11,6 +11,7 @@ import type { SessionRow } from '@/lib/types';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { StateBadge } from '@/components/StateBadge';
+import * as offline from '@/lib/offline';
 import type { OverviewRow } from '@/lib/store';
 
 type Stage = 'pick' | 'list' | 'busy' | 'done';
@@ -98,13 +99,25 @@ export default function SharePage() {
     setErr(null); setStage('busy');
     try {
       const store = await import('@/lib/store');
-      const [rows, ov] = await Promise.all([
-        store.listSessions(),
-        store.listOverview().catch(() => [] as OverviewRow[])
-      ]);
-      setOverview(Object.fromEntries(ov.map((r) => [r.id, r])));
-      // الترتيب: آخر جلسة على الجهاز الأول، وبعدها الجارية، وبعدها المكتملة
-      const rank = (s: SessionRow) => (s.id === recentId ? 0 : s.status === 'done' ? 2 : 1);
+      let rows: SessionRow[] = [];
+      let ov: OverviewRow[] = [];
+      try {
+        [rows, ov] = await Promise.all([
+          store.listSessions(),
+          store.listOverview().catch(() => [] as OverviewRow[])
+        ]);
+      } catch {
+        // أوفلاين: القائمة من النسخة المحفوظة على الجهاز
+        const saved = await offline.readList();
+        if (!saved) { goHome(); return; }
+        rows = (saved.sessions ?? []) as SessionRow[];
+        ov = Object.values(saved.overview ?? {}) as OverviewRow[];
+      }
+      const map = Object.fromEntries(ov.map((r) => [r.id, r]));
+      setOverview(map);
+      // الترتيب: آخر جلسة على الجهاز الأول، وبعدها المفتوحة، والمنتهية في الآخر
+      const finished = (x: SessionRow) => x.status === 'done' || !!(map[x.id] as any)?.decided;
+      const rank = (x: SessionRow) => (x.id === recentId ? 0 : finished(x) ? 2 : 1);
       setSessions([...rows].sort((a, b) => rank(a) - rank(b)).slice(0, 12));
       setHidden(vault.hiddenIds());
       setStage('list');
@@ -173,8 +186,10 @@ export default function SharePage() {
               {sessions.length === 0 && <p className="share-prev" style={{ margin: 0 }}>لا توجد جلسات بعد.</p>}
               {sessions.map((s) => {
                 const locked = hidden.includes(s.id) && !lock.unlocked;
+                const ovRow: any = overview[s.id];
+                const isDone = s.status === 'done' || !!ovRow?.decided;
                 return (
-                  <button key={s.id} className={`share-row${locked ? ' locked' : ''}`} onClick={() => pick(s)}>
+                  <button key={s.id} className={`share-row${locked ? ' locked' : ''}${isDone ? ' done' : ''}`} onClick={() => pick(s)}>
                     <b>{locked ? '🔒 جلسة خاصة' : (s.title || 'بدون عنوان')}</b>
                     {locked ? (
                       <span>افتح بالبصمة أو PIN لعرض العنوان</span>

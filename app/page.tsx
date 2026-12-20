@@ -6,6 +6,7 @@ import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { PushToggle } from '@/components/PushToggle';
 import { StateBadge } from '@/components/StateBadge';
+import * as offline from '@/lib/offline';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
 import * as store2 from '@/lib/store2';
@@ -47,6 +48,11 @@ export default function Page() {
   const [privOpen, setPrivOpen] = useState(false);
   const [task, setTask] = useState('');
   const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
+  const [q, setQ] = useState('');
+  const [netOffline, setNetOffline] = useState(false);
+  const [fromCache, setFromCache] = useState(false);
+  const offlineMode = netOffline || fromCache;
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   const lock = useLock();
 
   /* ---------- استقبال المشاركة من أندرويد (Web Share Target) ---------- */
@@ -114,6 +120,22 @@ export default function Page() {
     ]);
     setFolders(f); setSessions(s); setPresets(p);
     setOverview(Object.fromEntries(o.map((r) => [r.id, r])));
+    setFromCache(false);
+    // نسخة محلية للقراءة أوفلاين
+    void offline.saveList({ sessions: s, folders: f, overview: Object.fromEntries(o.map((r) => [r.id, r])) });
+    setSavedAt(new Date().toISOString());
+  }, []);
+
+  /** فشل الشبكة: القائمة من النسخة المحلية + وضع القراءة */
+  const loadFromCache = useCallback(async () => {
+    const saved = await offline.readList();
+    if (!saved) return false;
+    setSessions(saved.sessions ?? []);
+    setFolders(saved.folders ?? []);
+    setOverview(saved.overview ?? {});
+    setFromCache(true);
+    setSavedAt(saved.saved_at);
+    return true;
   }, []);
 
   // بدء التشغيل: وضع المعاينة المحلي أو جلسة Supabase
@@ -130,7 +152,12 @@ export default function Page() {
       const { data } = await supabase.auth.getSession();
       if (data.session) {
         setEmail(data.session.user.email ?? null);
-        try { await reload(); } catch (e: any) { say(e?.message ?? 'تعذر تحميل البيانات', 'err'); }
+        try { await reload(); }
+        catch (e: any) {
+          // أوفلاين: نعرض النسخة المحفوظة في وضع القراءة بدل رسالة خطأ
+          const cached = await loadFromCache();
+          if (!cached) say(e?.message ?? 'تعذر تحميل البيانات', 'err');
+        }
         if (alive) setPhase('ready');
       } else if (alive) {
         setPhase('login');
@@ -150,6 +177,16 @@ export default function Page() {
     return () => { alive = false; };
   }, [reload, say]);
 
+  // أوفلاين/أونلاين: وضع القراءة + مزامنة أول ما النت يرجع
+  useEffect(() => {
+    const goOffline = () => setNetOffline(true);
+    const goOnline = () => { setNetOffline(false); void reload().catch(() => { /* لسه مفيش نت */ }); };
+    if (offline.offlineNow()) setNetOffline(true);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => { window.removeEventListener('offline', goOffline); window.removeEventListener('online', goOnline); };
+  }, [reload]);
+
   // الجلسات المخفية (خزنة خاصة / تخفّي محلي) لا تظهر في القائمة العادية إطلاقًا
   useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, sessions]);
 
@@ -166,10 +203,16 @@ export default function Page() {
     return m;
   }, [shown]);
 
-  const visible = useMemo(
-    () => (activeFolder ? shown.filter((s) => s.folder_id === activeFolder) : shown),
-    [shown, activeFolder]
-  );
+  const visible = useMemo(() => {
+    const inFolder = activeFolder ? shown.filter((s) => s.folder_id === activeFolder) : shown;
+    const term = q.trim().toLowerCase();
+    if (!term) return inFolder;
+    // بحث في العنوان وفي نص السؤال — بيشتغل على البيانات المحفوظة أوفلاين برضه
+    return inFolder.filter((s) => {
+      const title = isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title;
+      return String(title || '').toLowerCase().includes(term) || String(s.task_text || '').toLowerCase().includes(term);
+    });
+  }, [shown, activeFolder, q]);
 
   async function startQuick() {
     const text = task.trim();
@@ -290,6 +333,15 @@ export default function Page() {
       </header>
 
       <main className="wrap" style={{ paddingBottom: 40 }}>
+        {offlineMode && (
+          <div className="offlinebar" role="status" aria-live="polite">
+            <span className="ob-dot" aria-hidden />
+            <b>أوفلاين — وضع القراءة</b>
+            {savedAt && <span className="ob-sub">آخر تحديث {offline.savedAgo(savedAt)}</span>}
+            <span style={{ flex: 1 }} />
+            <span className="ob-sub">الإنشاء والإرسال متوقفين</span>
+          </div>
+        )}
         <section className="newchat">
           <h2>بماذا نبدأ؟</h2>
           <p>اكتب طلبك مرة واحدة، والمجلس يوزّعه على الأعضاء ويجمع الحسم.</p>
@@ -335,6 +387,11 @@ export default function Page() {
             <button className="btn small ghost" onClick={() => setDrawer(false)}>إغلاق</button>
           </div>
           <div className="wrap">
+            <div className="searchbar">
+              <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+                     placeholder="ابحث في العناوين والأسئلة…" aria-label="بحث في الجلسات" />
+              {q && <button className="btn small ghost" type="button" onClick={() => setQ('')}>مسح</button>}
+            </div>
             <div className="folderbar" role="tablist" aria-label="المجلدات">
               <button className="folder" role="tab" aria-current={activeFolder === null} onClick={() => setActiveFolder(null)}>
                 الكل <span className="count">{shown.length}</span>
@@ -362,10 +419,12 @@ export default function Page() {
 
             {visible.length === 0 ? (
               <div className="empty">
-                لا توجد جلسات هنا بعد.
-                <div style={{ marginTop: 12 }}>
-                  <button className="btn" onClick={() => { setDrawer(false); setNewOpen(true); }}>ابدأ أول جلسة</button>
-                </div>
+                {q.trim() ? `مفيش نتائج لـ«${q.trim()}».` : 'لا توجد جلسات هنا بعد.'}
+                {!q.trim() && (
+                  <div style={{ marginTop: 12 }}>
+                    <button className="btn" onClick={() => { setDrawer(false); setNewOpen(true); }}>ابدأ أول جلسة</button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid">

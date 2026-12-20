@@ -333,6 +333,29 @@ export async function approveAttachment(id: string, finalText?: string): Promise
   if (error) throw error;
 }
 
+/** الاعتماد التلقائي للمرفقات: مقفول افتراضيًا (يدوي)، ولو اتفعّل بياخد ٣٠ ثانية */
+export async function setAutoApprove(sessionId: string, on: boolean): Promise<void> {
+  if (isDemo()) {
+    const st = demoState(sessionId);
+    st.attachments.forEach((a) => { a.auto_approve_at = on && a.status === 'ready' ? new Date(Date.now() + 30000).toISOString() : null; });
+    demoWrite(sessionId, st);
+    return;
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { error } = await supabase.from('sessions').update({ auto_approve: on }).eq('id', sessionId);
+  if (error) throw error;
+  // تفعيل فوري للمرفقات الجاهزة اللي لسه ما اتعتمدتش
+  if (on) {
+    await supabase.from('session_attachments')
+      .update({ auto_approve_at: new Date(Date.now() + 30000).toISOString() })
+      .eq('session_id', sessionId).eq('status', 'ready').is('approved_at', null).is('auto_approve_at', null);
+  } else {
+    await supabase.from('session_attachments')
+      .update({ auto_approve_at: null })
+      .eq('session_id', sessionId).eq('status', 'ready').is('approved_at', null);
+  }
+}
+
 export async function setTimerPaused(id: string, paused: boolean): Promise<void> {
   if (!supabase) return;
   const { error } = await supabase.from('session_attachments').update({ timer_paused: paused }).eq('id', id);
