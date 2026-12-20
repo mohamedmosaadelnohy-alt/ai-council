@@ -96,10 +96,10 @@ Deno.serve(async (req: Request) => {
 
   const { data: roundRows } = await db
     .from('rounds')
-    .select('id,idx,kind,started_at')
+    .select('id,idx,kind,started_at,summary')
     .eq('session_id', sessionId)
     .order('idx');
-  const rounds = (roundRows ?? []) as { id: string; idx: number; kind: string; started_at?: string }[];
+  const rounds = (roundRows ?? []) as { id: string; idx: number; kind: string; started_at?: string; summary?: string | null }[];
   const finalRound = rounds.filter((r) => r.kind === 'final').sort((a, b) => a.idx - b.idx).pop();
   const newerDebate = !!finalRound && rounds.some((r) => r.kind !== 'final' && (r.started_at ?? '') > (finalRound.started_at ?? ''));
   const decided = !!finalRound && !newerDebate;
@@ -127,13 +127,19 @@ Deno.serve(async (req: Request) => {
     ? await db.from('messages').select('content').eq('round_id', finalRound.id).eq('role', 'answer').limit(1).maybeSingle()
     : { data: null };
 
+  // ملخص المشغّل: للجلسة المنتهية ملخص جولة الحسم، وغير كده ملخص الجولة الحالية
+  const currentRound = rounds.filter((r) => r.id === ov?.round_id)[0]
+    ?? rounds.filter((r) => r.kind !== 'final').sort((a, b) => a.idx - b.idx).pop();
+  const roundSummary = state === 'done' ? (finalRound?.summary ?? null) : (currentRound?.summary ?? null);
+
   const summary = buildSummary({
     state,
     members,
     answered,
     roundIdx: ov?.round_idx ?? 0,
     verdict: verdictMsg?.content ?? null,
-    lastAnswer: lastMsg ? { member_key: lastMsg.member_key, content: lastMsg.content } : null
+    lastAnswer: lastMsg ? { member_key: lastMsg.member_key, content: lastMsg.content } : null,
+    roundSummary
   });
 
   // رابط التطبيق: من السر APP_URL وإلا الدومين الرسمي

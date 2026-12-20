@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { signAction, verifyAction } from '../supabase/functions/push/token.ts';
 import { actionsFor, TOKEN_TTL_SECONDS } from '../supabase/functions/push/buttons.ts';
-import { buildSummary, firstSentence, ar } from '../supabase/functions/push/summary.ts';
+import { buildSummary, firstSentence, ar, cleanSummary } from '../supabase/functions/push/summary.ts';
 import { buildPrompt as fnPrompt } from '../supabase/functions/push/prompts.ts';
 import { buildReportMarkdown as fnReport } from '../supabase/functions/push/report.ts';
 import { buildPrompt as appPrompt } from '../lib/prompt.ts';
@@ -170,6 +170,38 @@ await test('أول جملة: بتقطع عند حدّ كلمة وبتحط …', 
   assert.ok(out.length <= 41, out);
   assert.ok(out.endsWith('…'));
   assert.equal(firstSentence('قصيرة جدًا.'), 'قصيرة جدًا.');
+});
+
+/* ---------- ملخص المشغّل ---------- */
+await test('ملخص المشغّل بيغلب قص آخر مداخلة', () => {
+  const real = 'المجلس اتفق على فيديو واحد أسبوعيًا بميزانية ٣٠٠ جنيه.\nالخطر الأكبر هو ثبات النشر.';
+  const s = buildSummary({
+    state: 'waiting', members: 5, answered: 5, roundIdx: 2, roundSummary: real,
+    lastAnswer: { member_key: 'claude', content: 'نص آخر مداخلة طويل جدًا المفروض ما يظهرش.' }
+  });
+  assert.equal(s, `الجولة ٢: ٥ من ٥ ردّوا\n${real}`);
+  assert.ok(!s.includes('آخر مداخلة'));
+});
+
+await test('ملخص فاضي → يرجع لآخر مداخلة (fallback)', () => {
+  const s = buildSummary({
+    state: 'waiting', members: 5, answered: 5, roundIdx: 1, roundSummary: '   ',
+    lastAnswer: { member_key: 'claude', content: 'الخطة الأولى أسرع.' }
+  });
+  assert.ok(s.includes('آخر مداخلة (Claude)'));
+});
+
+await test('ملخص طويل بيتقطع عند نهاية جملة، بلا كسر كلمة', () => {
+  const long = 'أول جملة كاملة هنا. تاني جملة كاملة هنا. تالت جملة كاملة هنا. رابع جملة كاملة هنا.';
+  const out = cleanSummary(long, 40);
+  assert.ok(out.length <= 40, out);
+  assert.ok(out.endsWith('.'), out);
+  assert.ok(long.startsWith(out));
+});
+
+await test('ملخص أكتر من سطرين → أول سطرين بس', () => {
+  const out = cleanSummary('سطر أول\nسطر تاني\nسطر تالت', 120);
+  assert.equal(out, 'سطر أول\nسطر تاني');
 });
 
 /* ---------- تطابق البرومبت والتقرير مع الواجهة ---------- */

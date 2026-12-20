@@ -148,6 +148,8 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
     .insert({
       folder_id: input.folder_id,
       title: input.title || deriveTitle(input.task_text),
+      // عنوان كتبه محمد بنفسه → ممنوع أي تغيير تلقائي بعد كده
+      title_manual: !!String(input.title || '').trim(),
       task_text: input.task_text,
       rounds: input.rounds,
       member_keys: input.member_keys,

@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v9';
+const CACHE = 'ai-council-v10';
 const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
@@ -133,20 +133,30 @@ async function openSession(target, sessionId) {
   }
 }
 
-/** تنفيذ الأمر في الخلفية + تبديل الإشعار بتأكيد صامت قصير */
+/** تنفيذ الأمر في الخلفية + تأكيد بصري صامت على نفس الإشعار (نفس الـtag، بلا أزرار) */
 async function runAction(notif, d, spec) {
-  await notif.close();
-  const ack = {
-    tag: (d.tag || 'council') + '-ack',
+  const tag = d.tag || 'council';
+  const base = {
+    tag: tag,                                  // نفس الـtag = استبدال في نفس المكان
     icon: d.icon || '/icon-192.png',
     badge: '/badge-96.png',
     dir: 'rtl',
     lang: 'ar',
-    silent: true,           // تأكيد صامت: بلا صوت ولا اهتزاز
+    silent: true,                              // بلا صوت ولا اهتزاز
+    renotify: false,
     requireInteraction: false,
-    data: { url: d.url || '/' }
+    actions: [],                               // الأزرار تختفي بعد الضغط
+    data: { url: d.url || '/', session_id: d.session_id || '', tag: tag }
   };
-  let body = 'تمام…';
+  const show = async (body) => {
+    try { await self.registration.showNotification(notif.title || 'المجلس', { ...base, body: body }); }
+    catch (e) { /* ignore */ }
+  };
+
+  // (١) لحظة الضغط، قبل ما الـfetch يخلص
+  await show('⏳ جاري تنفيذ الأمر…');
+
+  let body;
   try {
     const res = await fetch(d.action_url, {
       method: 'POST',
@@ -154,12 +164,17 @@ async function runAction(notif, d, spec) {
       body: JSON.stringify({ token: spec.token })
     });
     const out = await res.json().catch(() => ({}));
-    if (out && out.message) body = out.message;
-    else body = res.ok ? 'تمام…' : 'مقدرتش أنفّذ الأمر';
+    if (res.ok && out && out.ok !== false) {
+      // (٢) نجاح: نص ثابت واضح لكل أمر
+      body = spec.action === 'report' ? '✓ جاري كتابة التقرير النهائي' : '✓ تم الإرسال — الأعضاء شغالين على الجولة';
+    } else {
+      body = out && out.message ? `⚠️ ${out.message}` : '⚠️ فشل الإرسال — اضغط للمحاولة';
+    }
   } catch (e) {
-    body = 'مش عارف أوصل دلوقتي — اضغط لفتح الجلسة';
+    // (٣) انقطاع أو فشل: الضغط على الإشعار يفتح الجلسة
+    body = '⚠️ فشل الإرسال — اضغط للمحاولة';
   }
-  try { await self.registration.showNotification(notif.title || 'المجلس', { ...ack, body: body }); } catch (e) { /* ignore */ }
+  await show(body);
 }
 
 self.addEventListener('notificationclick', (event) => {

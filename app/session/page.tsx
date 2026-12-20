@@ -524,6 +524,8 @@ export default function SessionPage() {
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
   const [guideText, setGuideText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [titleBusy, setTitleBusy] = useState(false);
   const [attOpen, setAttOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
@@ -788,6 +790,20 @@ export default function SessionPage() {
     } catch { return false; }
   }
 
+  /** تعديل العنوان بإيد محمد: بنعلّمه title_manual عشان مفيش تغيير تلقائي بعد كده */
+  async function saveTitle() {
+    if (!session) return;
+    const next = titleDraft.trim();
+    if (!next || next === session.title) return;
+    setTitleBusy(true);
+    try {
+      await store2.renameSession(session.id, next);
+      await load(session.id);
+      say('تم تعديل العنوان.', 'ok');
+    } catch (e: any) { say(e?.message ?? 'تعذر تعديل العنوان', 'err'); }
+    finally { setTitleBusy(false); }
+  }
+
   async function toggleIncognito() {
     if (!session) return;
     if (!priv.incognito && !needLock()) return;
@@ -1010,6 +1026,16 @@ export default function SessionPage() {
         {settingsOpen && (
           <section className="settings-body card" style={{ marginTop: 14 }}>
             <PushToggle compact />
+            <label className="field" style={{ marginTop: 12 }}>
+              <span className="lbl">عنوان الجلسة</span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="input" value={titleDraft} placeholder={session.title || 'عنوان الجلسة'}
+                       onChange={(e) => setTitleDraft(e.target.value)} onFocus={() => { if (!titleDraft) setTitleDraft(session.title || ''); }} />
+                <button className="btn small" disabled={titleBusy || !titleDraft.trim() || titleDraft.trim() === session.title}
+                        onClick={() => void saveTitle()}>حفظ</button>
+              </div>
+              <span className="hint">أي تعديل هنا يمنع أي تغيير تلقائي للعنوان بعد كده.</span>
+            </label>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
               <div className="seg" style={{ maxWidth: 320 }}>

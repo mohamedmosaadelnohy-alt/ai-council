@@ -245,6 +245,24 @@ export async function startFinal(session: SessionRow, prior: Msg[], opts: { dire
   return data.id;
 }
 
+/* ---------- العنوان اليدوي ---------- */
+/** محمد عدّل العنوان بنفسه: نحفظه وبنعلّمه title_manual عشان مفيش تغيير تلقائي بعد كده */
+export async function renameSession(sessionId: string, title: string): Promise<void> {
+  const clean = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!clean) throw new Error('العنوان فاضي');
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      const row = (db.sessions || []).find((x: SessionRow) => x.id === sessionId);
+      if (row) { row.title = clean; row.title_manual = true; localStorage.setItem('ai-council-demo-v1', JSON.stringify(db)); }
+    } catch { /* ignore */ }
+    return;
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { error } = await supabase.from('sessions').update({ title: clean, title_manual: true }).eq('id', sessionId);
+  if (error) throw error;
+}
+
 export async function markSessionDone(sessionId: string): Promise<void> {
   if (isDemo()) {
     try {
