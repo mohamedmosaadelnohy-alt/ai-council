@@ -4,8 +4,8 @@
    وتدّي خيارين بس: جلسة جديدة بضغطة، أو جلسة جارية من قائمة سريعة.
    بعد الحفظ: «تم ✓» وتقفل نفسها تلقائيًا. الـquery يتنضّف فور الاستقبال. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, KIND_LABEL } from '@/lib/share';
-import type { ShareRoute } from '@/lib/share';
+import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, KIND_LABEL, composePrompt, resolveKind, CHOICES, TEMPLATE_BY_KIND } from '@/lib/share';
+import type { ShareRoute, KindChoice } from '@/lib/share';
 import { MEMBERS } from '@/lib/types';
 import type { SessionRow } from '@/lib/types';
 import { useLock } from '@/lib/lock';
@@ -32,6 +32,8 @@ export default function SharePage() {
   const [recentId, setRecentId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [choice, setChoice] = useState<KindChoice>('auto');
+  const [custom, setCustom] = useState('');
   const lock = useLock();
   const routeRef = useRef<ShareRoute | null>(null);
 
@@ -46,14 +48,16 @@ export default function SharePage() {
     setRoute(r);
     setDemo(q.get('demo') === '1');
     setRecentId(recentSession()?.id ?? null);
+    // كلام محمد مع الرابط = مفيش قالب افتراضيًا (قاعدته الثابتة)، ويقدر يختار قالب بنفسه
+    setChoice(r.mode === 'user' ? 'none' : 'auto');
   }, []);
 
   // معرّفات جلسات الخزنة: تتقرأ من الجهاز، والعنوان ما يظهرش غير بعد فتح القفل
   useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, lock.unlocked, stage]);
 
-  const goHome = useCallback(() => {
+  const goHome = useCallback((text?: string) => {
     const r = routeRef.current;
-    if (r) stashShare({ text: r.prompt, mode: 'new' });
+    if (r) stashShare({ text: text ?? composePrompt(r, { choice, custom, target: 'new' }), mode: 'new' });
     window.location.replace('/?share=1' + (new URLSearchParams(window.location.search).get('demo') === '1' ? '&demo=1' : ''));
   }, []);
 
@@ -71,7 +75,7 @@ export default function SharePage() {
         if (!auth.ok) { goHome(); return; }   // مش مسجّل: النص يتحفظ ونكمّله بعد الدخول
       }
       const member_keys = MEMBERS.map((m) => m.key);
-      const row = await store2.createSessionOnly({ folder_id: null, title: '', task_text: r.prompt, rounds: DEFAULT_ROUNDS, member_keys });
+      const row = await store2.createSessionOnly({ folder_id: null, title: '', task_text: composePrompt(r, { choice, custom, target: 'new' }), rounds: DEFAULT_ROUNDS, member_keys });
       // أعلام الخصوصية الافتراضية (زي الرئيسية)
       try {
         const raw = localStorage.getItem('ai-council-priv-default');
@@ -114,7 +118,7 @@ export default function SharePage() {
     if (!r) return;
     const locked = hidden.includes(s.id) && !lock.unlocked;
     if (locked) { lock.requireVault(); return; }
-    stashShare({ text: r.sessionPrompt, mode: 'session', sessionId: s.id });
+    stashShare({ text: composePrompt(r, { choice, custom, target: 'session' }), mode: 'session', sessionId: s.id });
     window.location.replace(`/session/?id=${encodeURIComponent(s.id)}&share=1${demo ? '&demo=1' : ''}`);
   }
 
@@ -137,7 +141,13 @@ export default function SharePage() {
     );
   }
 
-  const firstLine = route.prompt.split('\n')[0];
+  const effectiveKind = resolveKind(choice, route.link);
+  // سطر المعاينة: القالب اللي هيتطبق (مش كلامه، عشان ما يتكررش في الخانة)
+  const firstLine = effectiveKind
+    ? TEMPLATE_BY_KIND[effectiveKind].split('\n')[0]
+    : route.mode === 'user'
+      ? route.prompt.split('\n')[0]
+      : 'الرابط لوحده، من غير قالب.';
 
   return (
     <div className="sharewrap">
@@ -184,6 +194,33 @@ export default function SharePage() {
         ) : (
           <>
             <p className="share-prev">{firstLine}</p>
+
+            <div className="share-chips" role="radiogroup" aria-label="اقتراح سريع">
+              {CHOICES.map((c) => {
+                const on = choice === c.key;
+                return (
+                  <button key={c.key} type="button" role="radio" aria-checked={on}
+                          className={`share-chip${on ? ' on' : ''}`}
+                          onClick={() => setChoice(on && c.key !== 'none' ? 'none' : c.key)}>
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <textarea
+              className="share-input"
+              rows={1}
+              value={custom}
+              placeholder="سؤال أو توجيه مخصص (اختياري)..."
+              onChange={(e) => {
+                setCustom(e.target.value);
+                const el = e.currentTarget;
+                el.style.height = 'auto';
+                el.style.height = Math.min(96, el.scrollHeight) + 'px';
+              }}
+            />
+
             <button className="btn primary share-btn" disabled={stage === 'busy'} onClick={startNew}>
               {stage === 'busy' ? 'جارٍ الحفظ…' : 'مشاركة في جلسة جديدة'}
             </button>

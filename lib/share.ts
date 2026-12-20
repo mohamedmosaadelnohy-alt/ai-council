@@ -138,6 +138,53 @@ export function routeShare(input: ShareInput): ShareRoute | null {
   };
 }
 
+/* ---------- الاقتراح السريع + التوجيه المخصص ---------- */
+export type KindChoice = 'auto' | 'short' | 'long' | 'article' | 'none';
+
+export const CHOICES: { key: KindChoice; label: string }[] = [
+  { key: 'auto', label: 'تلقائي ذكي' },
+  { key: 'short', label: 'فيديو قصير' },
+  { key: 'long', label: 'فيديو طويل' },
+  { key: 'article', label: 'مقال' },
+  { key: 'none', label: 'بدون قالب' }
+];
+
+/** القالب الفعلي: «تلقائي» بيختار حسب نوع الرابط، والباقي صريح */
+export function resolveKind(choice: KindChoice, link: string): ShareKind | null {
+  if (choice === 'none') return null;
+  if (choice === 'auto') return link ? classifyLink(link) : null;
+  return choice;
+}
+
+/**
+ * يبني النص النهائي:
+ * - بدون كلام مخصص: القالب المختار + الرابط (أو الرابط بس لو «بدون قالب»).
+ * - بكلام مخصص: كلامه فوق، والقالب تحته، والرابط في الآخر.
+ * - للجلسة الجارية: «تلقائي» معناها قالب الربط بالجلسة.
+ */
+export function composePrompt(
+  route: ShareRoute,
+  opts: { choice?: KindChoice; custom?: string; target?: 'new' | 'session' } = {}
+): string {
+  const choice = opts.choice ?? 'auto';
+  const target = opts.target ?? 'new';
+  const custom = (opts.custom ?? '').replace(/\s+$/g, '').replace(/^\s+/g, '');
+  const link = route.link;
+  const kind = resolveKind(choice, link);
+
+  // في الجلسة الجارية: «تلقائي» معناها قالب الربط بالجلسة، والاختيار الصريح بقالبه
+  const sessionKind = choice === 'auto' ? null : kind;
+
+  let base: string;
+  if (target === 'session') base = sessionKind ? `${TEMPLATE_BY_KIND[sessionKind]}\n${link}` : `${RELATED_LINK_PROMPT}\n${link}`;
+  else if (kind) base = `${TEMPLATE_BY_KIND[kind]}\n${link}`;
+  else base = link;
+
+  if (!custom) return base;
+  // كلامه فوق القالب
+  return `${custom}\n${base}`;
+}
+
 /* ---------- قراءة الـquery ---------- */
 export function shareParamsFromSearch(search: string): ShareInput | null {
   const q = new URLSearchParams(search);

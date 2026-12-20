@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import {
   classifyLink,
+  composePrompt,
   splitShare,
   routeShare,
   SHORT_VIDEO_PROMPT,
@@ -106,6 +107,30 @@ test('كلام المستخدم هو نفسه في الجلسة الجديدة �
 test('مفيش مشاركة خالص → null', () => {
   assert.equal(routeShare({ title: 'عنوان بس' }), null);
   assert.equal(routeShare({}), null);
+});
+
+// ── الاقتراح السريع + التوجيه المخصص ──
+const R = () => routeShare({ url: 'https://youtu.be/abc' });
+
+test('اختيار تلقائي + مفيش كلام → قالب حسب نوع الرابط', () => {
+  assert.equal(composePrompt(R(), { choice: 'auto', custom: '' }), `${LONG_VIDEO_PROMPT}\nhttps://youtu.be/abc`);
+});
+
+test('اختيار صريح بيغلب نوع الرابط', () => {
+  assert.equal(composePrompt(R(), { choice: 'article', custom: '' }), `${ARTICLE_PROMPT}\nhttps://youtu.be/abc`);
+});
+
+test('كلام مخصص فوق القالب والرابط في الآخر', () => {
+  assert.equal(composePrompt(R(), { choice: 'auto', custom: 'ركّز على التوقيت' }), `ركّز على التوقيت\n${LONG_VIDEO_PROMPT}\nhttps://youtu.be/abc`);
+});
+
+test('«بدون قالب» + كلام → كلامه والرابط بس', () => {
+  assert.equal(composePrompt(R(), { choice: 'none', custom: 'شوف ده' }), 'شوف ده\nhttps://youtu.be/abc');
+});
+
+test('جلسة جارية + تلقائي → قالب الربط، والصريح بقالبه', () => {
+  assert.equal(composePrompt(R(), { choice: 'auto', target: 'session' }), `${RELATED_LINK_PROMPT}\nhttps://youtu.be/abc`);
+  assert.equal(composePrompt(R(), { choice: 'short', target: 'session' }), `${SHORT_VIDEO_PROMPT}\nhttps://youtu.be/abc`);
 });
 
 console.log(`\n${passed} اختبار نجح`);
