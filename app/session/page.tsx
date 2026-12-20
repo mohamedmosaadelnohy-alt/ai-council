@@ -636,6 +636,9 @@ export default function SessionPage() {
     if (!s) {
       // جلسة مش موجودة (أو الدخول انتهى) ومعانا رابط مشارك: الرئيسية تكمّله بعد الدخول
       if (peekShare()) { window.location.replace('/?share=1' + (isDemo() ? '&demo=1' : '')); return; }
+      // مفيش وصول للسيرفر؟ نفتح النسخة المحلية في وضع القراءة بدل شاشة خطأ
+      const cached = await loadFromCache(sid);
+      if (cached) return;
       setErr('الجلسة غير موجودة أو لا تملك صلاحية قراءتها.'); setLoading(false); return;
     }
     setSession(s);
@@ -1208,12 +1211,12 @@ export default function SessionPage() {
       {!inVault && !sheetOpen && (
       <div className={`bottombar no-print${decided ? ' no-primary' : ''}`}>
         {!decided && (
-          <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal}
+          <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal || offlineMode}
                   onClick={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>
             <Icon name="crown" size={16} /> حسم الرئيس
           </button>
         )}
-        <button className="bb-secondary" onClick={() => setActionsOpen(true)}>+ جولة جديدة / توجيه</button>
+        <button className="bb-secondary" onClick={() => setActionsOpen(true)} disabled={offlineMode}>+ جولة جديدة / توجيه</button>
       </div>
       )}
 
@@ -1229,7 +1232,7 @@ export default function SessionPage() {
           <p className="hint">استخدم هذا المسار عند تعذّر الوكيل. النص يُحفظ كما هو مع وسم «يدوي».</p>
           <textarea className="area" style={{ minHeight: 160 }} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder="الصق رد العضو هنا…" />
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <button className="btn primary" onClick={submitPaste} disabled={busy || !pasteText.trim()}>حفظ</button>
+            <button className="btn primary" onClick={submitPaste} disabled={busy || offlineMode || !pasteText.trim()}>حفظ</button>
             <button className="btn ghost" onClick={() => setPaste(null)}>إلغاء</button>
           </div>
         </Sheet>
@@ -1245,7 +1248,7 @@ export default function SessionPage() {
           <textarea className="area" style={{ minHeight: 150 }} value={guideText} onChange={(e) => setGuideText(e.target.value)}
                     placeholder={guide.intent === 'guide' ? 'مثال: ناقشوا تكلفة الوقت لا المال فقط…' : 'مثال: أرى أن فيديو واحد أسبوعيًا أفضل…'} />
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <button className="btn primary" disabled={busy || guideText.trim().length < 3} onClick={async () => {
+            <button className="btn primary" disabled={busy || offlineMode || guideText.trim().length < 3} onClick={async () => {
               const text = guide.intent === 'critique' ? `المستخدم يعرض رأيه التالي للاختبار والنقد: «${guideText.trim()}»` : guideText.trim();
               const intent = guide.intent; setGuide(null); setGuideText('');
               await nextRound(text);
@@ -1272,7 +1275,7 @@ export default function SessionPage() {
             <span className="hint">عضو واحد فقط يكتب القرار، بمهمة واحدة على جولة الحسم.</span>
           </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <button className="btn primary" onClick={confirmFinal} disabled={busy || finalText.trim().length < 3}>
+            <button className="btn primary" onClick={confirmFinal} disabled={busy || offlineMode || finalText.trim().length < 3}>
               {busy ? 'جارٍ الإرسال…' : 'اعتماد الحسم وتوليد الخطة'}
             </button>
             <button className="btn ghost" onClick={() => setFinalOpen(false)}>إلغاء</button>
