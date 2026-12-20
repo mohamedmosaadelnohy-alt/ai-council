@@ -18,13 +18,16 @@ export const DONE_TEXTS = [
   'يا باشا، الطاولة خلّصت شغلها وكله تمام التمام'
 ];
 
+/** بادئة نص الإشعار: فقاعة تفكير قبل الجملة الودودة */
+export const BODY_PREFIX = '💭 ';
+
 export type PushKind = 'round' | 'done';
 
 /** نص عشوائي من القائمة المناسبة للحالة */
 export function pickText(kind: PushKind, rand: () => number = Math.random): string {
   const list = kind === 'done' ? DONE_TEXTS : ROUND_TEXTS;
   const i = Math.floor(rand() * list.length) % list.length;
-  return list[i];
+  return BODY_PREFIX + list[i];
 }
 
 /** مفاتيح الأعضاء — نفس مفاتيح lib/types.ts */
