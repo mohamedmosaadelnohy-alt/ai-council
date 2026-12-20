@@ -3,6 +3,7 @@ import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { LockShell } from '@/components/LockShell';
 import { Pwa } from '@/components/Pwa';
+import { OpenSessionBridge } from '@/components/OpenSessionBridge';
 
 const plex = IBM_Plex_Sans_Arabic({
   subsets: ['arabic', 'latin'],
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body style={{ fontFamily: 'var(--font-plex), var(--font)' }}>
         <LockShell>{children}</LockShell>
         <Pwa />
+        <OpenSessionBridge />
       </body>
     </html>
   );

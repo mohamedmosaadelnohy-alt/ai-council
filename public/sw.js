@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v7';
+const CACHE = 'ai-council-v8';
 const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
@@ -83,7 +83,8 @@ self.addEventListener('push', (event) => {
     lang: 'ar',
     actions: actions,
     data: {
-      url: url,
+      url: url,                                                  // رابط كامل (https://…) جاي من الفنكشن
+      session_id: data.session_id || '',                         // معرّف الجلسة للتوجيه
       tag: tag,
       icon: icon,
       actions: Array.isArray(data.actions) ? data.actions : [],   // ومعاها التوكن الموقّع لكل أمر
@@ -92,17 +93,39 @@ self.addEventListener('push', (event) => {
   }));
 });
 
-/** فتح/تركيز التطبيق على وجهة معيّنة */
-async function openTarget(target) {
-  const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const exact = all.find((c) => c.url.startsWith(target));
-  if (exact) { try { await exact.focus(); } catch (e) { /* ignore */ } return; }
-  if (all.length) {
-    try { await all[0].navigate(target); } catch (e) { /* ignore */ }
-    try { await all[0].focus(); } catch (e) { /* ignore */ }
-    return;
+/** رابط مطلق دايماً: https://<origin>/session/?id=… */
+function absoluteUrl(raw, sessionId) {
+  const fallback = sessionId ? `/session/?id=${sessionId}` : '/';
+  try { return new URL(raw || fallback, self.location.origin).href; }
+  catch (e) { return self.location.origin + fallback; }
+}
+
+/** فتح الجلسة: نافذة موجودة تتوجّه، وإلا نافذة جديدة — كل الخطوات جوه waitUntil */
+async function openSession(target, sessionId) {
+  let opened = false;
+  try {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const appWindow = all.find((c) => (c.url || '').startsWith(self.location.origin)) || all[0] || null;
+
+    if (appWindow) {
+      try {
+        const nav = await appWindow.navigate(target);
+        if (nav) { try { await nav.focus(); } catch (e) { /* ignore */ } opened = true; }
+      } catch (e) { /* navigate مش مسموح أحيانًا في WebAPK */ }
+
+      if (!opened) {
+        try { appWindow.postMessage({ type: 'open-session', sessionId: sessionId, url: target }); } catch (e) { /* ignore */ }
+        try { await appWindow.focus(); } catch (e) { /* ignore */ }
+        await new Promise((r) => setTimeout(r, 700));
+        const again = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        opened = again.some((c) => (c.url || '').startsWith(target));
+      }
+    }
+  } catch (e) { /* ignore */ }
+
+  if (!opened) {
+    try { await self.clients.openWindow(target); } catch (e) { /* ignore */ }
   }
-  try { await self.clients.openWindow(target); } catch (e) { /* ignore */ }
 }
 
 /** تنفيذ الأمر في الخلفية + تبديل الإشعار بتأكيد صامت قصير */
@@ -136,7 +159,6 @@ async function runAction(notif, d, spec) {
 
 self.addEventListener('notificationclick', (event) => {
   const d = event.notification.data || {};
-  const target = new URL(d.url || '/', self.location.origin).href;
   const act = event.action || '';
   const spec = (d.actions || []).find((a) => a.action === act);
 
@@ -146,7 +168,11 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  // زر بيفتح التطبيق على وجهة محددة (أضف توجيه / افتح الخلاصة) أو ضغط على جسم الإشعار
-  event.notification.close();
-  event.waitUntil(openTarget(target));
+  // زر «أضف توجيه» / «افتح الخلاصة» أو ضغط على جسم الإشعار: نفتح الجلسة نفسها
+  const sessionId = d.session_id || '';
+  const target = absoluteUrl(d.url, sessionId);
+  event.waitUntil((async () => {
+    try { await event.notification.close(); } catch (e) { /* ignore */ }
+    await openSession(target, sessionId);
+  })());
 });

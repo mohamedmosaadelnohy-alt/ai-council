@@ -117,6 +117,16 @@ await test('حالة «جاري النقاش» أو «مسودة»: مفيش أ�
   assert.equal((await actionsFor('draft', SID, SECRET, NOW)).actions.length, 0);
 });
 
+await test('الروابط مطلقة على دومين التطبيق (ضغطة الإشعار تفتح الجلسة)', async () => {
+  const APP = 'https://ai-council-6q9.pages.dev';
+  const w = await actionsFor('waiting', SID, SECRET, NOW, APP);
+  const d = await actionsFor('done', SID, SECRET, NOW, APP);
+  const b = await actionsFor('blocked', SID, SECRET, NOW, APP);
+  assert.equal(w.url, `${APP}/session/?id=${SID}`);
+  assert.equal(d.url, `${APP}/session/?id=${SID}#report`);
+  assert.equal(b.url, `${APP}/session/?id=${SID}&guide=1`);
+});
+
 await test('كل حالة: ٢ أزرار كحد أقصى', async () => {
   for (const st of ['waiting', 'blocked', 'done', 'running', 'draft']) {
     const { actions } = await actionsFor(st, SID, SECRET, NOW);

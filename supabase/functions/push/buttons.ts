@@ -12,9 +12,12 @@ export async function actionsFor(
   state: SummaryState,
   sessionId: string,
   secret: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  appUrl: string = ''
 ): Promise<{ actions: Button[]; url: string }> {
-  const base = `/session/?id=${sessionId}`;
+  // رابط مطلق دايماً: ضغطة الإشعار لازم تفتح الجلسة من برّه التطبيق
+  const origin = (appUrl || '').replace(/\/+$/, '');
+  const base = origin ? `${origin}/session/?id=${sessionId}` : `/session/?id=${sessionId}`;
   const sign = (a: ActionKind) =>
     signAction({ s: sessionId, a, e: Math.floor(nowMs / 1000) + TOKEN_TTL_SECONDS }, secret);
 

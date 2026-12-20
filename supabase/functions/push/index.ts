@@ -136,7 +136,9 @@ Deno.serve(async (req: Request) => {
     lastAnswer: lastMsg ? { member_key: lastMsg.member_key, content: lastMsg.content } : null
   });
 
-  const { actions, url } = await actionsFor(state, sessionId, triggerSecret);
+  // رابط التطبيق: من السر APP_URL وإلا الدومين الرسمي
+  const appUrl = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
+  const { actions, url } = await actionsFor(state, sessionId, triggerSecret, Date.now(), appUrl);
 
   const { data: subs, error } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth');
   if (error) return json({ error: error.message }, 500);
@@ -146,7 +148,8 @@ Deno.serve(async (req: Request) => {
     title,                                   // عنوان الجلسة (مختصر)
     body: `${pickText(kind)}\n${summary}`,   // الجملة الودودة + خلاصة الجولة
     icon: `/member-icons/${member}.png`,     // أيقونة العضو
-    url,                                     // وجهة الضغط (تتغيّر حسب الحالة)
+    url,                                     // وجهة الضغط: رابط كامل فيه معرّف الجلسة
+    session_id: sessionId,                   // للـservice worker (توجيه النافذة المفتوحة)
     tag: sessionId,                          // إشعار واحد لكل جلسة
     actions,                                 // أزرار الحالة (حد أقصى ٢)
     action_url: `${supabaseUrl}/functions/v1/push`
