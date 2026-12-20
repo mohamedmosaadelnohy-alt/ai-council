@@ -132,3 +132,11 @@ drop trigger if exists trg_push_on_message on public.messages;
 create trigger trg_push_on_message
   after insert on public.messages
   for each row execute function public.on_message_push();
+
+-- ---------- الصلاحيات ----------
+-- الواجهة (authenticated) تدير اشتراكها بس، وRLS هي اللي بتحدد الصفوف.
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+-- الفنكشن بتشتغل بمفتاح service_role: تقرأ الاشتراكات وتشيل الميت منها.
+grant select, insert, update, delete on public.push_subscriptions to service_role;
+grant select on public.push_config to service_role;
+grant select, insert on public.push_log to service_role;
