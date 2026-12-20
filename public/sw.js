@@ -1,6 +1,6 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v3';
-const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
+const CACHE = 'ai-council-v4';
+const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -67,13 +67,14 @@ self.addEventListener('push', (event) => {
   const body = data.body || 'فيه تحديث في المجلس.';
   const url = data.url || '/';
   const tag = data.tag || 'council';
+  const icon = data.icon || '/icon-192.png';
 
   event.waitUntil(self.registration.showNotification(title, {
     body: body,
     tag: tag,
     renotify: true,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: icon,              // أيقونة العضو (كبيرة)
+    badge: '/badge-96.png',  // شارة أحادية اللون (M أبيض)
     dir: 'rtl',
     lang: 'ar',
     data: { url: url }

@@ -10,6 +10,8 @@ import { MEMBERS } from '@/lib/types';
 import type { SessionRow } from '@/lib/types';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
+import { StateBadge } from '@/components/StateBadge';
+import type { OverviewRow } from '@/lib/store';
 
 type Stage = 'pick' | 'list' | 'busy' | 'done';
 
@@ -26,6 +28,7 @@ export default function SharePage() {
   const [stage, setStage] = useState<Stage>('pick');
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [overview, setOverview] = useState<Record<string, OverviewRow>>({});
   const [recentId, setRecentId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -91,7 +94,11 @@ export default function SharePage() {
     setErr(null); setStage('busy');
     try {
       const store = await import('@/lib/store');
-      const rows = await store.listSessions();
+      const [rows, ov] = await Promise.all([
+        store.listSessions(),
+        store.listOverview().catch(() => [] as OverviewRow[])
+      ]);
+      setOverview(Object.fromEntries(ov.map((r) => [r.id, r])));
       // الترتيب: آخر جلسة على الجهاز الأول، وبعدها الجارية، وبعدها المكتملة
       const rank = (s: SessionRow) => (s.id === recentId ? 0 : s.status === 'done' ? 2 : 1);
       setSessions([...rows].sort((a, b) => rank(a) - rank(b)).slice(0, 12));
@@ -159,10 +166,14 @@ export default function SharePage() {
                 return (
                   <button key={s.id} className={`share-row${locked ? ' locked' : ''}`} onClick={() => pick(s)}>
                     <b>{locked ? '🔒 جلسة خاصة' : (s.title || 'بدون عنوان')}</b>
-                    <span>
-                      {locked ? 'افتح بالبصمة أو PIN لعرض العنوان' :
-                        `${s.status === 'draft' ? 'مسودة' : s.status === 'done' ? 'مكتملة' : 'جارية'} · ${s.rounds} جولات · ${s.member_keys.length} أعضاء · ${fmt(s.updated_at ?? s.created_at)}`}
-                    </span>
+                    {locked ? (
+                      <span>افتح بالبصمة أو PIN لعرض العنوان</span>
+                    ) : (
+                      <span className="share-meta">
+                        <StateBadge overview={overview[s.id]} status={s.status} compact />
+                        <span>{s.rounds} جولات · {s.member_keys.length} أعضاء · {fmt(s.updated_at ?? s.created_at)}</span>
+                      </span>
+                    )}
                     {!locked && s.id === recentId && <span className="chip gold" style={{ alignSelf: 'flex-start', marginTop: 4 }}>آخر جلسة</span>}
                   </button>
                 );

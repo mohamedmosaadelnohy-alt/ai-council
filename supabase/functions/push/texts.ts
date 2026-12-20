@@ -26,3 +26,12 @@ export function pickText(kind: PushKind, rand: () => number = Math.random): stri
   const i = Math.floor(rand() * list.length) % list.length;
   return list[i];
 }
+
+/** مفاتيح الأعضاء — نفس مفاتيح lib/types.ts */
+export const MEMBER_KEYS = ['instinct', 'gemini', 'chatgpt', 'claude', 'deepseek'];
+
+/** عضو عشوائي (لما مفيش آخر عضو ردّ معروف) */
+export function pickMember(rand: () => number = Math.random): string {
+  const i = Math.floor(rand() * MEMBER_KEYS.length) % MEMBER_KEYS.length;
+  return MEMBER_KEYS[i];
+}

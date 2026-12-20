@@ -981,7 +981,8 @@ export default function SessionPage() {
 
         {settingsOpen && (
           <section className="settings-body card" style={{ marginTop: 14 }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <PushToggle compact />
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
               <div className="seg" style={{ maxWidth: 320 }}>
                 <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
@@ -989,7 +990,6 @@ export default function SessionPage() {
               </div>
             </div>
             <p className="hint" style={{ marginTop: 6 }}>تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</p>
-            <PushToggle compact />
             <div className="members memberstrip" style={{ margin: '10px 0 0' }}>
               {session.member_keys.map((k) => {
                 const m = memberByKey(k); if (!m) return null;

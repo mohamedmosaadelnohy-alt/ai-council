@@ -57,7 +57,7 @@ create table if not exists public.push_log (
 alter table public.push_log enable row level security;
 
 -- ---------- نداء فنكشن الإرسال ----------
-create or replace function public.push_notify(p_session uuid, p_round uuid, p_kind text)
+create or replace function public.push_notify(p_session uuid, p_round uuid, p_kind text, p_member text default null)
 returns void
 language plpgsql
 security definer
@@ -84,7 +84,7 @@ begin
   perform net.http_post(
     url := cfg.function_url,
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', cfg.secret),
-    body := jsonb_build_object('session_id', p_session, 'kind', p_kind),
+    body := jsonb_build_object('session_id', p_session, 'kind', p_kind, 'member_key', p_member),
     timeout_milliseconds := 5000
   );
 end $$;
@@ -106,7 +106,7 @@ begin
 
   -- قرار الحسم = الجلسة انتهت
   if r.kind = 'final' then
-    perform public.push_notify(new.session_id, r.id, 'done');
+    perform public.push_notify(new.session_id, r.id, 'done', new.member_key);
     return new;
   end if;
 
@@ -122,7 +122,7 @@ begin
    where m.round_id = new.round_id and m.role = 'answer';
 
   if total > 0 and answered >= total then
-    perform public.push_notify(new.session_id, r.id, 'round');
+    perform public.push_notify(new.session_id, r.id, 'round', new.member_key);
   end if;
 
   return new;

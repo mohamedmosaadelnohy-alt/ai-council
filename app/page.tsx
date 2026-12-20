@@ -5,6 +5,7 @@ import { NewSessionSheet } from '@/components/NewSessionSheet';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { PushToggle } from '@/components/PushToggle';
+import { StateBadge } from '@/components/StateBadge';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
 import * as store2 from '@/lib/store2';
@@ -31,6 +32,7 @@ export default function Page() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [presets, setPresets] = useState<Preset[]>([]);
+  const [overview, setOverview] = useState<Record<string, store.OverviewRow>>({});
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [folderOpen, setFolderOpen] = useState(false);
@@ -103,8 +105,15 @@ export default function Page() {
   }, []);
 
   const reload = useCallback(async () => {
-    const [f, s, p] = await Promise.all([store.listFolders(), store.listSessions(), store.listPresets()]);
+    const [f, s, p, o] = await Promise.all([
+      store.listFolders(),
+      store.listSessions(),
+      store.listPresets(),
+      // لو الـview لسه مش متنفذ على الداتابيز، الصفحة تكمل عادي بحالة من status
+      store.listOverview().catch(() => [] as store.OverviewRow[])
+    ]);
     setFolders(f); setSessions(s); setPresets(p);
+    setOverview(Object.fromEntries(o.map((r) => [r.id, r])));
   }, []);
 
   // بدء التشغيل: وضع المعاينة المحلي أو جلسة Supabase
@@ -296,7 +305,7 @@ export default function Page() {
               </button>
             </div>
           </div>
-          <PushToggle compact />
+          <PushToggle compact hideWhenOn />
           <div className="nc-members">
             {MEMBERS.map((m) => (
               <span key={m.key} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span>
@@ -371,7 +380,7 @@ export default function Page() {
                     <div className="meta">
                       <span className="chip gold">{s.rounds} {s.rounds === 1 ? 'جولة' : 'جولات'}</span>
                       <span className="chip">{s.member_keys.length} أعضاء</span>
-                      <span className="chip">{s.status === 'draft' ? 'مسودة' : s.status === 'done' ? 'مكتملة' : 'جارية'}</span>
+                      <StateBadge overview={overview[s.id]} status={s.status} />
                       <span className="chip">{fmt(s.created_at)}</span>
                     </div>
                     <div className="meta mchips">

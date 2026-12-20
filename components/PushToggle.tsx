@@ -12,7 +12,7 @@ const LABEL: Record<PushState, string> = {
   error: 'تعذّر قراءة حالة الاشتراك.'
 };
 
-export function PushToggle({ compact = false }: { compact?: boolean }) {
+export function PushToggle({ compact = false, hideWhenOn = false }: { compact?: boolean; hideWhenOn?: boolean }) {
   const [state, setState] = useState<PushState | 'loading'>('loading');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -34,6 +34,8 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
   }
 
   if (state === 'unsupported') return null;
+  // في الرئيسية: الصف يختفي خالص لما الإشعارات تكون مفعّلة (مش محتاج انتباه)
+  if (hideWhenOn && (state === 'on' || state === 'loading')) return null;
   const on = state === 'on';
   const disabled = busy || state === 'loading' || state === 'denied';
 

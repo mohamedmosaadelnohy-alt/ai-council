@@ -84,6 +84,51 @@ export async function listSessions(): Promise<SessionRow[]> {
   return data as SessionRow[];
 }
 
+/* ---------- نظرة سريعة على حالة كل جلسة (من الداتابيز، مش تخمين) ---------- */
+export type OverviewRow = {
+  id: string;
+  status: string;
+  members: number;
+  answered: number;
+  decided: boolean;
+  needs_human: boolean;
+};
+
+export async function listOverview(): Promise<OverviewRow[]> {
+  if (isDemo()) {
+    const db = demoRead();
+    return (db.sessions || []).map((s) => {
+      let rounds: any[] = [];
+      let messages: any[] = [];
+      let jobs: any[] = [];
+      try {
+        const st = JSON.parse(localStorage.getItem(`ai-council-demo-session-${s.id}`) || '{}');
+        rounds = st.rounds || [];
+        messages = st.messages || [];
+        jobs = st.jobs || [];
+      } catch { /* ignore */ }
+      const debate = rounds.filter((r) => r.kind !== 'final').sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0));
+      const current = debate.length ? debate[debate.length - 1] : null;
+      const answered = current ? new Set(messages.filter((m) => m.round_id === current.id).map((m) => m.member_key)).size : 0;
+      const decided = rounds.some((r) => r.kind === 'final') || messages.some((m) => (rounds.find((r) => r.id === m.round_id) || {}).kind === 'final');
+      return {
+        id: s.id,
+        status: s.status,
+        members: (s.member_keys || []).length,
+        answered,
+        decided,
+        needs_human: jobs.some((j: any) => j.status === 'needs_human')
+      };
+    });
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { data, error } = await supabase
+    .from('session_overview')
+    .select('id,status,members,answered,decided,needs_human');
+  if (error) throw error;
+  return (data ?? []) as OverviewRow[];
+}
+
 export async function createSession(input: NewSessionInput): Promise<SessionRow> {
   if (input.member_keys.length < 2) throw new Error('الحد الأدنى عضوان');
   if (!input.task_text.trim()) throw new Error('نص المهمة مطلوب');
