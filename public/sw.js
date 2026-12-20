@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v8';
+const CACHE = 'ai-council-v9';
 const PRECACHE = ['/', '/share/', '/manifest.webmanifest', '/badge-96.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
@@ -9,6 +9,11 @@ self.addEventListener('install', (event) => {
     try { await cache.addAll(PRECACHE); } catch (e) { /* بعض الملفات قد تفشل، ما نكسرش التثبيت */ }
     await self.skipWaiting();
   })());
+});
+
+// نسخة جديدة مستنية: تاخد مكان القديمة فورًا
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'skip-waiting') { try { self.skipWaiting(); } catch (e) { /* ignore */ } }
 });
 
 self.addEventListener('activate', (event) => {
