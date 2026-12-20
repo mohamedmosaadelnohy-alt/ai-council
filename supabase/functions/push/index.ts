@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
   const db = createClient(supabaseUrl, serviceKey);
 
   const body = await req.json().catch(() => null) as
-    | { token?: string; session_id?: string; kind?: PushKind; member_key?: string }
+    | { token?: string; session_id?: string; kind?: PushKind | 'test'; member_key?: string }
     | null;
 
   /* ---------- أوامر الأزرار: توكن موقّع بس، بلا سر ---------- */
@@ -59,6 +59,50 @@ Deno.serve(async (req: Request) => {
   const given = req.headers.get('x-push-secret') ?? '';
   const authorized = (serviceKey && auth === `Bearer ${serviceKey}`) || (triggerSecret && given === triggerSecret);
   if (!authorized) return json({ error: 'unauthorized' }, 401);
+
+  /* ---------- إشعار تجربة: عنوان ونص ثابتين، بلا أي قراءة جلسة ---------- */
+  if (body?.kind === 'test') {
+    const tPub = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
+    const tPriv = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+    const tSubject = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:noreply@example.com';
+    if (!tPub || !tPriv) return json({ error: 'missing_vapid_keys' }, 500);
+    webpush.setVapidDetails(tSubject, tPub, tPriv);
+
+    const { data: testSubs, error: testErr } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth');
+    if (testErr) return json({ error: testErr.message }, 500);
+    if (!testSubs?.length) return json({ ok: true, kind: 'test', sent: 0, total: 0, removed: 0, failed: [] });
+
+    const testAppUrl = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
+    const testPayload = JSON.stringify({
+      title: 'إشعار تجربة — المجلس',
+      body: 'دي تجربة لأيقونة الإشعارات الجديدة. مفيش جلسة ولا شغل حقيقي ورا الإشعار ده.',
+      icon: '/notif-icon-192.png',
+      url: testAppUrl,
+      tag: 'council-test',
+      actions: [],
+      action_url: `${supabaseUrl}/functions/v1/push`
+    });
+
+    let tSent = 0;
+    const tGone: string[] = [];
+    const tFailed: { id: string; code: number }[] = [];
+    for (const s of testSubs) {
+      try {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          testPayload,
+          { TTL: 600, urgency: 'high' }
+        );
+        tSent++;
+      } catch (e: any) {
+        const code = e?.statusCode ?? 0;
+        if (code === 404 || code === 410) tGone.push(s.id);
+        else tFailed.push({ id: s.id, code });
+      }
+    }
+    if (tGone.length) await db.from('push_subscriptions').delete().in('id', tGone);
+    return json({ ok: true, kind: 'test', sent: tSent, total: testSubs.length, removed: tGone.length, failed: tFailed });
+  }
 
   const sessionId = body?.session_id;
   const kind = body?.kind;
