@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey, MEMBERS } from '@/lib/types';
 import { plainText, plainLines, cut } from '@/lib/views';
+import * as store2 from '@/lib/store2';
 import type { Job, Msg, Round } from '@/lib/types2';
 
 const time = (iso?: string | null) => {
@@ -78,7 +79,15 @@ function isoMentions(t: string): string {
   return out;
 }
 
-type SentMsg = { id: string; roundId: string | null; text: string; at: string; quote?: string | null; targets?: string[]; edited?: boolean };
+type SentMsg = { id: string; sid?: string | null; roundId: string | null; text: string; at: string; quote?: string | null; quoteId?: string | null; targets?: string[]; edited?: boolean };
+
+/** صف السيرفر → شكل الواجهة */
+function fromRow(r: store2.ChatRow): SentMsg {
+  return {
+    id: r.id, sid: r.id, roundId: r.round_id, text: r.body, at: r.created_at,
+    quote: r.quote_member, quoteId: r.quote_id, targets: r.targets ?? [], edited: !!r.edited_at
+  };
+}
 
 export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, sessionId, onSend, onUndo, onFinal, busy, offline }: {
   rounds: Round[];
@@ -100,15 +109,32 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   const storeKey = `ai-council-chat-${sessionId}`;
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
+  const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const longRef = useRef<number | null>(null);
   const [editText, setEditText] = useState('');
   const [note, setNote] = useState('');
 
+  // المصدر الأساسي: القاعدة. النسخة المحلية للقراءة بس لو الطلب فشل (أوفلاين)
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storeKey);
-      setSent(raw ? (JSON.parse(raw) as SentMsg[]) : []);
-    } catch { setSent([]); }
-  }, [storeKey]);
+    let alive = true;
+    (async () => {
+      const rows = await store2.listChat(sessionId);
+      if (!alive) return;
+      if (rows && rows.length) {
+        const mapped = rows.map(fromRow);
+        setSent(mapped);
+        try { localStorage.setItem(storeKey, JSON.stringify(mapped.slice(-40))); } catch { /* ignore */ }
+        return;
+      }
+      if (rows && !rows.length) { setSent([]); return; } // السيرفر شغال ومفيش رسائل
+      try {
+        const raw = localStorage.getItem(storeKey);
+        setSent(raw ? (JSON.parse(raw) as SentMsg[]) : []);
+      } catch { setSent([]); }
+    })();
+    return () => { alive = false; };
+  }, [storeKey, sessionId]);
 
   const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
   const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
@@ -151,6 +177,47 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
     return hasJob ? '✓' : '🕒';
   };
 
+  /** هزة خفيفة على الموبايل بس */
+  function haptic() {
+    try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(8); } catch { /* ignore */ }
+  }
+
+  function startReply(m: Msg) {
+    setReplyTo(m);
+    haptic();
+    boxRef.current?.focus();
+  }
+
+  /** السحب للرد: مقاومة ناعمة لحد ٦٠px، وأول ما تعدي الحد الفقاعة ترجع والاقتباس يفتح */
+  function onDown(e: React.PointerEvent, m: Msg) {
+    if (e.pointerType === 'mouse') {
+      if (longRef.current) window.clearTimeout(longRef.current);
+      longRef.current = window.setTimeout(() => startReply(m), 550);
+      return;
+    }
+    dragRef.current = { id: m.id, x: e.clientX, y: e.clientY, moved: false };
+  }
+  function onMove(e: React.PointerEvent) {
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dy) > Math.abs(dx) + 4) { dragRef.current = null; setDrag(null); return; }
+    if (Math.abs(dx) < 8) return;
+    d.moved = true;
+    const pull = Math.sign(dx) * Math.min(60, Math.pow(Math.abs(dx), 0.9));
+    setDrag({ id: d.id, dx: pull });
+  }
+  function onUp(e: React.PointerEvent, m: Msg) {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (Math.abs(dx) >= 48) startReply(m);
+  }
+  function cancelLong() { if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; } }
+
   function persist(next: SentMsg[]) {
     setSent(next);
     try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-40))); } catch { /* ignore */ }
@@ -168,19 +235,32 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
     };
     setDraft(''); setReplyTo(null); setNote('');
     persist([...sent, entry]);
-    try { await onSend(payload, to); } catch { /* الرسالة محفوظة محليًا على أي حال */ }
+    // الحفظ على السيرفر (مصدر الحقيقة) — لو فشل تفضل النسخة المحلية للقراءة
+    const saved = await store2.addChat(sessionId, {
+      body: stripIso(text), roundId, targets: to ?? [],
+      quote: replyTo ? { id: replyTo.id, member: replyTo.member_key, text: cut(plainText(replyTo.content), 90) } : null
+    });
+    if (saved) {
+      persist([...sent, { ...entry, id: saved.id, sid: saved.id, at: saved.created_at }]);
+    } else {
+      setNote('الرسالة محفوظة على الجهاز بس — مفيش اتصال بالسيرفر دلوقتي.');
+    }
+    try { await onSend(payload, to); } catch { /* الرسالة محفوظة بالفعل */ }
   }
 
-  function saveEdit(id: string) {
-    const clean = editText.trim();
+  async function saveEdit(id: string) {
+    const clean = stripIso(editText).trim();
     if (!clean) return;
+    const ok = await store2.editChat(id, clean);
     persist(sent.map((x) => (x.id === id ? { ...x, text: clean, edited: true } : x)));
     setEditing(null); setEditText('');
+    if (!ok) setNote('التعديل محفوظ على الجهاز بس — السيرفر مش متاح.');
   }
 
   async function undo(s: SentMsg) {
     const res = onUndo ? await onUndo(s.roundId) : 'none';
     if (res === 'answered') { setNote('مش هينفع تراجع — وصلت ردود على التوجيه ده.'); return; }
+    await store2.deleteChat(s.id);
     persist(sent.filter((x) => x.id !== s.id));
     setNote(res === 'ok' ? 'اتلغى التوجيه.' : '');
   }
@@ -254,7 +334,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
                   <div className="tg-edit">
                     <textarea rows={2} value={editText} onChange={(e) => setEditText(e.target.value)} />
                     <div className="tg-edit-b">
-                      <button type="button" onClick={() => saveEdit(s.id)}>حفظ</button>
+                      <button type="button" onClick={() => void saveEdit(s.id)}>حفظ</button>
                       <button type="button" className="ghost" onClick={() => { setEditing(null); setEditText(''); }}>إلغاء</button>
                     </div>
                   </div>
@@ -285,16 +365,27 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
         return (
           <div key={m.id}>
             {newRound && <div className="tg-sep"><span>{roundLabel(r)}</span></div>}
-            <div className={`tg-msg${newRun ? ' run' : ''}`} style={{ ['--mc' as any]: mm?.color ?? 'var(--gold)' }}>
+            <div className={`tg-msg${newRun ? ' run' : ''}${drag?.id === m.id ? ' dragging' : ''}`}
+                 style={{ ['--mc' as any]: mm?.color ?? 'var(--gold)' }}
+                 onPointerDown={(e) => onDown(e, m)}
+                 onPointerMove={onMove}
+                 onPointerUp={(e) => onUp(e, m)}
+                 onPointerCancel={() => { dragRef.current = null; setDrag(null); cancelLong(); }}
+                 onDoubleClick={() => startReply(m)}
+                 onContextMenu={(e) => { e.preventDefault(); startReply(m); }}>
+              <span className={`tg-swipe-ico${drag?.id === m.id ? ' on' : ''}`} aria-hidden>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+                     strokeLinecap="round" strokeLinejoin="round"><path d="M9 7L4 12l5 5" /><path d="M4 12h9a6 6 0 0 1 6 6v1" /></svg>
+              </span>
               <div className="tg-av">
                 {newRun ? <span className="tg-avb"><MemberLogo k={m.member_key} size={18} /><i className={`tg-cdot ${l}`} aria-hidden /></span> : null}
               </div>
-              <div className="tg-bubble">
+              <div className="tg-bubble" style={drag?.id === m.id ? { transform: `translateX(${drag.dx}px)` } : undefined}>
                 {newRun && (
                   <div className="tg-name">
                     <b>{mm?.name ?? m.member_key}</b>
                     <span className="tg-tag">{mm?.tag}</span>
-                    <span className={`tg-conn ${l}`}>{LIVE_LABEL[l]}</span>
+                    <span className={`tg-conn ${l}`} title={LIVE_LABEL[l]} aria-label={LIVE_LABEL[l]} />
                     <span className="tg-time">{time(m.captured_at)}</span>
                   </div>
                 )}
@@ -310,7 +401,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
                     <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>
                   )}
                   <span style={{ flex: 1 }} />
-                  <button className="tg-reply" onClick={() => { setReplyTo(m); boxRef.current?.focus(); }}>رد</button>
+                  <span className="tg-hintswipe">اسحب للرد</span>
                 </div>
               </div>
             </div>

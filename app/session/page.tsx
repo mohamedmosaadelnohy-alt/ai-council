@@ -960,7 +960,7 @@ export default function SessionPage() {
         </div>
       </header>
 
-      <main className="wrap" style={{ paddingBottom: 150 }}>
+      <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
         {offlineMode && (
           <div className="offlinebar" role="status" aria-live="polite">
             <span className="ob-dot" aria-hidden />
@@ -1071,7 +1071,7 @@ export default function SessionPage() {
                        busy={busy || starting} offline={offlineMode}
                        onNext={() => void nextRound()} onExtra={() => void nextRound()} onFinal={() => void makeReport()} />
         ) : view === 'audio' ? (
-          <AudioView answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
+          <AudioView answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} sessionId={session?.id} />
         ) : (
           <div className="card" style={{ marginTop: 12 }}>
             <h3>{viewMeta(view).label}</h3>
@@ -1193,7 +1193,7 @@ export default function SessionPage() {
         </div>
       )}
 
-      {!inVault && !sheetOpen && (
+      {!inVault && !sheetOpen && view !== 'chat' && (
       <div className={`bottombar no-print${decided ? ' no-primary' : ''}`}>
         {!decided && (
           <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal || offlineMode}

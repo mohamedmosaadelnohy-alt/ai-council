@@ -213,6 +213,52 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   return data.id;
 }
 
+/* ---------- رسائل الشات المحفوظة على السيرفر ---------- */
+export type ChatRow = {
+  id: string; session_id: string; round_id: string | null; body: string;
+  quote_id: string | null; quote_member: string | null; quote_text: string | null;
+  targets: string[]; edited_at: string | null; deleted_at: string | null; created_at: string;
+};
+
+/** رسائلي من القاعدة. null = مفيش سيرفر/فشل الطلب، فالواجهة تقرأ النسخة المحلية كـfallback للقراءة بس */
+export async function listChat(sessionId: string): Promise<ChatRow[] | null> {
+  if (isDemo() || !supabase) return null;
+  const { data, error } = await supabase.from('chat_messages')
+    .select('id,session_id,round_id,body,quote_id,quote_member,quote_text,targets,edited_at,deleted_at,created_at')
+    .eq('session_id', sessionId).is('deleted_at', null)
+    .order('created_at', { ascending: true }).limit(200);
+  if (error) return null;
+  return (data ?? []) as ChatRow[];
+}
+
+export async function addChat(sessionId: string, input: {
+  body: string; roundId?: string | null; targets?: string[];
+  quote?: { id: string; member: string; text: string } | null;
+}): Promise<ChatRow | null> {
+  if (isDemo() || !supabase) return null;
+  const row = {
+    session_id: sessionId, round_id: input.roundId ?? null, body: input.body,
+    targets: input.targets ?? [], quote_id: input.quote?.id ?? null,
+    quote_member: input.quote?.member ?? null, quote_text: input.quote?.text ?? null
+  };
+  const { data, error } = await supabase.from('chat_messages').insert(row).select('*').single();
+  if (error) return null;
+  return data as ChatRow;
+}
+
+export async function editChat(id: string, body: string): Promise<boolean> {
+  if (isDemo() || !supabase) return false;
+  const { error } = await supabase.from('chat_messages').update({ body, edited_at: now() }).eq('id', id);
+  return !error;
+}
+
+/** حذف ناعم: الرسالة تختفي من الشات ومفيش مسح بيانات فعلي */
+export async function deleteChat(id: string): Promise<boolean> {
+  if (isDemo() || !supabase) return false;
+  const { error } = await supabase.from('chat_messages').update({ deleted_at: now() }).eq('id', id);
+  return !error;
+}
+
 /* ---------- تراجع عن جولة ---------- */
 /** تراجع عن توجيه: يلغي مهام الجولة ويشيلها — بشرط إن مفيش ردود وصلت */
 export async function undoRound(sessionId: string, roundId: string): Promise<'ok' | 'answered'> {
