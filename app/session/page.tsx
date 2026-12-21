@@ -116,7 +116,8 @@ function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
     <svg {...common}><path d="M6 14.5l6-6 6 6" /></svg>
   );
   if (name === 'gear') return (
-    <svg {...common}><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M4.5 12H2.1M21.9 12h-2.4M6.4 6.4 4.7 4.7M19.3 19.3l-1.7-1.7M6.4 17.6l-1.7 1.7M19.3 4.7l-1.7 1.7" /></svg>
+    <svg {...common}><path d="M4 7h7M15.5 7H20M4 12h3.5M12 12h8M4 17h8M16 17h4" />
+      <circle cx="13.2" cy="7" r="2.2" /><circle cx="9.7" cy="12" r="2.2" /><circle cx="14" cy="17" r="2.2" /></svg>
   );
   return (
     <svg {...common}><path d="M12 3.5v16M5 19.5h14M7 8.5h10M7 8.5l-2.6 6h5.2L7 8.5zM17 8.5l-2.6 6h5.2L17 8.5z" /></svg>
@@ -1142,7 +1143,7 @@ export default function SessionPage() {
       </div>
       )}
 
-      {!inVault && !sheetOpen && scrollable && (
+      {!inVault && !sheetOpen && scrollable && !['arena', 'control', 'audio'].includes(view) && (
         <button className="scrollfab no-print" onClick={jump}
                 aria-label={atBottom ? 'لأول الجلسة' : 'لآخر الجلسة'}>
           <Icon name={atBottom ? 'up' : 'down'} size={19} />

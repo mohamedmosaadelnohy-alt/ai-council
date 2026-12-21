@@ -1377,3 +1377,7 @@ body{background-image:
 
 /* زر معطّل في مركز التحكم: ما يبانش كأنه شغّال */
 .ctl-btn.primary:disabled{background:var(--panel2);border-color:var(--line2);color:var(--muted);filter:none}
+
+/* زر الإعدادات في رأس الجلسة: مربع بزوايا مستديرة وأيقونة «شرائح» — مش دايرة شبه الشمس */
+.sb-gear{border-radius:11px;color:var(--muted)}
+.sb-gear:hover{color:var(--text);border-color:var(--line2)}
