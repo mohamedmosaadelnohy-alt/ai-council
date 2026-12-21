@@ -18,11 +18,24 @@ import * as vault from '@/lib/vault';
 import { Markdown, plain, cardParts } from '@/lib/md';
 import { PushToggle } from '@/components/PushToggle';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
+import { ViewSwitcher } from '@/components/ViewSwitcher';
+import { CompatReport } from '@/components/views/CompatReport';
+import { MergedView } from '@/components/views/MergedView';
+import { TelegramChat } from '@/components/views/TelegramChat';
+import { MindMap } from '@/components/views/MindMap';
+import { readUsage, bumpUsage, viewMeta } from '@/lib/views';
+import type { ViewKey, Answer } from '@/lib/views';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
 
 type Honesty = 'balanced' | 'strict';
-type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
+type View = ViewKey;
+
+/** مفاتيح قديمة محفوظة على الأجهزة → مفاتيح الواجهات الجديدة */
+const LEGACY_VIEW: Record<string, View> = {
+  thread: 'chat', vs: 'arena', table: 'merged', consensus: 'report', compare: 'compare', report: 'report', merged: 'merged', chat: 'chat'
+};
+const mapView = (raw: string | null | undefined): View => (raw && LEGACY_VIEW[raw]) || 'report';
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
@@ -36,19 +49,11 @@ function suggestView(task: string, rounds: number): View {
   const t = task || '';
   const conversational = /فيديو|عنوان|سكربت|محتوى|تصميم|قصة|نص|رسالة|إعلان/.test(t);
   const structural = /قرار|ميزانية|مقارنة|خطة|تكلفة|أرقام|اختيار|جدوى/.test(t);
-  if (conversational && !structural) return 'thread';
+  if (conversational && !structural) return 'chat';
   if (structural && !conversational) return 'compare';
-  return rounds > 2 ? 'compare' : 'thread';
+  return rounds > 2 ? 'compare' : 'chat';
 }
 
-const VIEWS: { key: View; label: string }[] = [
-  { key: 'compare', label: 'مقارنة متوازية' },
-  { key: 'thread', label: 'نقاش متسلسل' },
-  { key: 'vs', label: 'مواجهة الحسم VS' },
-  { key: 'consensus', label: 'قائمة التوافق' },
-  { key: 'table', label: 'طاولة المجلس' }
-];
-const VIEW_LABEL: Record<View, string> = VIEWS.reduce((acc, v) => ({ ...acc, [v.key]: v.label }), {} as Record<View, string>);
 
 const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 const ar = (x: number) => String(x).split('').map((d) => AR_DIGITS[Number(d)] ?? d).join('');
@@ -525,7 +530,8 @@ export default function SessionPage() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [view, setView] = useState<View>('compare');
+  const [view, setView] = useState<View>('report');
+  const [usage, setUsage] = useState<Partial<Record<ViewKey, number>>>({});
   const [honesty, setHonesty] = useState<Honesty>('balanced');
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
@@ -559,7 +565,8 @@ export default function SessionPage() {
     const q = new URLSearchParams(window.location.search).get('id');
     setId(q);
     if (q) {
-      setView((localStorage.getItem('ai-council-view-' + q) as View) || 'compare');
+      setView(mapView(localStorage.getItem('ai-council-view-' + q)));
+      setUsage(readUsage());
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
     if (q) setPriv(vault.getPriv(q));
@@ -691,10 +698,22 @@ export default function SessionPage() {
     msgs.filter((m) => m.round_id === currentRound.id).forEach((m) => map.set(m.member_key, m));
     return map;
   }, [msgs, currentRound]);
+  /** ردود التقرير: ردود الجولة الحالية، وإلا آخر رد لكل عضو عبر الجولات */
+  const viewAnswers = useMemo<Answer[]>(() => {
+    const keys = session?.member_keys ?? [];
+    const perMember = (rid: string | null) => keys.map((k) => {
+      const list = msgs.filter((m) => m.member_key === k && (!rid || m.round_id === rid));
+      const last = [...list].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)).pop();
+      return last ? { member: k, text: last.content, at: last.captured_at } : null;
+    }).filter(Boolean) as Answer[];
+    const cur = currentRound ? perMember(currentRound.id) : [];
+    return cur.length ? cur : perMember(null);
+  }, [session, msgs, currentRound]);
+
   const answeredEarlier = useCallback((k: string) => msgs.some((m) => m.member_key === k), [msgs]);
   const complete = session ? session.member_keys.every((k) => answersInRound.has(k)) : false;
   const canNext = complete && currentRound && session ? currentRound.idx < session.rounds : false;
-  const suggestion = useMemo(() => (session ? suggestView(session.task_text, session.rounds) : 'compare'), [session]);
+  const suggestion = useMemo(() => (session ? suggestView(session.task_text, session.rounds) : 'report'), [session]);
   const anyRoundComplete = useMemo(() => {
     if (!session) return false;
     return debateRounds.some((r) => session.member_keys.every((k) => msgs.some((m) => m.round_id === r.id && m.member_key === k)));
@@ -791,6 +810,8 @@ export default function SessionPage() {
 
   function switchView(next: View) {
     setView(next);
+    bumpUsage(next);
+    setUsage(readUsage());
     if (id) localStorage.setItem('ai-council-view-' + id, next);
   }
   function switchHonesty(next: Honesty) {
@@ -1010,7 +1031,7 @@ export default function SessionPage() {
         <section className="statusbar">
           <div className="sb-right">
             <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
-            <div className="sb-sub">{VIEW_LABEL[view]} • {title}</div>
+            <div className="sb-sub">{viewMeta(view).label} • {title}</div>
           </div>
           <div className="sb-left">
             <div className="zoomctl">
@@ -1072,12 +1093,7 @@ export default function SessionPage() {
           <button type="button" className="mn-arrow" onClick={() => stepMember(1)} aria-label="العضو التالي">›</button>
         </div>
 
-        <div className="viewswitch" role="tablist" aria-label="شكل العرض">
-          {VIEWS.map((v) => (
-            <button key={v.key} role="tab" aria-selected={view === v.key} className={view === v.key ? 'on' : ''}
-                    onClick={() => switchView(v.key)}>{v.label}{view === v.key ? ' ◉' : ''}</button>
-          ))}
-        </div>
+        <ViewSwitcher view={view} onChange={switchView} usage={usage} />
 
         {!rounds.length ? (
           <div className="card">
@@ -1087,20 +1103,27 @@ export default function SessionPage() {
               {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
             </button>
           </div>
+        ) : view === 'report' ? (
+          <CompatReport title={title} answers={viewAnswers} verdict={verdict?.content ?? null} />
+        ) : view === 'merged' ? (
+          <MergedView answers={viewAnswers} verdict={verdict?.content ?? null} />
         ) : view === 'compare' ? (
           debateRounds.map((r) => (
             <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs} jobs={jobs}
                         currentRoundId={currentRound?.id ?? null}
                         onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
           ))
-        ) : view === 'thread' ? (
-          <ThreadView rounds={debateRounds} msgs={msgs} />
-        ) : view === 'vs' ? (
+        ) : view === 'chat' ? (
+          <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} />
+        ) : view === 'branch' ? (
+          <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} />
+        ) : view === 'arena' ? (
           <VsView round={currentRound} memberKeys={session.member_keys} msgs={msgs} />
-        ) : view === 'consensus' ? (
-          <ConsensusView round={currentRound} memberKeys={session.member_keys} msgs={msgs} jobs={jobs} />
         ) : (
-          <RoundTableView round={currentRound} memberKeys={session.member_keys} msgs={msgs} title={title} />
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>{viewMeta(view).label}</h3>
+            <p className="hint">الواجهة دي في نفس الدفعة ولسه بتتبني — هتظهر هنا أول ما تخلص.</p>
+          </div>
         )}
 
         {finalRound && !verdict && (

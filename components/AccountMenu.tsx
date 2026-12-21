@@ -6,11 +6,13 @@ import { createPortal } from 'react-dom';
 import { PushToggle } from '@/components/PushToggle';
 import { LockButton } from '@/components/LockButton';
 
-export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
+export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy, panel }: {
   email?: string | null;
   onSignOut: () => void;
   demo?: boolean;
   onOpenPrivacy?: () => void;
+  /** محتوى الجلسات والمجلدات (بيتبني في الصفحة وبيتعرض جوه الدرج) */
+  panel?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -61,6 +63,9 @@ export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
 
         <div className="sdrawer-body">
           <div className="em">{demo ? 'وضع المعاينة بدون تسجيل دخول' : email ?? '—'}</div>
+
+          {panel && <div className="sdrawer-sessions">{panel}</div>}
+          {panel && <hr className="sdrawer-sep" />}
 
           <PushToggle />
 
