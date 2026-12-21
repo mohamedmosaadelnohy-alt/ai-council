@@ -409,6 +409,7 @@ a{color:var(--blue)}
 .toast>div{background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:9px 15px;font-size:12.5px;box-shadow:0 12px 30px -14px rgba(0,0,0,.5);max-width:92vw}
 .toast>div.err{border-color:rgba(242,105,95,.5);color:#ffb4ad}
 .toast>div.ok{border-color:rgba(78,203,141,.5);color:#b8f2d2}
+.toast.above{bottom:calc(158px + env(safe-area-inset-bottom))}
 .demo-badge{font-size:10.5px;color:var(--warn);border:1px solid rgba(242,185,95,.45);background:rgba(242,185,95,.1);border-radius:999px;padding:1px 9px}
 .skel{height:96px;border-radius:var(--r);background:linear-gradient(90deg,var(--panel),var(--panel2),var(--panel));background-size:200% 100%;animation:sh 1.4s infinite}
 @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
@@ -1466,6 +1467,25 @@ body{background-image:
   padding:3px 7px;margin-bottom:5px;background:var(--goldbg);border-radius:8px}
 .tg-qbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tg-qbar button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
+.tg-ac{display:flex;flex-wrap:wrap;gap:6px;padding:6px 2px 8px;border-top:1px dashed var(--line2)}
+.tg-ac button{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:9px;
+  border:1px solid var(--line2);background:var(--panel2);color:var(--fg);font:inherit;font-size:11px;cursor:pointer}
+.tg-route{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 2px 7px;font-size:10.5px;color:var(--muted)}
+.tg-route b{font-weight:600;color:var(--mc,var(--gold));background:color-mix(in srgb,var(--mc,var(--gold)) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--mc,var(--gold)) 30%,transparent);border-radius:7px;padding:1px 7px;font-size:10px}
+.tg-route-n{color:var(--faint);font-size:10px}
+.tg-route-all{color:var(--faint)}
+.tg-note{color:var(--warn);font-size:10px}
+.tg-me-a{display:flex;gap:10px;margin-top:4px}
+.tg-me-a button{background:none;border:0;padding:0;color:var(--muted);font:inherit;font-size:10px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.tg-edit{margin-top:6px}
+.tg-edit textarea{width:100%;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);color:var(--fg);
+  font:inherit;font-size:12.5px;padding:7px 9px;resize:vertical;line-height:1.6}
+.tg-edit-b{display:flex;gap:8px;margin-top:5px}
+.tg-edit-b button{border-radius:8px;border:1px solid var(--gold);background:var(--gold);color:#151109;font:inherit;font-size:11px;padding:4px 12px;cursor:pointer}
+.tg-edit-b button.ghost{background:none;color:var(--muted);border-color:var(--line2)}
+.tg-to{color:var(--gold);font-size:9.5px}
+.tg-ed{color:var(--muted);font-size:9.5px;border:1px solid var(--line2);border-radius:5px;padding:0 4px}
 .tg-crow{display:flex;align-items:flex-end;gap:6px}
 .tg-input{flex:1;min-height:38px;max-height:110px;resize:none;background:var(--panel2);border:1px solid var(--line);
   border-radius:11px;padding:9px 10px;color:var(--text);font-size:13px;line-height:1.5;font-family:inherit}

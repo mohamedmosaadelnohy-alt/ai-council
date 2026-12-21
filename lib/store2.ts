@@ -202,11 +202,37 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const { data, error } = await supabase.from('rounds').insert({ session_id: session.id, idx, kind: 'debate', started_at: now() }).select('id').single();
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
-  const prompt = buildPrompt(session, 'debate', prior, opts);
+  // التوجيه الذكي: لو التوجيه بيذكر أعضاء بعينهم، المهام تتبعت لهم بس
+  const audience = opts.targets?.length
+    ? session.member_keys.filter((k) => opts.targets!.includes(k))
+    : session.member_keys;
+  const prompt = buildPrompt(session, 'debate', prior, { ...opts, targets: audience.length < session.member_keys.length ? audience : undefined });
   await insertJobs(
-    session.member_keys.map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
+    (audience.length ? audience : session.member_keys).map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
   );
   return data.id;
+}
+
+/* ---------- تراجع عن جولة ---------- */
+/** تراجع عن توجيه: يلغي مهام الجولة ويشيلها — بشرط إن مفيش ردود وصلت */
+export async function undoRound(sessionId: string, roundId: string): Promise<'ok' | 'answered'> {
+  if (isDemo()) {
+    const st = demoState(sessionId);
+    if (st.messages.some((m) => m.round_id === roundId)) return 'answered';
+    st.rounds = st.rounds.filter((r) => r.id !== roundId);
+    demoWrite(sessionId, st);
+    return 'ok';
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { data: ans } = await supabase.from('messages').select('id').eq('session_id', sessionId).eq('round_id', roundId).limit(1);
+  if (ans && ans.length) return 'answered';
+  await supabase.from('jobs').update({ status: 'cancelled', finished_at: now() })
+    .eq('session_id', sessionId).eq('round_id', roundId).in('status', ['queued', 'running']);
+  await supabase.from('rounds').delete().eq('id', roundId).eq('session_id', sessionId);
+  const { data: last } = await supabase.from('rounds').select('idx').eq('session_id', sessionId)
+    .neq('kind', 'final').order('idx', { ascending: false }).limit(1);
+  await supabase.from('sessions').update({ current_round: last?.[0]?.idx ?? 0 }).eq('id', sessionId);
+  return 'ok';
 }
 
 /* ---------- حسم الرئيس ---------- */

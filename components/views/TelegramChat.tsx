@@ -47,16 +47,38 @@ function quotedMember(text: string, self: string): string | null {
   return null;
 }
 
-type SentMsg = { id: string; roundId: string | null; text: string; at: string; quote?: string | null };
+/** الأعضاء المذكورين بـ @ في النص — أساس التوجيه الذكي */
+function mentionedKeys(text: string, keys: string[]): string[] {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out: string[] = [];
+  for (const k of keys) {
+    const m = memberByKey(k);
+    if (!m) continue;
+    const byName = new RegExp('@\\s*' + esc(m.name), 'i').test(text);
+    const byAr = !!m.ar && text.includes('@' + m.ar);
+    if (byName || byAr) out.push(k);
+  }
+  return out;
+}
 
-export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, sessionId, onSend, onFinal, busy, offline }: {
+/** يعزل @الاسم اتجاهيًا عشان علامة @ مايتقلبش وسط النص العربي */
+function isoMentions(t: string): string {
+  let out = t;
+  for (const m of MEMBERS) out = out.split('@' + m.name).join('\u2066@' + m.name + '\u2069');
+  return out;
+}
+
+type SentMsg = { id: string; roundId: string | null; text: string; at: string; quote?: string | null; targets?: string[]; edited?: boolean };
+
+export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, sessionId, onSend, onUndo, onFinal, busy, offline }: {
   rounds: Round[];
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
   jobs: Job[];
   sessionId: string;
-  onSend: (text: string) => Promise<void> | void;
+  onSend: (text: string, targets?: string[]) => Promise<void> | void;
+  onUndo?: (roundId: string | null) => Promise<'ok' | 'answered' | 'none'>;
   onFinal: () => void;
   busy: boolean;
   offline: boolean;
@@ -67,6 +89,9 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   const [sent, setSent] = useState<SentMsg[]>([]);
   const storeKey = `ai-council-chat-${sessionId}`;
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
+  const [note, setNote] = useState('');
 
   useEffect(() => {
     try {
@@ -82,6 +107,18 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   const unknownCount = memberKeys.filter((k) => live[k] === 'unknown').length;
   const offlineCount = memberKeys.filter((k) => live[k] === 'offline').length;
   const allOnline = memberKeys.length > 0 && onlineCount === memberKeys.length;
+  // التوجيه الذكي: كل @اسم في الخانة بيحدد مين المطلوب منه رد
+  const targets = useMemo(() => mentionedKeys(draft, memberKeys), [draft, memberKeys]);
+  const acMatch = /@([^@]*)$/.exec(draft);
+  const acList = useMemo(() => {
+    if (!acMatch) return [];
+    const q = acMatch[1].trim().toLowerCase();
+    return memberKeys
+      .map((k) => memberByKey(k))
+      .filter((m): m is NonNullable<typeof m> => !!m)
+      .filter((m) => !q || m.name.toLowerCase().startsWith(q) || (m.ar ?? '').startsWith(q) || m.name.toLowerCase().includes(q))
+      .slice(0, 5);
+  }, [acMatch?.[1], memberKeys]);
 
   // دمج رسائلي المحفوظة محليًا مع ردود الأعضاء في خط زمني واحد
   const timeline = useMemo(() => {
@@ -104,21 +141,48 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
     return hasJob ? '✓' : '🕒';
   };
 
-  async function send() {
-    const text = draft.trim();
-    if (!text || busy || offline) return;
-    const roundId = rounds.length ? rounds[rounds.length - 1].id : null;
-    const payload = replyTo ? `ردًا على ${memberByKey(replyTo.member_key)?.name ?? replyTo.member_key}: «${cut(plainText(replyTo.content), 90)}»\n${text}` : text;
-    const entry: SentMsg = { id: 'me-' + Date.now(), roundId, text, at: new Date().toISOString(), quote: replyTo ? (memberByKey(replyTo.member_key)?.name ?? replyTo.member_key) : null };
-    setDraft(''); setReplyTo(null);
-    try { await onSend(payload); } catch { /* الرسالة محفوظة محليًا على أي حال */ }
-    const next = [...sent, entry];
+  function persist(next: SentMsg[]) {
     setSent(next);
     try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-40))); } catch { /* ignore */ }
   }
 
+  async function send() {
+    const text = draft.trim();
+    if (!text || busy || offline) return;
+    const roundId = rounds.length ? rounds[rounds.length - 1].id : null;
+    const to = targets.length ? targets : undefined;
+    const payload = replyTo ? `ردًا على ${memberByKey(replyTo.member_key)?.name ?? replyTo.member_key}: «${cut(plainText(replyTo.content), 90)}»\n${text}` : text;
+    const entry: SentMsg = {
+      id: 'me-' + Date.now(), roundId, text, at: new Date().toISOString(),
+      quote: replyTo ? (memberByKey(replyTo.member_key)?.name ?? replyTo.member_key) : null, targets: to
+    };
+    setDraft(''); setReplyTo(null); setNote('');
+    persist([...sent, entry]);
+    try { await onSend(payload, to); } catch { /* الرسالة محفوظة محليًا على أي حال */ }
+  }
+
+  function saveEdit(id: string) {
+    const clean = editText.trim();
+    if (!clean) return;
+    persist(sent.map((x) => (x.id === id ? { ...x, text: clean, edited: true } : x)));
+    setEditing(null); setEditText('');
+  }
+
+  async function undo(s: SentMsg) {
+    const res = onUndo ? await onUndo(s.roundId) : 'none';
+    if (res === 'answered') { setNote('مش هينفع تراجع — وصلت ردود على التوجيه ده.'); return; }
+    persist(sent.filter((x) => x.id !== s.id));
+    setNote(res === 'ok' ? 'اتلغى التوجيه.' : '');
+  }
+
+  function pick(m: { name: string }) {
+    setDraft((d) => d.replace(/@([^@]*)$/, '\u2066@' + m.name + '\u2069 '));
+    boxRef.current?.focus();
+  }
+
   function mention(name: string) {
-    setDraft((d) => (d.endsWith(' ') || !d ? d + '@' + name + ' ' : d + ' @' + name + ' '));
+    const tag = '\u2066@' + name + '\u2069 ';
+    setDraft((d) => (d.endsWith(' ') || !d ? d + tag : d + ' ' + tag));
     boxRef.current?.focus();
   }
 
@@ -175,8 +239,26 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
             <div key={s.id} className="tg-me">
               <div className="tg-me-b">
                 {s.quote && <div className="tg-me-q">↩ {s.quote}</div>}
-                <p className="tg-me-tx">{plainLines(s.text)}</p>
-                <div className="tg-me-f"><span>{time(s.at)}</span><span className="tg-ticks" aria-label="حالة الرسالة">{ticksOf(s)}</span></div>
+                <p className="tg-me-tx">{isoMentions(plainLines(s.text))}</p>
+                {editing === s.id ? (
+                  <div className="tg-edit">
+                    <textarea rows={2} value={editText} onChange={(e) => setEditText(e.target.value)} />
+                    <div className="tg-edit-b">
+                      <button type="button" onClick={() => saveEdit(s.id)}>حفظ</button>
+                      <button type="button" className="ghost" onClick={() => { setEditing(null); setEditText(''); }}>إلغاء</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="tg-me-a">
+                    <button type="button" onClick={() => { setEditing(s.id); setEditText(s.text); }}>تعديل</button>
+                    <button type="button" onClick={() => void undo(s)}>تراجع</button>
+                  </div>
+                )}
+                <div className="tg-me-f">
+                  {s.targets?.length ? <span className="tg-to">{s.targets.map((k) => memberByKey(k)?.name ?? k).join(' · ')}</span> : null}
+                  {s.edited ? <span className="tg-ed">معدّلة</span> : null}
+                  <span>{time(s.at)}</span><span className="tg-ticks" aria-label="حالة الرسالة">{ticksOf(s)}</span>
+                </div>
               </div>
             </div>
           );
@@ -212,7 +294,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
                     <span>{cut(plainText(qMsg.content), 70)}</span>
                   </div>
                 )}
-                <p className={`tg-tx${isOpen ? ' open' : ''}`}>{plainLines(m.content)}</p>
+                <p className={`tg-tx${isOpen ? ' open' : ''}`}>{isoMentions(plainLines(m.content))}</p>
                 <div className="tg-actions">
                   {plainLines(m.content).length > 260 && (
                     <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>
@@ -234,6 +316,29 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
             <button aria-label="إلغاء الاقتباس" onClick={() => setReplyTo(null)}>✕</button>
           </div>
         )}
+        {acList.length ? (
+          <div className="tg-ac">
+            {acList.map((m) => (
+              <button key={m.key} type="button" onClick={() => pick(m)}>
+                <MemberLogo k={m.key} size={13} /><span>{m.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="tg-route">
+          {targets.length ? (
+            <>
+              <span>يوجَّه إلى</span>
+              {targets.map((k) => (
+                <b key={k} style={{ ['--mc' as any]: memberByKey(k)?.color ?? 'var(--gold)' }}>{memberByKey(k)?.name ?? k}</b>
+              ))}
+              <span className="tg-route-n">الباقي مش هيرد</span>
+            </>
+          ) : (
+            <span className="tg-route-all">إلى كل الأعضاء — اكتب @اسم لتوجيه عضو بعينه</span>
+          )}
+          {note ? <span className="tg-note">{note}</span> : null}
+        </div>
         <div className="tg-crow">
           <textarea ref={boxRef} className="tg-input" rows={1} value={draft} placeholder="اكتب توجيهك للمجلس…"
                     onChange={(e) => setDraft(e.target.value)}

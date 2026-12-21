@@ -14,7 +14,7 @@ const PRIOR_EXCERPT_TIGHT = 300;
 const PRIOR_BUDGET = 4000;
 
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags };
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[] };
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -63,8 +63,9 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
     : ANTI_SYCOPHANCY;
   const guidance = opts.guidance ? `\nتوجيه المستخدم لهذه الجولة: ${opts.guidance}` : '';
+  const targets = opts.targets?.length ? `\nالتوجيه موجّه إلى: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على ما طُلب منهم تحديدًا.` : '';
   if (kind === 'round0') {
-    return `${base}\n\n${rules}${guidance}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).\n${ROUND0_LENGTH_LINE}`;
+    return `${base}\n\n${rules}${guidance}${targets}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).\n${ROUND0_LENGTH_LINE}`;
   }
   const priorText = buildPriorBlock(prior ?? []);
   return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;

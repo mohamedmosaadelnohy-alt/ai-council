@@ -781,14 +781,16 @@ export default function SessionPage() {
     catch (e: any) { say(e?.message ?? 'تعذر البدء', 'err'); } finally { setStarting(false); }
   }
 
-  async function nextRound(guidance?: string) {
+  async function nextRound(guidance?: string, targets?: string[]) {
     if (!session) return;
     if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setBusy(true);
     try {
-      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags });
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets });
       await load(session.id);
-      say(guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
+      say(targets?.length
+        ? `بدأت جولة موجّهة إلى ${targets.length === 1 ? 'عضو واحد' : targets.length + ' أعضاء'}.`
+        : guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الانتقال', 'err'); } finally { setBusy(false); }
   }
 
@@ -1044,7 +1046,13 @@ export default function SessionPage() {
           <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
                         busy={busy} offline={offlineMode}
-                        onSend={async (text) => { await nextRound(text); }}
+                        onSend={async (text, targets) => { await nextRound(text, targets); }}
+                        onUndo={async (roundId) => {
+                          if (!session || !roundId) return 'none';
+                          const res = await store2.undoRound(session.id, roundId);
+                          await load(session.id);
+                          return res;
+                        }}
                         onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
         ) : view === 'branch' ? (
           <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
@@ -1279,7 +1287,7 @@ export default function SessionPage() {
         </Sheet>
       )}
 
-      {toast && <div className="toast"><div className={toast.k ?? ''}>{toast.m}</div></div>}
+      {toast && <div className={`toast${view === 'chat' ? ' above' : ''}`}><div className={toast.k ?? ''}>{toast.m}</div></div>}
     </>
   );
 }
