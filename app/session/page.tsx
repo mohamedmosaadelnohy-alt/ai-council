@@ -688,7 +688,7 @@ export default function SessionPage() {
       // الزر العائم بيظهر مع السكرول ويختفي بهدوء بعد ثانيتين سكون
       setFabOn(true);
       if (fabTimer.current) window.clearTimeout(fabTimer.current);
-      fabTimer.current = window.setTimeout(() => setFabOn(false), 2000);
+      fabTimer.current = window.setTimeout(() => setFabOn(false), 700);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -1041,7 +1041,11 @@ export default function SessionPage() {
                         onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
           ))
         ) : view === 'chat' ? (
-          <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} />
+          <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''}
+                        memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
+                        busy={busy} offline={offlineMode}
+                        onSend={async (text) => { await nextRound(text); }}
+                        onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
         ) : view === 'branch' ? (
           <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'paper' ? (
@@ -1193,7 +1197,7 @@ export default function SessionPage() {
       </div>
       )}
 
-      {!inVault && !sheetOpen && scrollable && !['arena', 'control', 'audio'].includes(view) && (
+      {!inVault && !sheetOpen && scrollable && !['arena', 'control', 'audio', 'chat'].includes(view) && (
         <button className={`scrollfab no-print${fabOn ? '' : ' off'}`} onClick={jump}
                 aria-label={atBottom ? 'لأول الجلسة' : 'لآخر الجلسة'}>
           <Icon name={atBottom ? 'up' : 'down'} size={19} />

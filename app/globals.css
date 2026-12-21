@@ -1426,3 +1426,51 @@ body{background-image:
 .rep-side-h{display:flex;align-items:center;gap:6px;margin-bottom:3px}
 .rep-side-h b{white-space:nowrap;font-size:12px}
 .rep-side-tx{font-size:12.5px;line-height:1.7;margin:0}
+
+/* ===== شات المجلس الحي ===== */
+.tg-live{margin:5px 0 0;min-height:17px}
+.tg-typing{display:inline-flex;gap:2px;margin-inline-end:5px;vertical-align:middle}
+.tg-typing i{width:4px;height:4px;border-radius:50%;background:var(--ok);opacity:.35;animation:tgdots 1s infinite}
+.tg-typing i:nth-child(2){animation-delay:.15s}
+.tg-typing i:nth-child(3){animation-delay:.3s}
+@keyframes tgdots{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+.tg-chips{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:7px;padding-bottom:2px}
+.tg-chips::-webkit-scrollbar{display:none}
+.tg-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:999px;background:var(--panel2);
+  color:var(--muted);font-size:10.5px;padding:3px 8px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+.tg-chip span{color:var(--mc);font-weight:700}
+.tg-chip em{font-style:normal;color:var(--faint);font-size:9.5px}
+.tg-chip.typing{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.1)}
+.tg-chip.offline{opacity:.6}
+.tg-cdot{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block;flex:0 0 auto}
+.tg-cdot.waiting{background:var(--warn)}
+.tg-cdot.offline{background:var(--danger)}
+.tg-conn{font-size:9.5px;color:var(--faint);border:1px solid var(--line);border-radius:999px;padding:0 5px}
+.tg-conn.typing{color:var(--ok);border-color:rgba(16,185,129,.45)}
+.tg-conn.offline{color:var(--danger);border-color:rgba(242,105,95,.45)}
+.tg-avb{position:relative}
+.tg-avb .tg-cdot{position:absolute;bottom:-1px;inset-inline-end:-1px;box-shadow:0 0 0 2px var(--bg)}
+.tg-actions{display:flex;align-items:center;gap:6px;margin-top:4px}
+.tg-reply{background:none;border:0;color:var(--gold);font-size:11px;cursor:pointer;padding:2px 4px}
+.tg-me{display:flex;justify-content:flex-start;margin:6px 0}
+.tg-me-b{max-width:86%;border-radius:14px;border-start-start-radius:4px;padding:7px 10px 6px;
+  background:linear-gradient(160deg,rgba(212,175,55,.22),rgba(212,175,55,.1));
+  border:1px solid rgba(226,181,103,.45)}
+.tg-me-tx{font-size:13.5px;line-height:1.65;margin:0;white-space:pre-wrap;color:var(--text)}
+.tg-me-q{font-size:10.5px;color:var(--gold);margin-bottom:3px}
+.tg-me-f{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:10px;color:var(--faint)}
+.tg-ticks{margin-inline-start:auto;font-size:11px;color:var(--gold)}
+.tg-composer{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));z-index:30;margin-top:10px;
+  background:var(--bg);border:1px solid var(--line2);border-radius:14px;padding:6px;box-shadow:0 -10px 30px -22px rgba(0,0,0,.9)}
+.tg-qbar{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);border-inline-start:2px solid var(--gold);
+  padding:3px 7px;margin-bottom:5px;background:var(--goldbg);border-radius:8px}
+.tg-qbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-qbar button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px}
+.tg-crow{display:flex;align-items:flex-end;gap:6px}
+.tg-input{flex:1;min-height:38px;max-height:110px;resize:none;background:var(--panel2);border:1px solid var(--line);
+  border-radius:11px;padding:9px 10px;color:var(--text);font-size:13px;line-height:1.5;font-family:inherit}
+.tg-send{width:38px;height:38px;border-radius:11px;border:1px solid rgba(226,181,103,.55);
+  background:linear-gradient(160deg,#f0c67c,#d9a24e);color:#1a1206;font-size:14px;cursor:pointer;display:grid;place-items:center;flex:0 0 auto}
+.tg-send:disabled{opacity:.45;cursor:not-allowed}
+.tg-crown{width:38px;height:38px;border-radius:11px;border:1px solid var(--line2);background:var(--panel2);
+  color:var(--gold);font-size:14px;cursor:pointer;flex:0 0 auto}
