@@ -1474,3 +1474,12 @@ body{background-image:
 .tg-send:disabled{opacity:.45;cursor:not-allowed}
 .tg-crown{width:38px;height:38px;border-radius:11px;border:1px solid var(--line2);background:var(--panel2);
   color:var(--gold);font-size:14px;cursor:pointer;flex:0 0 auto}
+
+/* شرائح الأعضاء: تلتف بدل ما تتقص على الأطراف */
+.tg-chips{flex-wrap:wrap;overflow:visible}
+.tg-chip{max-width:100%}
+.tg-chip em{white-space:nowrap}
+.tg-cdot.unknown{background:var(--faint)}
+.tg-conn.unknown{color:var(--faint)}
+.tg-chip.unknown em{color:var(--faint)}
+.tg-dot.part{background:var(--faint)}

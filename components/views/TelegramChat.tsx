@@ -17,20 +17,25 @@ const time = (iso?: string | null) => {
   try { return new Intl.DateTimeFormat('ar-EG', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; }
 };
 
-type Live = 'typing' | 'waiting' | 'offline' | 'online';
+type Live = 'typing' | 'waiting' | 'offline' | 'online' | 'unknown';
 
-/** حالة العضو الحقيقية من آخر مهمة له */
+/** حالة العضو الحقيقية من آخر مهمة له — ولو مفيش بيانات خالص: «غير معروف» مش «متصل» */
 function liveOf(jobs: Job[], key: string): Live {
   const mine = jobs.filter((j) => j.member_key === key);
-  if (!mine.length) return 'online';
-  const last = mine[mine.length - 1];
-  if (last.status === 'running') return 'typing';
-  if (last.status === 'queued') return 'waiting';
-  if (last.status === 'failed' || last.status === 'needs_human' || last.status === 'cancelled') return 'offline';
-  return 'online';
+  if (mine.length) {
+    const last = mine[mine.length - 1];
+    if (last.status === 'running') return 'typing';
+    if (last.status === 'queued') return 'waiting';
+    if (last.status === 'failed' || last.status === 'needs_human' || last.status === 'cancelled') return 'offline';
+    if (last.status === 'done') return 'online';
+  }
+  // مفيش أي مهمة للعضو = الحالة غير معروفة (مينفعش نفترض إنه متصل)
+  return 'unknown';
 }
 
-const LIVE_LABEL: Record<Live, string> = { typing: 'يكتب الآن', waiting: 'بانتظار دوره', offline: 'غير متصل', online: 'متصل' };
+const LIVE_LABEL: Record<Live, string> = {
+  typing: 'يكتب الآن', waiting: 'بانتظار دوره', offline: 'غير متصل', online: 'متصل', unknown: 'غير معروف'
+};
 
 /** أقرب عضو مذكور في النص (للاقتباس التلقائي) */
 function quotedMember(text: string, self: string): string | null {
@@ -73,7 +78,9 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
   const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
   const typing = memberKeys.filter((k) => live[k] === 'typing');
-  const onlineCount = memberKeys.filter((k) => live[k] !== 'offline').length;
+  const onlineCount = memberKeys.filter((k) => live[k] === 'online' || live[k] === 'typing').length;
+  const unknownCount = memberKeys.filter((k) => live[k] === 'unknown').length;
+  const offlineCount = memberKeys.filter((k) => live[k] === 'offline').length;
   const allOnline = memberKeys.length > 0 && onlineCount === memberKeys.length;
 
   // دمج رسائلي المحفوظة محليًا مع ردود الأعضاء في خط زمني واحد
@@ -125,7 +132,17 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
           <span className={`tg-dot${allOnline ? '' : ' part'}`} aria-hidden />
           <b>المجلس</b>
           <span className="chip num" dir="ltr">{memberKeys.length}</span>
-          <span className="chip">{allOnline ? 'كل الأعضاء متصلون' : <><span className="num" dir="ltr">{onlineCount}</span> متصل من <span className="num" dir="ltr">{memberKeys.length}</span></>}</span>
+          <span className="chip">
+            {allOnline
+              ? 'كل الأعضاء متصلون'
+              : unknownCount === memberKeys.length
+                ? 'الحالة غير معروفة'
+                : <>
+                    <span className="num" dir="ltr">{onlineCount}</span> متصل
+                    {unknownCount ? <> · <span className="num" dir="ltr">{unknownCount}</span> غير معروف</> : null}
+                    {offlineCount ? <> · <span className="num" dir="ltr">{offlineCount}</span> غير متصل</> : null}
+                  </>}
+          </span>
         </div>
         <p className="tg-live">
           {typing.length
@@ -142,7 +159,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
                       title={`${m.name} — ${LIVE_LABEL[l]}`} onClick={() => mention(m.name)}>
                 <MemberLogo k={k} size={14} />
                 <span>{m.name}</span>
-                <i className="tg-cdot" aria-hidden />
+                <i className={`tg-cdot ${l}`} aria-hidden />
                 <em>{LIVE_LABEL[l]}</em>
               </button>
             );
