@@ -10,13 +10,17 @@ const ar = (n: number) => String(n);
 export function PaperView({ title, taskText, answers, verdict }: { title: string; taskText: string; answers: Answer[]; verdict?: string | null }) {
   const a = useMemo(() => analyze(answers, verdict), [answers, verdict]);
   if (!answers.length) return <p className="hint" style={{ marginTop: 12 }}>الورقة بتتكتب أول ما الأعضاء يردّوا.</p>;
+  const cleanTitle = (title || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim() || title;
 
   return (
     <article className="paper">
       <header className="paper-h">
         <span className="paper-kicker">مجلس الذكاء الاصطناعي</span>
-        <h3>{title}</h3>
-        <p className="paper-task">{plainText(taskText)}</p>
+        <h3>{cleanTitle}</h3>
+        <details className="paper-q">
+          <summary>عرض السؤال</summary>
+          <p className="paper-task">{plainText(taskText)}</p>
+        </details>
         <div className="paper-meta">{ar(answers.length)} أعضاء · {ar(a.agreements.length)} نقطة اتفاق · {ar(a.clashes.length)} خلاف</div>
       </header>
 

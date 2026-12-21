@@ -86,6 +86,30 @@ export function plainText(s: string): string {
     .trim();
 }
 
+/** نص نضيف بسطر وفواصل محفوظة (للفقاعات): بيشيل Markdown والتشكيل ويسيب الفقرات */
+export function plainLines(s: string): string {
+  return (s || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*_`~]+/g, ' ')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(AR_DIACRITICS, '')
+    .replace(/[•·]/g, ' ')
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** قصّ نضيف عند حد كلمة (مش في نص الكلمة) */
+export function cut(s: string, n: number): string {
+  const flat = (s || '').replace(/\s+/g, ' ').trim();
+  if (flat.length <= n) return flat;
+  const head = flat.slice(0, n);
+  const sp = head.lastIndexOf(' ');
+  return (sp > Math.floor(n * 0.4) ? head.slice(0, sp) : head).replace(/[\s،,.;:]+$/, '') + '…';
+}
+
 function tokens(s: string): string[] {
   return plainText(s)
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
@@ -183,6 +207,10 @@ export function analyze(answers: Answer[], verdict?: string | null): Analysis {
     for (const it of p.items) {
       if (!RISK.test(it.s)) continue;
       if (warnings.some((w) => jaccard(tokens(w.text), it.t) > 0.5)) continue;
+      if (warnings.some((w) => w.member === p.member && jaccard(tokens(w.text), it.t) > 0.35)) continue;
+      // نفس الجملة لو ظاهرة خلاص كموقف في «نقاط الخلاف» مش تتكرر في التحذيرات
+      const shownAsClash = clashes.some((c) => c.sides.some((x) => x.member === p.member && jaccard(tokens(x.text), it.t) > 0.5));
+      if (shownAsClash) continue;
       warnings.push({ member: p.member, text: it.s });
     }
   }

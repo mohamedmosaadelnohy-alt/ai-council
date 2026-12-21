@@ -98,10 +98,13 @@ export function CompatReport({ title, answers, verdict }: { title: string; answe
           const m = memberByKey(w.member);
           return (
             <div key={i} className="rep-warn" style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}>
-              <span className="rep-warn-ic" aria-hidden>!</span>
-              <span className="rep-side-tx">{w.text}</span>
-              <b>{m?.name ?? w.member}</b>
-              <button className="rep-open" onClick={() => setRawMember(w.member)}>ردّه ←</button>
+              <div className="rep-warn-h">
+                <span className="rep-warn-ic" aria-hidden>!</span>
+                <b>{m?.name ?? w.member}</b>
+                <span style={{ flex: 1 }} />
+                <button className="rep-open" onClick={() => setRawMember(w.member)}>ردّه ←</button>
+              </div>
+              <p className="rep-warn-tx">{w.text}</p>
             </div>
           );
         })}

@@ -29,8 +29,10 @@ export function ArenaView({ answers }: { answers: Answer[]; verdict?: string | n
       <div className={`arena-side${isWinner ? ' win' : ''}`} style={{ ['--mc' as any]: color }}>
         <div className="arena-h">
           <span className="arena-logo"><MemberLogo k={s.member} size={18} /></span>
-          <b>{m?.name ?? s.member}</b>
-          <span className="chip">{m?.tag ?? ''}</span>
+          <span className="arena-nm">
+            <b>{m?.name ?? s.member}</b>
+            <span className="chip">{m?.tag ?? ''}</span>
+          </span>
         </div>
         {s.stance && <p className="arena-stance">{s.stance}</p>}
         {s.points.length > 0 && (

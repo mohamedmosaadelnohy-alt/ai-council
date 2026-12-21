@@ -3,7 +3,7 @@
    التبديل محلي فوري، والعدّاد على الجهاز. الشريط مضغوط عشان الأربع + «المزيد» يركبوا على ٣٦٠px. */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { VIEW_META, viewMeta, topViews } from '@/lib/views';
+import { VIEW_META, viewMeta, DEFAULT_ORDER } from '@/lib/views';
 import type { ViewKey } from '@/lib/views';
 
 const num = (n: number) => String(n);
@@ -25,7 +25,9 @@ export function ViewSwitcher({ view, onChange, usage }: {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const top = topViews(usage, 4, view);
+  // الأربع الأساسية بترتيب ثابت — ممنوع تتطاطى أو تختفي
+  const top = DEFAULT_ORDER;
+  const inBar = top.includes(view);
 
   function pick(k: ViewKey) {
     onChange(k);
@@ -73,8 +75,10 @@ export function ViewSwitcher({ view, onChange, usage }: {
             );
           })}
         </div>
-        <button className="vbar-more" aria-haspopup="dialog" aria-label="كل الواجهات"
-                title="كل الواجهات" onClick={() => setOpen(true)}>المزيد <span aria-hidden>▾</span></button>
+        <button className={`vbar-more${inBar ? '' : ' on'}`} aria-haspopup="dialog" aria-label="كل الواجهات"
+                title="كل الواجهات" onClick={() => setOpen(true)}>
+          {inBar ? 'المزيد' : viewMeta(view).short} <span aria-hidden>▾</span>
+        </button>
       </div>
       {open && mounted && createPortal(sheet, document.body)}
     </>

@@ -1381,3 +1381,36 @@ body{background-image:
 /* زر الإعدادات في رأس الجلسة: مربع بزوايا مستديرة وأيقونة «شرائح» — مش دايرة شبه الشمس */
 .sb-gear{border-radius:11px;color:var(--muted)}
 .sb-gear:hover{color:var(--text);border-color:var(--line2)}
+
+/* ===== دفعة التلميع: زر «المزيد» بلون ذهبي للواجهة المختارة، زر عائم أصغر وبيختفي ===== */
+.vbar-more.on{color:var(--gold);border-color:rgba(226,181,103,.55);background:var(--goldbg);font-weight:700}
+.scrollfab{width:40px;height:40px;border-radius:13px;transition:opacity .22s ease,transform .22s ease}
+.scrollfab.off{opacity:0;transform:scale(.86);pointer-events:none}
+
+/* تقرير التوافق: اسم العضو و«ردّه» فوق نص التحذير عشان النص ياخد العرض كامل */
+.rep-warn{display:block;padding:8px 0}
+.rep-warn-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.rep-warn-tx{font-size:12.5px;line-height:1.7;margin:0}
+
+/* شات تليجرام: الفقرات محفوظة جوه الفقاعة */
+.tg-tx{white-space:pre-wrap}
+.tg-bubble{word-break:break-word}
+
+/* المقال الورقي: السؤال الخام تحت زر */
+.paper-q{margin:4px 0 6px}
+.paper-q summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#8a6b2f;
+  border:1px solid rgba(184,145,48,.45);border-radius:999px;padding:2px 9px;background:rgba(184,145,48,.1)}
+.paper-q summary::-webkit-details-marker{display:none}
+.paper-q summary::before{content:'▾';font-size:9px}
+.paper-q[open] summary::before{content:'▴'}
+.paper-q .paper-task{margin:6px 0 0}
+
+/* البطاقات الزجاجية: سكرول داخلي ناعم + عرض كامل */
+.gcard-body{scroll-behavior:smooth;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.gcard-body.full{max-height:none}
+.gcard-full{background:none;border:0;color:var(--gold);font-size:11px;cursor:pointer;padding:6px 0 0;display:block}
+
+/* الأرينا: اسم العضو كامل، مش مقصوص */
+.arena-h{flex-wrap:wrap;align-items:center}
+.arena-nm{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
+.arena-nm b{overflow:visible;text-overflow:clip;white-space:normal;line-height:1.35}

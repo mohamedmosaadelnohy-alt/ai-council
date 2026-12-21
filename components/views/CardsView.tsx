@@ -10,6 +10,7 @@ const HEAD_LINE = /^\s*(#{1,6}\s|[-*•]\s|\d+[.)]\s)/;
 
 export function CardsView({ answers }: { answers: Answer[] }) {
   const [i, setI] = useState(0);
+  const [full, setFull] = useState<Record<string, boolean>>({});
   const track = useRef<HTMLDivElement>(null);
 
   if (!answers.length) return <p className="hint" style={{ marginTop: 12 }}>لا ردود بعد.</p>;
@@ -51,7 +52,12 @@ export function CardsView({ answers }: { answers: Answer[] }) {
                 <span className="chip">{m?.tag}</span>
               </header>
               {parts?.title ? <p className="gcard-head">{parts.title}</p> : null}
-              <div className="gcard-body"><Markdown className="reply" text={parts?.body || x.text} /></div>
+              <div className={`gcard-body${full[x.member] ? ' full' : ''}`}><Markdown className="reply" text={parts?.body || x.text} /></div>
+              {(parts?.body || x.text || '').length > 420 && (
+                <button className="gcard-full" onClick={() => setFull((f) => ({ ...f, [x.member]: !f[x.member] }))}>
+                  {full[x.member] ? 'عرض أقل ▴' : 'عرض كامل ▾'}
+                </button>
+              )}
             </article>
           );
         })}

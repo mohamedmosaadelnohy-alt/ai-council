@@ -673,17 +673,27 @@ export default function SessionPage() {
   // زر عائم زجاجي: ينزّل لآخر الجلسة لو أنت فوق، ويطلّعك لأولها لو أنت تحت
   const [atBottom, setAtBottom] = useState(false);
   const [scrollable, setScrollable] = useState(false);
+  const [fabOn, setFabOn] = useState(false);
+  const fabTimer = useRef<number | null>(null);
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY || document.documentElement.scrollTop || 0;
       const h = document.documentElement.scrollHeight - window.innerHeight;
       setScrollable(h > 220);
       setAtBottom(y >= h - 120);
+      // الزر العائم بيظهر مع السكرول ويختفي بهدوء بعد ثانيتين سكون
+      setFabOn(true);
+      if (fabTimer.current) window.clearTimeout(fabTimer.current);
+      fabTimer.current = window.setTimeout(() => setFabOn(false), 2000);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (fabTimer.current) window.clearTimeout(fabTimer.current);
+    };
   }, [msgs.length, atts.length, report, view]);
   const jump = () => {
     const h = document.documentElement.scrollHeight;
@@ -1144,7 +1154,7 @@ export default function SessionPage() {
       )}
 
       {!inVault && !sheetOpen && scrollable && !['arena', 'control', 'audio'].includes(view) && (
-        <button className="scrollfab no-print" onClick={jump}
+        <button className={`scrollfab no-print${fabOn ? '' : ' off'}`} onClick={jump}
                 aria-label={atBottom ? 'لأول الجلسة' : 'لآخر الجلسة'}>
           <Icon name={atBottom ? 'up' : 'down'} size={19} />
         </button>

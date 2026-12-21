@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey, MEMBERS } from '@/lib/types';
-import { plainText } from '@/lib/views';
+import { plainText, plainLines, cut } from '@/lib/views';
 import type { Msg, Round } from '@/lib/types2';
 
 const time = (iso?: string | null) => {
@@ -35,7 +35,7 @@ export function TelegramChat({ rounds, msgs, taskText }: { rounds: Round[]; msgs
           <b>المجلس</b>
           <span className="chip">{ordered.length} {ordered.length === 1 ? "رسالة" : ordered.length === 2 ? "رسالتين" : ordered.length <= 10 ? "رسائل" : "رسالة"}</span>
         </div>
-        <p className="tg-sub">{plainText(taskText).slice(0, 90)}</p>
+        <p className="tg-sub">{cut(plainText(taskText), 90)}</p>
       </div>
 
       {ordered.map((m, i) => {
@@ -67,11 +67,11 @@ export function TelegramChat({ rounds, msgs, taskText }: { rounds: Round[]; msgs
                 {qMsg && (
                   <div className="tg-quote" style={{ ['--qc' as any]: memberByKey(qMsg.member_key)?.color ?? 'var(--gold)' }}>
                     <b>{memberByKey(qMsg.member_key)?.name}</b>
-                    <span>{plainText(qMsg.content).slice(0, 70)}…</span>
+                    <span>{cut(plainText(qMsg.content), 70)}</span>
                   </div>
                 )}
-                <p className={`tg-tx${isOpen ? ' open' : ''}`}>{plainText(m.content)}</p>
-                {plainText(m.content).length > 260 && (
+                <p className={`tg-tx${isOpen ? ' open' : ''}`}>{plainLines(m.content)}</p>
+                {plainLines(m.content).length > 260 && (
                   <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>
                     {isOpen ? 'عرض أقل' : 'عرض المزيد'}
                   </button>
