@@ -1137,10 +1137,14 @@ body{background-image:
 .mm-root-l{font-size:10.5px;color:var(--gold)}
 .mm-root b{font-size:13.5px;line-height:1.5}
 .mm-root-hint{font-size:10.5px;color:var(--faint);margin-top:2px}
-.mm-tree{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;position:relative;padding-inline-start:14px}
-.mm-tree::before{content:'';position:absolute;inset-inline-start:5px;top:0;bottom:14px;width:1px;background:linear-gradient(var(--line2),transparent)}
+.mm-tree{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:9px;position:relative;padding-inline-start:20px}
+.mm-tree::before{content:'';position:absolute;inset-inline-start:8px;top:-12px;bottom:26px;width:1.5px;background:var(--line2);border-radius:2px}
+.mm-rootwrap{position:relative}
+.mm-rootwrap::after{content:'';position:absolute;inset-inline-start:8px;bottom:-12px;width:1.5px;height:12px;background:var(--line2);border-radius:2px}
 .mm-node{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.mm-node::before{content:'';position:absolute;inset-inline-start:-14px;top:22px;width:12px;height:1px;background:var(--line2)}
+.mm-node::before{content:'';position:absolute;inset-inline-start:-20px;top:24px;width:18px;height:1.5px;background:var(--line2)}
+.mm-node::after{content:'';position:absolute;inset-inline-start:-24px;top:21px;width:6px;height:6px;border-radius:50%;
+  background:var(--mc,var(--gold));box-shadow:0 0 0 2px var(--panel)}
 .mm-node.on{border-color:color-mix(in srgb,var(--mc) 45%,var(--line2))}
 .mm-head{display:flex;align-items:center;gap:8px;width:100%;background:transparent;border:0;padding:9px 11px;cursor:pointer;color:var(--text)}
 .mm-logo{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;

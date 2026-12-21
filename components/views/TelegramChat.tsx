@@ -48,7 +48,8 @@ function quotedMember(text: string, self: string): string | null {
 }
 
 /** الأعضاء المذكورين بـ @ في النص — أساس التوجيه الذكي */
-function mentionedKeys(text: string, keys: string[]): string[] {
+function mentionedKeys(raw: string, keys: string[]): string[] {
+  const text = raw.replace(/[\u2066\u2069]/g, '');
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const out: string[] = [];
   for (const k of keys) {
@@ -60,6 +61,15 @@ function mentionedKeys(text: string, keys: string[]): string[] {
   }
   return out;
 }
+
+/** عزل علامة @ وحدها جوه خانة الكتابة عشان مايتقلبش وسط النص العربي */
+function isoAt(v: string): string {
+  return v.replace(/[\u2066\u2069]/g, '').replace(/@[^\u0600-\u06FF@]*/g, (m) => {
+    const core = m.replace(/\s+$/, '');
+    return '\u2066' + core + '\u2069' + m.slice(core.length);
+  });
+}
+const stripIso = (v: string) => v.replace(/[\u2066\u2069]/g, '');
 
 /** يعزل @الاسم اتجاهيًا عشان علامة @ مايتقلبش وسط النص العربي */
 function isoMentions(t: string): string {
@@ -109,7 +119,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   const allOnline = memberKeys.length > 0 && onlineCount === memberKeys.length;
   // التوجيه الذكي: كل @اسم في الخانة بيحدد مين المطلوب منه رد
   const targets = useMemo(() => mentionedKeys(draft, memberKeys), [draft, memberKeys]);
-  const acMatch = /@([^@]*)$/.exec(draft);
+  const acMatch = /@([^@]*)$/.exec(stripIso(draft));
   const acList = useMemo(() => {
     if (!acMatch) return [];
     const q = acMatch[1].trim().toLowerCase();
@@ -147,7 +157,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   }
 
   async function send() {
-    const text = draft.trim();
+    const text = stripIso(draft).trim();
     if (!text || busy || offline) return;
     const roundId = rounds.length ? rounds[rounds.length - 1].id : null;
     const to = targets.length ? targets : undefined;
@@ -176,7 +186,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   }
 
   function pick(m: { name: string }) {
-    setDraft((d) => d.replace(/@([^@]*)$/, '\u2066@' + m.name + '\u2069 '));
+    setDraft((d) => stripIso(d).replace(/@([^@]*)$/, '\u2066@' + m.name + '\u2069 '));
     boxRef.current?.focus();
   }
 
@@ -341,7 +351,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
         </div>
         <div className="tg-crow">
           <textarea ref={boxRef} className="tg-input" rows={1} value={draft} placeholder="اكتب توجيهك للمجلس…"
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => setDraft(isoAt(e.target.value))}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
           <button className="tg-send" aria-label="إرسال" disabled={!draft.trim() || busy || offline} onClick={() => void send()}>
             {busy ? <span className="spin" /> : '➤'}
