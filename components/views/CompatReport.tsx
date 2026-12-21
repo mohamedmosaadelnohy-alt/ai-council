@@ -8,7 +8,7 @@ import { memberByKey } from '@/lib/types';
 import { analyze, reportToText, plainText } from '@/lib/views';
 import type { Answer } from '@/lib/views';
 
-const ar = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+const ar = (n: number) => String(n);
 
 export function CompatReport({ title, answers, verdict }: { title: string; answers: Answer[]; verdict?: string | null }) {
   const [rawMember, setRawMember] = useState<string | null>(null);

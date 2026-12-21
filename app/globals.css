@@ -1167,3 +1167,52 @@ body{background-image:
 .vbar.compact .vbar-tab{padding:5px 8px;font-size:11.5px}
 .vbar.compact .vbar-more{padding:5px 8px;font-size:12px;line-height:1}
 .vbar-more.icon{min-width:30px;display:grid;place-items:center}
+
+/* ---------- المقال الورقي ---------- */
+.paper{margin-top:12px;background:#f7f2e8;color:#2a2219;border:1px solid rgba(60,40,20,.22);border-radius:14px;
+  padding:18px 16px 22px;box-shadow:0 18px 40px -32px rgba(0,0,0,.8)}
+.paper-h{border-bottom:1px solid rgba(60,40,20,.18);padding-bottom:10px;margin-bottom:12px}
+.paper-kicker{font-size:10.5px;letter-spacing:.14em;color:#8a6b2f;text-transform:uppercase}
+.paper-h h3{font-size:19px;line-height:1.5;margin:4px 0 6px}
+.paper-task{font-size:12.5px;color:#5c5248;margin:0 0 6px}
+.paper-meta{font-size:10.5px;color:#8a7c6c}
+.paper-sec{margin-top:14px}
+.paper-sec h4{font-size:12px;color:#8a6b2f;letter-spacing:.06em;margin-bottom:6px}
+.paper-sec p,.paper-sec li{font-size:13.5px;line-height:1.75;color:#2a2219}
+.paper-sec ul{margin:0;padding-inline-start:18px}
+.paper-sec li{margin-bottom:6px}
+.paper-topic{font-weight:700;margin:0 0 2px}
+.paper-side{margin:0 0 4px;color:#4a4038}
+.paper-step{background:rgba(184,145,48,.1);border:1px solid rgba(184,145,48,.35);border-radius:10px;padding:10px}
+.paper blockquote{margin:0 0 10px;padding-inline-start:10px;border-inline-start:3px solid rgba(184,145,48,.5)}
+.paper cite{display:block;font-size:11px;color:#8a6b2f;font-style:normal;margin-top:2px}
+
+/* ---------- البطاقات الزجاجية ---------- */
+.gcards{margin-top:12px}
+.gcards-top{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px}
+.gcards-nav{width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;font-size:16px;line-height:1}
+.gcards-nav:disabled{opacity:.35;cursor:not-allowed}
+.gcards-count{font-size:11.5px;color:var(--faint)}
+.gcards-track{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.gcards-track::-webkit-scrollbar{display:none}
+.gcard{flex:0 0 88%;scroll-snap-align:center;border-radius:18px;padding:13px;min-height:240px;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--mc) 14%,var(--panel2)),var(--panel));
+  border:1px solid color-mix(in srgb,var(--mc) 40%,var(--line2));box-shadow:0 18px 40px -34px var(--mc)}
+.gcard-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.gcard-logo{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--mc) 18%,var(--panel3));border:1px solid color-mix(in srgb,var(--mc) 45%,var(--line2))}
+.gcard-h b{font-size:13px;color:var(--mc)}
+.gcard-head{font-size:14px;font-weight:700;line-height:1.6;margin:0 0 8px}
+.gcard-body{max-height:46dvh;overflow-y:auto;overscroll-behavior:contain}
+.gcard-body .reply{font-size:13px}
+
+/* ---------- مساحات العمل ---------- */
+.ws{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.ws-panel{border:1px solid var(--line);border-radius:16px;padding:11px 12px;background:var(--panel)}
+.ws-h{display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:13px}
+.ws-ic{font-size:14px}
+.ws-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ws-list li{display:flex;flex-direction:column;gap:2px;font-size:12.5px;line-height:1.6;border-inline-start:2px solid var(--mc);padding-inline-start:8px}
+.ws-who{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mc)}
+.ws-steps .ws-h b{color:#f2b95f}
+.ws-review .ws-h b{color:#f2695f}

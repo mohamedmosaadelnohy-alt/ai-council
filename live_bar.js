@@ -1,0 +1,27 @@
+const puppeteer = require('puppeteer-core');
+const seed = require('./seedfn.js');
+(async () => {
+  const b = await puppeteer.launch({ executablePath:'/usr/bin/google-chrome', headless:'new', args:['--no-sandbox','--disable-dev-shm-usage','--font-render-hinting=none','--lang=ar'] });
+  const p = await b.newPage();
+  await p.setViewport({ width:390, height:844, deviceScaleFactor:2, isMobile:true, hasTouch:true });
+  await p.evaluateOnNewDocument(seed);
+  await p.goto('https://ai-council-6q9.pages.dev/session/?id=s1&demo=1', { waitUntil:'networkidle0', timeout:60000 });
+  await p.waitForSelector('.vbar', { timeout:20000 });
+  await new Promise(r=>setTimeout(r,800));
+  const tabs = await p.evaluate(()=>[...document.querySelectorAll('.vbar-tab')].map(t=>t.textContent));
+  await p.screenshot({ path:'/downloads/preview/live_bar_open.png', clip: await p.$eval('.vbar', e=>{const r=e.getBoundingClientRect();return {x:0,y:Math.max(0,r.y-8),width:390,height:r.height+16};}) });
+  await p.click('.vbar-toggle');
+  await new Promise(r=>setTimeout(r,350));
+  await p.screenshot({ path:'/downloads/preview/live_bar_collapsed.png', clip: await p.$eval('.vbar', e=>{const r=e.getBoundingClientRect();return {x:0,y:Math.max(0,r.y-8),width:390,height:r.height+16};}) });
+  await p.click('.vbar-more');
+  await p.waitForSelector('.vmore', {timeout:8000});
+  await new Promise(r=>setTimeout(r,400));
+  await p.screenshot({ path:'/downloads/preview/live_more.png' });
+  const home = await b.newPage();
+  await home.setViewport({ width:390, height:844, deviceScaleFactor:2, isMobile:true, hasTouch:true });
+  await home.goto('https://ai-council-6q9.pages.dev/?demo=1', { waitUntil:'networkidle0', timeout:60000 });
+  await new Promise(r=>setTimeout(r,700));
+  await home.screenshot({ path:'/downloads/preview/live_home.png' });
+  console.log('TABS', JSON.stringify(tabs));
+  await b.close();
+})();

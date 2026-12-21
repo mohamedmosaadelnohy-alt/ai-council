@@ -8,7 +8,7 @@ import { memberByKey } from '@/lib/types';
 import { analyze } from '@/lib/views';
 import type { Answer } from '@/lib/views';
 
-const ar = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+const ar = (n: number) => String(n);
 
 export function MergedView({ answers, verdict }: { answers: Answer[]; verdict?: string | null }) {
   const [sel, setSel] = useState<string | null>(null);

@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { VIEW_META, viewMeta, topViews } from '@/lib/views';
 import type { ViewKey } from '@/lib/views';
 
-const ar = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+const ar = (n: number) => String(n);
 
 export function ViewSwitcher({ view, onChange, usage }: {
   view: ViewKey;

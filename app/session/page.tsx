@@ -23,6 +23,9 @@ import { CompatReport } from '@/components/views/CompatReport';
 import { MergedView } from '@/components/views/MergedView';
 import { TelegramChat } from '@/components/views/TelegramChat';
 import { MindMap } from '@/components/views/MindMap';
+import { PaperView } from '@/components/views/PaperView';
+import { CardsView } from '@/components/views/CardsView';
+import { WorkspacesView } from '@/components/views/WorkspacesView';
 import { readUsage, bumpUsage, viewMeta } from '@/lib/views';
 import type { ViewKey, Answer } from '@/lib/views';
 import * as offline from '@/lib/offline';
@@ -1119,6 +1122,12 @@ export default function SessionPage() {
           <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} />
         ) : view === 'branch' ? (
           <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} />
+        ) : view === 'paper' ? (
+          <PaperView title={title} taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} />
+        ) : view === 'cards' ? (
+          <CardsView answers={viewAnswers} />
+        ) : view === 'workspaces' ? (
+          <WorkspacesView answers={viewAnswers} />
         ) : view === 'arena' ? (
           <VsView round={currentRound} memberKeys={session.member_keys} msgs={msgs} />
         ) : (

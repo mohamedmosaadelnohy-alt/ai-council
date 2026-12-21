@@ -14,13 +14,13 @@ export const VIEW_META: ViewMeta[] = [
   { key: 'merged', label: 'الطاولة المدمجة', short: 'المدمجة', ready: true },
   { key: 'chat', label: 'شات تليجرام', short: 'تليجرام', ready: true },
   { key: 'compare', label: 'المقارنة الأفقية', short: 'المقارنة', ready: true },
-  { key: 'paper', label: 'المقال الورقي', short: 'الورقي', ready: false },
-  { key: 'cards', label: 'البطاقات الزجاجية', short: 'البطاقات', ready: false },
+  { key: 'paper', label: 'المقال الورقي', short: 'الورقي', ready: true },
+  { key: 'cards', label: 'البطاقات الزجاجية', short: 'البطاقات', ready: true },
   { key: 'arena', label: 'أرينا الحسم', short: 'الأرينا', ready: true },
   { key: 'branch', label: 'الخريطة الذهنية', short: 'الخريطة', ready: true },
   { key: 'audio', label: 'مسرح الصوت', short: 'الصوت', ready: false },
   { key: 'control', label: 'مركز التحكم', short: 'التحكم', ready: false },
-  { key: 'workspaces', label: 'مساحات العمل', short: 'المساحات', ready: false }
+  { key: 'workspaces', label: 'مساحات العمل', short: 'المساحات', ready: true }
 ];
 
 export const viewMeta = (k: ViewKey): ViewMeta => VIEW_META.find((v) => v.key === k) ?? VIEW_META[0];
