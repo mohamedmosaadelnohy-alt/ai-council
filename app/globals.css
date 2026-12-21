@@ -427,7 +427,7 @@ a{color:var(--blue)}
   background:rgba(255,255,255,.03);color:var(--muted);cursor:pointer;padding:0}
 .lockbtn.on{color:var(--gold);border-color:rgba(212,175,55,.5);background:var(--goldbg)}
 .lockdot{position:absolute;top:-2px;inset-inline-end:-2px;width:7px;height:7px;border-radius:50%;background:var(--ok);border:1px solid var(--bg)}
-.lockpop{position:fixed;left:50%;transform:translateX(-50%);top:54px;z-index:46;width:min(330px,calc(100vw - 22px));background:rgba(16,20,28,.985);
+.lockpop{position:fixed;left:50%;transform:translateX(-50%);top:54px;z-index:170;width:min(330px,calc(100vw - 22px));background:rgba(16,20,28,.985);
   border:1px solid var(--line2);border-radius:14px;padding:8px;box-shadow:0 24px 50px -24px rgba(0,0,0,.8)}
 .lockpop.under-status{top:152px}
 .lockpop-h{display:flex;align-items:center;gap:8px;padding:4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
@@ -941,3 +941,39 @@ body{background-image:
 .mn-tab{border-color:var(--line)}
 .mn-tab.has::before{content:"●";font-size:8px;margin-inline-end:5px;color:var(--mc);vertical-align:1px}
 .mn-tab.on{background:color-mix(in srgb,var(--mc) 24%,transparent);border-color:var(--mc);color:#fff}
+
+/* ---------- جرس الإشعارات في الهيدر ---------- */
+.bellbtn{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);
+  display:grid;place-items:center;cursor:pointer;color:var(--muted);flex:0 0 auto}
+.bellbtn:disabled{opacity:.5;cursor:not-allowed}
+.bellbtn.on{color:var(--gold);border-color:rgba(226,181,103,.55);background:var(--goldbg)}
+.bellbtn.denied{color:var(--faint)}
+.belldot{position:absolute;top:6px;inset-inline-end:6px;width:7px;height:7px;border-radius:50%;background:var(--ok);
+  box-shadow:0 0 0 2px var(--panel2)}
+
+/* ---------- درج الإعدادات (أعلى طبقة، portal على body) ---------- */
+.sdrawer-layer{position:fixed;inset:0;z-index:150}
+.sdrawer-backdrop{position:absolute;inset:0;background:rgba(4,7,12,.62);backdrop-filter:blur(2px);animation:sdfade .16s ease-out}
+.sdrawer{position:absolute;top:0;bottom:0;inset-inline-start:0;width:min(340px,88vw);display:flex;flex-direction:column;
+  background:var(--panel);border-inline-end:1px solid var(--line2);box-shadow:0 0 60px -20px rgba(0,0,0,.75);
+  animation:sdslide .2s ease-out;padding-bottom:env(safe-area-inset-bottom)}
+@keyframes sdfade{from{opacity:0}to{opacity:1}}
+@keyframes sdslide{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.sdrawer-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sdrawer-head b{font-size:14px}
+.sdrawer-x{margin-inline-start:auto;width:32px;height:32px;border-radius:10px;border:1px solid var(--line2);background:transparent;
+  color:var(--muted);cursor:pointer;font-size:14px;line-height:1}
+.sdrawer-body{padding:12px 16px 22px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sdrawer-body .em{font-size:11.5px;color:var(--faint);direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;margin-bottom:10px}
+.sdrawer-sep{border:0;border-top:1px solid var(--line);margin:12px 0}
+.sdrawer-row{display:flex;align-items:center;gap:10px;width:100%;text-align:start;background:transparent;border:0;
+  border-radius:12px;padding:11px 8px;cursor:pointer;color:var(--text)}
+.sdrawer-row:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.sdrawer-ic{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;border:1px solid var(--line2);
+  background:var(--panel2);color:var(--muted);flex:0 0 auto}
+.sdrawer-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sdrawer-tx b{font-size:13px;font-weight:700}
+.sdrawer-tx span{font-size:11px;color:var(--faint);line-height:1.45}
+.sdrawer-caret{margin-inline-start:auto;color:var(--faint);font-size:16px}
+[data-theme="warm"] .sdrawer{background:var(--panel)}

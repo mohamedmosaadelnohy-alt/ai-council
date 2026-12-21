@@ -30,6 +30,7 @@ export function PushToggle({ compact = false, hideWhenOn = false }: { compact?: 
     const res = state === 'on' ? await disablePush() : await enablePush();
     if (!res.ok && res.error) setNote(res.error);
     await refresh();
+    window.dispatchEvent(new Event('ai-council-push-change'));
     setBusy(false);
   }
 

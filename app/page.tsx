@@ -5,6 +5,8 @@ import { NewSessionSheet } from '@/components/NewSessionSheet';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { PushToggle } from '@/components/PushToggle';
+import { PushBell } from '@/components/PushBell';
+import { syncPush } from '@/lib/push';
 import { StateBadge } from '@/components/StateBadge';
 import * as offline from '@/lib/offline';
 import { supabase, hasConfig } from '@/lib/supabase';
@@ -13,7 +15,6 @@ import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { MEMBERS } from '@/lib/types';
 import type { Folder, Preset, SessionRow } from '@/lib/types';
-import { LockButton } from '@/components/LockButton';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { ensureAuth, describeError } from '@/lib/net';
@@ -177,6 +178,12 @@ export default function Page() {
     return () => { alive = false; };
   }, [reload, say]);
 
+  // مزامنة الإشعارات بعد الدخول أو فتح التطبيق: لو الاشتراك ناقص أو قديم يتجدّد ويترفع لوحده
+  useEffect(() => {
+    if (phase !== 'ready' || demo) return;
+    void syncPush();
+  }, [phase, demo]);
+
   // أوفلاين/أونلاين: وضع القراءة + مزامنة أول ما النت يرجع
   useEffect(() => {
     const goOffline = () => setNetOffline(true);
@@ -321,14 +328,8 @@ export default function Page() {
             <b>مجلس الذكاء الاصطناعي</b>
             {demo && <span className="demo-badge">معاينة محلية</span>}
           </div>
-          <button className="privbtn" aria-label="الخصوصية" aria-expanded={privOpen} onClick={() => setPrivOpen(true)}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3.2l7 2.6v5.5c0 4.2-2.8 7.4-7 9.1-4.2-1.7-7-4.9-7-9.1V5.8z" />
-              <path d="M9.4 12.1l1.9 1.9 3.5-3.7" />
-            </svg>
-          </button>
-          <LockButton />
-          <AccountMenu email={email} onSignOut={signOut} demo={demo} />
+          <PushBell />
+          <AccountMenu email={email} onSignOut={signOut} demo={demo} onOpenPrivacy={() => setPrivOpen(true)} />
         </div>
       </header>
 

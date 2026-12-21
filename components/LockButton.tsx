@@ -11,6 +11,8 @@ export type LockButtonProps = {
   onToggleNeutral?: () => void;
   onMoveToVault?: () => void;
   onRestoreFromVault?: () => void;
+  /** يُعرض كصف كامل جوه قائمة الإعدادات بدل زر دائري في الهيدر */
+  asRow?: boolean;
 };
 
 function LockGlyph({ size = 16, open = false }: { size?: number; open?: boolean }) {
@@ -26,7 +28,7 @@ function LockGlyph({ size = 16, open = false }: { size?: number; open?: boolean 
 }
 
 /** أيقونة القفل في الهيدر + القائمة المنبثقة للخصوصية */
-export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onToggleNeutral, onMoveToVault, onRestoreFromVault }: LockButtonProps) {
+export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onToggleNeutral, onMoveToVault, onRestoreFromVault, asRow }: LockButtonProps) {
   const lock = useLock();
   const [open, setOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -78,19 +80,39 @@ export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onTogg
 
   return (
     <div className="lockwrap" ref={wrap}>
-      <button
-        type="button"
-        className={`lockbtn${anyMode ? ' on' : ''}`}
-        aria-label="الخصوصية والقفل"
-        aria-expanded={open}
-        onPointerDown={pressStart}
-        onPointerUp={pressEnd}
-        onPointerLeave={pressEnd}
-        onClick={() => { if (!fired.current) setOpen((v) => !v); }}
-      >
-        <LockGlyph size={15} />
-        {anyMode && <span className="lockdot" aria-hidden />}
-      </button>
+      {asRow ? (
+        <button
+          type="button"
+          className="sdrawer-row"
+          aria-label="القفل والإخفاء"
+          aria-expanded={open}
+          onPointerDown={pressStart}
+          onPointerUp={pressEnd}
+          onPointerLeave={pressEnd}
+          onClick={() => { if (!fired.current) setOpen((v) => !v); }}
+        >
+          <span className="sdrawer-ic" aria-hidden><LockGlyph size={17} /></span>
+          <span className="sdrawer-tx">
+            <b>القفل والإخفاء</b>
+            <span>{lock.hasPin ? (lock.hasBio ? 'بصمة + PIN · إخفاء فوري' : 'PIN · إخفاء فوري') : 'إعداد PIN وبصمة · إخفاء فوري'}</span>
+          </span>
+          <span className="sdrawer-caret" aria-hidden>‹</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={`lockbtn${anyMode ? ' on' : ''}`}
+          aria-label="الخصوصية والقفل"
+          aria-expanded={open}
+          onPointerDown={pressStart}
+          onPointerUp={pressEnd}
+          onPointerLeave={pressEnd}
+          onClick={() => { if (!fired.current) setOpen((v) => !v); }}
+        >
+          <LockGlyph size={15} />
+          {anyMode && <span className="lockdot" aria-hidden />}
+        </button>
+      )}
 
       {open && (
         <div className={`lockpop${sessionId ? ' under-status' : ''}`} role="menu" aria-label="الخصوصية والقفل">

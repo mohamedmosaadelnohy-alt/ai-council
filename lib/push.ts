@@ -94,3 +94,44 @@ export async function disablePush(): Promise<{ ok: boolean; error?: string }> {
     return { ok: false, error: e?.message ?? 'تعذّر إيقاف الإشعارات.' };
   }
 }
+
+/** مقارنة مفتاح الاشتراك بالمفتاح الحالي (بعد أي تدوير للمفاتيح) */
+function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
+  if (!a) return false;
+  const cur = new Uint8Array(a);
+  if (cur.length !== b.length) return false;
+  for (let i = 0; i < cur.length; i++) if (cur[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * مزامنة تلقائية بلا أي ضغطة زر: تُنادى عند فتح التطبيق وبعد تحديث الـservice worker.
+ * - الإذن ممنوح؟ لو الاشتراك مش موجود أو بمفتاح قديم → subscribe من جديد.
+ * - الصف على السيرفر يتحدّث دايماً (upsert بالمفتاح endpoint) فلو الـendpoint اتغيّر يظهر صف جديد.
+ */
+export async function syncPush(): Promise<'unsupported' | 'no-permission' | 'no-session' | 'error' | 'ok'> {
+  if (!pushSupported()) return 'unsupported';
+  if (Notification.permission !== 'granted') return 'no-permission';
+  if (!hasConfig || !supabase) return 'error';
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return 'no-session';
+    const reg = await registration();
+    if (!reg) return 'error';
+
+    const want = b64urlToBytes(VAPID_PUBLIC_KEY);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !sameKey(sub.options?.applicationServerKey as ArrayBuffer | undefined, want)) {
+      // الاشتراك اتعمل بمفتاح تاني (تدوير مفاتيح) → نلغيه ونعمل واحد جديد
+      try { await sub.unsubscribe(); } catch { /* ignore */ }
+      sub = null;
+    }
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    }
+    await saveSubscription(sub);
+    return 'ok';
+  } catch {
+    return 'error';
+  }
+}
