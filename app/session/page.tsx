@@ -565,7 +565,8 @@ export default function SessionPage() {
     const q = new URLSearchParams(window.location.search).get('id');
     setId(q);
     if (q) {
-      setView(mapView(localStorage.getItem('ai-council-view-' + q)));
+      // المعاينة تبدأ دايماً على تقرير التوافق وما تسجّلش اختيار
+      setView(isDemo() ? 'report' : mapView(localStorage.getItem('ai-council-view-' + q)));
       setUsage(readUsage());
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
@@ -810,6 +811,7 @@ export default function SessionPage() {
 
   function switchView(next: View) {
     setView(next);
+    if (demo) return;                 // وضع المعاينة: مفيش عدّاد ولا حفظ
     bumpUsage(next);
     setUsage(readUsage());
     if (id) localStorage.setItem('ai-council-view-' + id, next);

@@ -407,7 +407,7 @@ export default function Page() {
             {MEMBERS.map((m) => (
               <span key={m.key} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span>
             ))}
-            <span className="hint" style={{ margin: 0 }}>٥ أعضاء · جولتان</span>
+            <span className="hint" style={{ margin: 0 }}>خمسة أعضاء · جولتان</span>
           </div>
         </section>
 
