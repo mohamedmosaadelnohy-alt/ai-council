@@ -76,10 +76,14 @@ export function AudioView({ answers, verdict }: { answers: Answer[]; verdict?: s
       u.rate = 1;
       const v = pickVoice();
       if (v) u.voice = v;
+      // حرس وقت: لو المتصفح قبل الطلب وسكت (جهاز بدون صوت عربي)، نكمّل بدل ما الواجهة تتعلّق
+      let settled = false;
+      const finish = () => { if (settled) return; settled = true; window.clearTimeout(watchdog); resolve(); };
+      const watchdog = window.setTimeout(finish, Math.max(6000, text.length * 120));
       u.onboundary = (e: SpeechSynthesisEvent) => { if (text.length) onProg(Math.min(0.97, (e.charIndex || 0) / text.length)); };
-      u.onend = () => { onProg(1); resolve(); };
-      u.onerror = () => resolve();
-      try { window.speechSynthesis.speak(u); } catch { resolve(); }
+      u.onend = () => { onProg(1); finish(); };
+      u.onerror = () => finish();
+      try { window.speechSynthesis.speak(u); } catch { finish(); }
     });
   }
 
