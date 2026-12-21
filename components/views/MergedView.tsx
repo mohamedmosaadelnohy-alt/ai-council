@@ -6,14 +6,16 @@ import { Markdown } from '@/lib/md';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { analyze } from '@/lib/views';
+import { digestToAnalysis } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 import type { Answer } from '@/lib/views';
 
 const ar = (n: number) => String(n);
 
-export function MergedView({ answers, verdict }: { answers: Answer[]; verdict?: string | null }) {
+export function MergedView({ answers, verdict, digest }: { answers: Answer[]; verdict?: string | null; digest?: Digest | null }) {
   const [sel, setSel] = useState<string | null>(null);
   const [skin, setSkin] = useState<'glass' | 'paper'>('glass');
-  const a = useMemo(() => analyze(answers, verdict), [answers, verdict]);
+  const a = useMemo(() => (digest ? digestToAnalysis(digest, answers.length) : analyze(answers, verdict)), [answers, verdict, digest]);
   const active = answers.find((x) => x.member === (sel ?? answers[0]?.member)) ?? answers[0];
   const m = active ? memberByKey(active.member) : null;
 

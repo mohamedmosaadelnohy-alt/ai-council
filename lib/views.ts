@@ -24,7 +24,7 @@ export const VIEW_META: ViewMeta[] = [
 ];
 
 export const viewMeta = (k: ViewKey): ViewMeta => VIEW_META.find((v) => v.key === k) ?? VIEW_META[0];
-export const DEFAULT_ORDER: ViewKey[] = ['report', 'chat', 'branch', 'merged'];
+export const DEFAULT_ORDER: ViewKey[] = ['chat', 'report', 'branch', 'merged'];
 
 /* ---------------- عدّاد الاستخدام المحلي ---------------- */
 

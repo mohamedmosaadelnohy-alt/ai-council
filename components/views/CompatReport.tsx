@@ -6,16 +6,18 @@ import { Markdown } from '@/lib/md';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { analyze, reportToText, plainText } from '@/lib/views';
+import { digestToAnalysis } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 import type { Answer } from '@/lib/views';
 
 const ar = (n: number) => String(n);
 
-export function CompatReport({ title, answers, verdict }: { title: string; answers: Answer[]; verdict?: string | null }) {
+export function CompatReport({ title, answers, verdict, digest }: { title: string; answers: Answer[]; verdict?: string | null; digest?: Digest | null }) {
   const [rawMember, setRawMember] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const names = useMemo(() => Object.fromEntries(answers.map((a) => [a.member, memberByKey(a.member)?.name ?? a.member])), [answers]);
-  const a = useMemo(() => analyze(answers, verdict), [answers, verdict]);
+  const a = useMemo(() => (digest ? digestToAnalysis(digest, answers.length) : analyze(answers, verdict)), [answers, verdict, digest]);
   const raw = answers.find((x) => x.member === rawMember);
 
   async function copy() {
@@ -85,10 +87,13 @@ export function CompatReport({ title, answers, verdict }: { title: string; answe
               const m = memberByKey(s.member);
               return (
                 <div key={s.member} className="rep-side" style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}>
-                  <span className="gdot" />
-                  <b>{m?.name ?? s.member}</b>
-                  <span className="rep-side-tx">{s.text}</span>
-                  <button className="rep-open" onClick={() => setRawMember(s.member)}>ردّه ←</button>
+                  <div className="rep-side-h">
+                    <span className="gdot" />
+                    <b>{m?.name ?? s.member}</b>
+                    <span style={{ flex: 1 }} />
+                    <button className="rep-open" onClick={() => setRawMember(s.member)}>ردّه ←</button>
+                  </div>
+                  <p className="rep-side-tx">{s.text}</p>
                 </div>
               );
             })}

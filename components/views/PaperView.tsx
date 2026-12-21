@@ -3,12 +3,14 @@
 import { useMemo } from 'react';
 import { memberByKey } from '@/lib/types';
 import { analyze, plainText } from '@/lib/views';
+import { digestToAnalysis } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 import type { Answer } from '@/lib/views';
 
 const ar = (n: number) => String(n);
 
-export function PaperView({ title, taskText, answers, verdict }: { title: string; taskText: string; answers: Answer[]; verdict?: string | null }) {
-  const a = useMemo(() => analyze(answers, verdict), [answers, verdict]);
+export function PaperView({ title, taskText, answers, verdict, digest }: { title: string; taskText: string; answers: Answer[]; verdict?: string | null; digest?: Digest | null }) {
+  const a = useMemo(() => (digest ? digestToAnalysis(digest, answers.length) : analyze(answers, verdict)), [answers, verdict, digest]);
   if (!answers.length) return <p className="hint" style={{ marginTop: 12 }}>الورقة بتتكتب أول ما الأعضاء يردّوا.</p>;
   const cleanTitle = (title || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim() || title;
 

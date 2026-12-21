@@ -6,6 +6,8 @@ import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { sentences } from '@/lib/views';
 import type { Answer } from '@/lib/views';
+import { digestWorkspaces } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 
 const CODE = /(كود|code|npm|سكربت|ملف|إعداد|خطوة|خطوات|أولًا|ثانيًا|ثالثًا|ابدأ|نفّذ|نفذ|إعدادات|api|دالة|مكتبة)/;
 const REVIEW = /(خطأ|مشكلة|تحذير|خطر|ضعف|عيب|خلل|لا أنصح|مراجعة|نقد|تعارض|مبالغ|غير صحيح|مش دقيق)/;
@@ -39,8 +41,10 @@ function WsIcon({ name }: { name: 'ideas' | 'steps' | 'review' }) {
   );
 }
 
-export function WorkspacesView({ answers }: { answers: Answer[] }) {
+export function WorkspacesView({ answers, digest }: { answers: Answer[]; digest?: Digest | null }) {
+  const fromDigest = useMemo(() => (digest ? digestWorkspaces(digest) : null), [digest]);
   const buckets = useMemo(() => {
+    if (fromDigest) return fromDigest;
     const ideas: { member: string; text: string }[] = [];
     const steps: { member: string; text: string }[] = [];
     const review: { member: string; text: string }[] = [];
@@ -57,7 +61,7 @@ export function WorkspacesView({ answers }: { answers: Answer[] }) {
       { key: 'steps' as const, title: 'كود وخطوات', items: steps.slice(0, 8) },
       { key: 'review' as const, title: 'مراجعة ونقد', items: review.slice(0, 8) }
     ];
-  }, [answers]);
+  }, [answers, fromDigest]);
 
   if (!answers.length) return <p className="hint" style={{ marginTop: 12 }}>المساحات بتتعبأ أول ما الأعضاء يردّوا.</p>;
 

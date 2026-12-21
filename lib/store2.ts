@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { Digest, DigestState } from '@/lib/digest';
 import { isDemo, createSession, type NewSessionInput } from './store';
 
 /** إنشاء الصف فقط (بلا بدء تشغيل) — عشان نقدر نفصل الفشل بين الحفظ والتشغيل */
@@ -419,4 +420,30 @@ export async function createAndStart(input: NewSessionInput): Promise<SessionRow
   const row = await createSession(input);
   await startEngine({ ...row, member_keys: input.member_keys });
   return row;
+}
+
+
+/* ---------- «حسم»: التحليل المنظم ---------- */
+/** آخر digest محفوظ للجلسة (قراءة محلية من صف الجولة، بدون أي نداء جديد) */
+export async function getDigest(sessionId: string): Promise<DigestState> {
+  if (isDemo() || !supabase) return { digest: null, at: null, model: null };
+  const { data, error } = await supabase.from('rounds')
+    .select('digest,digest_at,digest_model').eq('session_id', sessionId)
+    .not('digest', 'is', null).order('digest_at', { ascending: false }).limit(1);
+  if (error) return { digest: null, at: null, model: null };
+  const row: any = data?.[0];
+  return { digest: (row?.digest as Digest) ?? null, at: row?.digest_at ?? null, model: row?.digest_model ?? null };
+}
+
+/** توليد التحليل مرة واحدة لكل جولة (أو تحديثه عند الطلب) */
+export async function requestDigest(sessionId: string, force = false): Promise<{ digest: Digest | null; model?: string | null; error?: string }> {
+  if (isDemo() || !supabase) return { digest: null, error: 'demo' };
+  try {
+    const { data, error } = await supabase.functions.invoke('digest', { body: { session_id: sessionId, force } });
+    if (error) return { digest: null, error: (error as any)?.message ?? 'invoke' };
+    const d = (data as any)?.digest ?? null;
+    return { digest: d, model: (data as any)?.model ?? null, error: d ? undefined : ((data as any)?.error ?? 'empty') };
+  } catch (e: any) {
+    return { digest: null, error: e?.message ?? 'invoke' };
+  }
 }

@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { plainText, summaryText } from '@/lib/views';
+import { digestAudio } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 import type { Answer } from '@/lib/views';
 
 type Chunk = { member: string; text: string };
@@ -26,7 +28,7 @@ function chunkText(text: string, max = 220): string[] {
   return out;
 }
 
-export function AudioView({ answers, verdict }: { answers: Answer[]; verdict?: string | null }) {
+export function AudioView({ answers, verdict, digest }: { answers: Answer[]; verdict?: string | null; digest?: Digest | null }) {
   const [mode, setMode] = useState<'replies' | 'summary'>('replies');
   const [supported, setSupported] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -43,10 +45,12 @@ export function AudioView({ answers, verdict }: { answers: Answer[]; verdict?: s
 
   const chunks = useMemo<Chunk[]>(() => {
     if (mode === 'summary') {
-      return summaryText(answers, names, verdict).flatMap((t) => chunkText(t, 240).map((x) => ({ member: SUMMARY, text: x })));
+      const fromDigest = digest ? digestAudio(digest) : [];
+      const lines = fromDigest.length ? fromDigest : summaryText(answers, names, verdict);
+      return lines.flatMap((t) => chunkText(t, 240).map((x) => ({ member: SUMMARY, text: x })));
     }
     return answers.flatMap((a) => chunkText(a.text).map((t) => ({ member: a.member, text: t })));
-  }, [mode, answers, names, verdict]);
+  }, [mode, answers, names, verdict, digest]);
 
   const total = chunks.length;
   const pct = total ? Math.round(((idx + (playing ? prog : 0)) / total) * 100) : 0;

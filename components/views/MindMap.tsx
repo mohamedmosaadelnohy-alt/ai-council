@@ -4,14 +4,16 @@
 import { useMemo, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
+import { digestToAnalysis } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 import { analyze, sentences, plainText } from '@/lib/views';
 import type { Answer } from '@/lib/views';
 
 type Leaf = { text: string; kind: 'agree' | 'clash' | 'plain' };
 
-export function MindMap({ taskText, answers, verdict }: { taskText: string; answers: Answer[]; verdict?: string | null }) {
+export function MindMap({ taskText, answers, verdict , digest }: { taskText: string; answers: Answer[]; verdict?: string | null ; digest?: Digest | null }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const a = useMemo(() => analyze(answers, verdict), [answers, verdict]);
+  const a = useMemo(() => (digest ? digestToAnalysis(digest, answers.length) : analyze(answers, verdict)), [answers, verdict, digest]);
 
   const leaves = useMemo(() => {
     const map: Record<string, Leaf[]> = {};

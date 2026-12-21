@@ -30,6 +30,7 @@ import { ArenaView } from '@/components/views/ArenaView';
 import { ControlView } from '@/components/views/ControlView';
 import { AudioView } from '@/components/views/AudioView';
 import { SessionStrip } from '@/components/SessionStrip';
+import type { Digest } from '@/lib/digest';
 import { readUsage, bumpUsage, viewMeta } from '@/lib/views';
 import type { ViewKey, Answer } from '@/lib/views';
 import * as offline from '@/lib/offline';
@@ -42,7 +43,7 @@ type View = ViewKey;
 const LEGACY_VIEW: Record<string, View> = {
   thread: 'chat', vs: 'arena', table: 'merged', consensus: 'report', compare: 'compare', report: 'report', merged: 'merged', chat: 'chat'
 };
-const mapView = (raw: string | null | undefined): View => (raw && LEGACY_VIEW[raw]) || 'report';
+const mapView = (raw: string | null | undefined): View => (raw && LEGACY_VIEW[raw]) || 'chat';
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
@@ -449,8 +450,11 @@ export default function SessionPage() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [view, setView] = useState<View>('report');
+  const [view, setView] = useState<View>('chat');
   const [usage, setUsage] = useState<Partial<Record<ViewKey, number>>>({});
+  const [digest, setDigest] = useState<Digest | null>(null);
+  const [digestModel, setDigestModel] = useState<string | null>(null);
+  const [digestBusy, setDigestBusy] = useState(false);
   const [honesty, setHonesty] = useState<Honesty>('balanced');
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
@@ -484,7 +488,7 @@ export default function SessionPage() {
     setId(q);
     if (q) {
       // المعاينة تبدأ دايماً على تقرير التوافق وما تسجّلش اختيار
-      setView(isDemo() ? 'report' : mapView(localStorage.getItem('ai-council-view-' + q)));
+      setView(isDemo() ? 'chat' : mapView(localStorage.getItem('ai-council-view-' + q)));
       setUsage(readUsage());
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
@@ -737,6 +741,26 @@ export default function SessionPage() {
     return () => window.clearInterval(t);
   }, [id, demo, finalRound, verdict, load]);
 
+  // «حسم»: نقرا آخر تحليل محفوظ للجلسة (بدون أي طلب جديد)
+  useEffect(() => {
+    if (!id || demo) { setDigest(null); setDigestModel(null); return; }
+    let alive = true;
+    void store2.getDigest(id).then((d) => { if (alive) { setDigest(d.digest); setDigestModel(d.model); } }).catch(() => { /* ignore */ });
+    return () => { alive = false; };
+  }, [id, demo, msgs.length]);
+
+  // زرار «تحديث التحليل»: نداء واحد يولد الـdigest (أو يرجّع المحفوظ)، والفشل بيرجّعنا للمسار المحلي
+  async function refreshDigest(force = true) {
+    if (!id) return;
+    setDigestBusy(true);
+    try {
+      const r = await store2.requestDigest(id, force);
+      if (r.digest) { setDigest(r.digest); setDigestModel(r.model ?? null); say('تحدّث تحليل «حسم».', 'ok'); }
+      else say('تحليل «حسم» مش متاح دلوقتي — الشاشات شغالة بالتحليل المحلي.', 'err');
+    } catch { say('تعذر تحديث التحليل.', 'err'); }
+    finally { setDigestBusy(false); }
+  }
+
   function switchView(next: View) {
     setView(next);
     if (demo) return;                 // وضع المعاينة: مفيش عدّاد ولا حفظ
@@ -982,6 +1006,22 @@ export default function SessionPage() {
 
         <ViewSwitcher view={view} onChange={switchView} usage={usage} />
 
+        {!!viewAnswers.length && (
+          <div className="hsmbar">
+            <span className={`hsm-dot${digest ? ' on' : ''}`} aria-hidden />
+            <b>حسم</b>
+            <span className="hsm-sub">
+              {digest
+                ? <>تحليل منظم · {digestModel ?? 'gemini'}{digest.consensus_percent != null ? <> · توافق <span className="num" dir="ltr">{Math.round(digest.consensus_percent)}%</span></> : null}</>
+                : 'لسه مفيش تحليل منظم — الشاشات شغالة بالتحليل المحلي'}
+            </span>
+            <span style={{ flex: 1 }} />
+            <button className="btn small" disabled={digestBusy || offlineMode} onClick={() => void refreshDigest(true)}>
+              {digestBusy ? 'جارٍ…' : digest ? 'تحديث التحليل' : 'توليد التحليل'}
+            </button>
+          </div>
+        )}
+
         {!rounds.length ? (
           <div className="card">
             <h3>لم تبدأ الجلسة بعد</h3>
@@ -991,9 +1031,9 @@ export default function SessionPage() {
             </button>
           </div>
         ) : view === 'report' ? (
-          <CompatReport title={title} answers={viewAnswers} verdict={verdict?.content ?? null} />
+          <CompatReport title={title} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'merged' ? (
-          <MergedView answers={viewAnswers} verdict={verdict?.content ?? null} />
+          <MergedView answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'compare' ? (
           debateRounds.map((r) => (
             <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs} jobs={jobs}
@@ -1003,15 +1043,15 @@ export default function SessionPage() {
         ) : view === 'chat' ? (
           <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} />
         ) : view === 'branch' ? (
-          <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} />
+          <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'paper' ? (
-          <PaperView title={title} taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} />
+          <PaperView title={title} taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'cards' ? (
           <CardsView answers={viewAnswers} />
         ) : view === 'workspaces' ? (
-          <WorkspacesView answers={viewAnswers} />
+          <WorkspacesView answers={viewAnswers} digest={digest} />
         ) : view === 'arena' ? (
-          <ArenaView answers={viewAnswers} verdict={verdict?.content ?? null} />
+          <ArenaView answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'control' ? (
           <ControlView memberKeys={session.member_keys} answers={viewAnswers} jobs={jobs}
                        roundId={currentRound?.id ?? null} roundIdx={currentRound?.idx ?? 0}
@@ -1019,7 +1059,7 @@ export default function SessionPage() {
                        busy={busy || starting} offline={offlineMode}
                        onNext={() => void nextRound()} onExtra={() => void nextRound()} onFinal={() => void makeReport()} />
         ) : view === 'audio' ? (
-          <AudioView answers={viewAnswers} verdict={verdict?.content ?? null} />
+          <AudioView answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : (
           <div className="card" style={{ marginTop: 12 }}>
             <h3>{viewMeta(view).label}</h3>

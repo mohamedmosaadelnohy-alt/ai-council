@@ -6,10 +6,12 @@ import { Markdown } from '@/lib/md';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { arena } from '@/lib/views';
+import { digestToArena } from '@/lib/digest';
+import type { Digest } from '@/lib/digest';
 import type { ArenaSide, Answer } from '@/lib/views';
 
-export function ArenaView({ answers }: { answers: Answer[]; verdict?: string | null }) {
-  const ar = useMemo(() => arena(answers), [answers]);
+export function ArenaView({ answers, digest }: { answers: Answer[]; verdict?: string | null; digest?: Digest | null }) {
+  const ar = useMemo(() => (digest ? (digestToArena(digest, answers) ?? arena(answers)) : arena(answers)), [answers, digest]);
   const [open, setOpen] = useState<string | null>(null);
 
   if (!ar) {
