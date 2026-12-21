@@ -133,17 +133,21 @@ async function callGemini(model: string, prompt: string) {
 
 /** مرة واحدة عند أول نداء ناجح: نسجّل أسماء الموديلات المتاحة فعليًا (بدون أي مفاتيح) */
 let modelsLogged = false;
-async function logModels() {
-  if (modelsLogged) return;
+let availableModels: string[] | null = null;
+/** ListModels مرة واحدة: بنسجّل الأسماء وبنرجّعها في الرد نفسه عشان تبان من غير الداشبورد */
+async function logModels(): Promise<string[] | null> {
+  if (modelsLogged) return availableModels;
   modelsLogged = true;
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': KEY } });
     const b = await r.json().catch(() => null);
     const names = Array.isArray(b?.models) ? b.models.map((m: any) => String(m?.name ?? '').replace('models/', '')).filter(Boolean) : [];
+    availableModels = names;
     console.log('digest: available models =', names.join(', '));
   } catch (e) {
     console.log('digest: models list failed', String((e as Error)?.message ?? e));
   }
+  return availableModels;
 }
 
 function textOf(body: any): string {
@@ -224,24 +228,34 @@ Deno.serve(async (req) => {
 
     const prompt = buildPrompt(session.task_text ?? '', answers);
     let last: any = null;
+    const tried: any[] = [];
     for (const model of [MODEL, ...FALLBACK_MODELS]) {
       const r = await callGemini(model, prompt);
+      tried.push({ model, status: r.status });
       if (r.status === 200) {
         const txt = textOf(r.body);
         let parsed: any = null;
         try { parsed = JSON.parse(txt); } catch { parsed = null; }
         if (!parsed) { last = { status: 502, model }; continue; }
         const digest = sanitize(parsed);
-        await admin.from('rounds').update({ digest, digest_at: new Date().toISOString(), digest_model: model }).eq('id', target.id);
-        void logModels();
-        return json({ digest, model, cached: false });
+        // الحفظ بصلاحية صاحب الجلسة (RLS: owner_all) — service_role عنده SELECT بس على rounds
+        const upd = await asUser.from('rounds')
+          .update({ digest, digest_at: new Date().toISOString(), digest_model: model })
+          .eq('id', target.id).select('id,digest_model,digest_at').maybeSingle();
+        const available_models = await logModels();
+        return json({
+          digest, model, cached: false, tried, available_models,
+          saved: !upd.error && !!upd.data,
+          save_error: upd.error?.message ?? (upd.data ? null : 'no_row_updated'),
+          saved_row: upd.data ? { id: upd.data.id, model: upd.data.digest_model, at: upd.data.digest_at } : null
+        });
       }
       last = { status: r.status, model, error: r.body?.error?.status ?? r.body?.error?.message ?? '' };
       // 429/500: نجرّب الموديل الاحتياطي، وأي خطأ تاني (مفتاح غلط) يوقف
       if (![429, 500, 503].includes(r.status)) break;
     }
     const quota = last?.status === 429;
-    return json({ error: quota ? 'quota' : 'provider', fallback: true, detail: last ?? null }, quota ? 429 : 502);
+    return json({ error: quota ? 'quota' : 'provider', fallback: true, detail: last ?? null, tried }, quota ? 429 : 502);
   } catch (e) {
     return json({ error: 'server', message: String((e as Error)?.message ?? e), fallback: true }, 500);
   }
