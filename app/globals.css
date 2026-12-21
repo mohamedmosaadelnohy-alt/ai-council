@@ -1138,7 +1138,8 @@ body{background-image:
 .mm-root b{font-size:13.5px;line-height:1.5}
 .mm-root-hint{font-size:10.5px;color:var(--faint);margin-top:2px}
 .mm-tree{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:9px;position:relative;padding-inline-start:20px}
-.mm-tree::before{content:'';position:absolute;inset-inline-start:8px;top:-12px;bottom:26px;width:1.5px;background:var(--line2);border-radius:2px}
+.mm-spine{position:absolute;inset-inline-start:-20px;top:24px;height:calc(100% + 9px);width:1.5px;
+  background:var(--line2);border-radius:2px;pointer-events:none}
 .mm-rootwrap{position:relative}
 .mm-rootwrap::after{content:'';position:absolute;inset-inline-start:8px;bottom:-12px;width:1.5px;height:12px;background:var(--line2);border-radius:2px}
 .mm-node{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--panel)}

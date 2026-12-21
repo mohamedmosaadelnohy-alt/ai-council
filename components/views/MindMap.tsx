@@ -45,14 +45,15 @@ export function MindMap({ taskText, answers, verdict , digest }: { taskText: str
       </div>
 
       <ul className="mm-tree">
-        {answers.map((ans) => {
+        {answers.map((ans, i) => {
           const m = memberByKey(ans.member);
           const on = !!open[ans.member];
           const ls = leaves[ans.member] ?? [];
           const agree = ls.filter((l) => l.kind === 'agree').length;
           const clash = ls.filter((l) => l.kind === 'clash').length;
           return (
-            <li key={ans.member} className={`mm-node${on ? ' on' : ''}`} style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}>
+            <li key={ans.member} className={`mm-node${on ? ' on' : ''}${i === answers.length - 1 ? ' last' : ''}`} style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}>
+              {i < answers.length - 1 ? <span className="mm-spine" aria-hidden /> : null}
               <button className="mm-head" aria-expanded={on} onClick={() => setOpen((o) => ({ ...o, [ans.member]: !o[ans.member] }))}>
                 <span className="mm-logo"><MemberLogo k={ans.member} size={16} /></span>
                 <b>{m?.name ?? ans.member}</b>
