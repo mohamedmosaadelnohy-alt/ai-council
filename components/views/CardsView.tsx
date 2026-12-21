@@ -1,13 +1,12 @@
 'use client';
 /* البطاقات الزجاجية الملونة: كروت أفقية بلون كل عضو، سحب بالإصبع + سابق/تالي. */
 import { useRef, useState } from 'react';
-import { Markdown } from '@/lib/md';
+import { Markdown, cardParts } from '@/lib/md';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
-import { plainText } from '@/lib/views';
 import type { Answer } from '@/lib/views';
 
-const ar = (n: number) => String(n);
+const HEAD_LINE = /^\s*(#{1,6}\s|[-*•]\s|\d+[.)]\s)/;
 
 export function CardsView({ answers }: { answers: Answer[] }) {
   const [i, setI] = useState(0);
@@ -35,13 +34,15 @@ export function CardsView({ answers }: { answers: Answer[] }) {
     <section className="gcards">
       <div className="gcards-top">
         <button className="gcards-nav" aria-label="السابق" onClick={() => go(idx - 1)} disabled={idx === 0}>›</button>
-        <span className="gcards-count">{ar(idx + 1)} / {ar(answers.length)}</span>
+        <span className="gcards-count num" dir="ltr">{idx + 1} / {answers.length}</span>
         <button className="gcards-nav" aria-label="التالي" onClick={() => go(idx + 1)} disabled={idx === answers.length - 1}>‹</button>
       </div>
 
       <div className="gcards-track" ref={track} onScroll={onScroll}>
         {answers.map((x) => {
           const m = memberByKey(x.member);
+          // عنوان بس لو الرد فيه عنوان/بند حقيقي — ممنوع نكرر أول جملة مقصوصة فوق الفقرة
+          const parts = HEAD_LINE.test(x.text || '') ? cardParts(x.text) : null;
           return (
             <article key={x.member} className="gcard" style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}>
               <header className="gcard-h">
@@ -49,8 +50,8 @@ export function CardsView({ answers }: { answers: Answer[] }) {
                 <b>{m?.name ?? x.member}</b>
                 <span className="chip">{m?.tag}</span>
               </header>
-              <p className="gcard-head">{plainText(x.text).slice(0, 96)}</p>
-              <div className="gcard-body"><Markdown className="reply" text={x.text} /></div>
+              {parts?.title ? <p className="gcard-head">{parts.title}</p> : null}
+              <div className="gcard-body"><Markdown className="reply" text={parts?.body || x.text} /></div>
             </article>
           );
         })}

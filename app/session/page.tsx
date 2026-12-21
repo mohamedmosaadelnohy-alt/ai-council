@@ -26,6 +26,10 @@ import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
 import { CardsView } from '@/components/views/CardsView';
 import { WorkspacesView } from '@/components/views/WorkspacesView';
+import { ArenaView } from '@/components/views/ArenaView';
+import { ControlView } from '@/components/views/ControlView';
+import { AudioView } from '@/components/views/AudioView';
+import { SessionStrip } from '@/components/SessionStrip';
 import { readUsage, bumpUsage, viewMeta } from '@/lib/views';
 import type { ViewKey, Answer } from '@/lib/views';
 import * as offline from '@/lib/offline';
@@ -116,65 +120,6 @@ function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
   return (
     <svg {...common}><path d="M12 3.5v16M5 19.5h14M7 8.5h10M7 8.5l-2.6 6h5.2L7 8.5zM17 8.5l-2.6 6h5.2L17 8.5z" /></svg>
-  );
-}
-
-/** شريط المراحل: مشتق من حالة الجلسة الحقيقية */
-function Stepper({ phase }: { phase: number }) {
-  const steps = ['الطرح', 'المناظرة', 'التعديل', 'القرار النهائي'];
-  return (
-    <div className="stepper" aria-label="مراحل الجلسة">
-      {steps.map((s, i) => {
-        const n = i + 1;
-        const state = n < phase ? 'done' : n === phase ? 'now' : 'next';
-        return (
-          <span key={s} className={`step ${state}`}>
-            <span className="step-n">{state === 'done' ? '✓' : state === 'now' ? '◉' : '○'}</span>
-            <span className="step-l">{ar(n)}: {s}</span>
-            {n < steps.length && <span className="step-a">←</span>}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** صف الأفاتارات: إطار مضيء بلون العضو + دوره + حالته الحقيقية */
-function Avatars({ memberKeys, roundMsgs, jobs }: { memberKeys: string[]; roundMsgs: Msg[]; jobs: Job[] }) {
-  return (
-    <div className="avatars" role="list">
-      {memberKeys.map((k) => {
-        const m = memberByKey(k); if (!m) return null;
-        const st = memberState(k, roundMsgs, jobs);
-        return (
-          <div key={k} className="av" role="listitem" style={{ ['--mc' as any]: m.color }}>
-            <span className="av-ring"><MemberLogo k={k} size={22} /></span>
-            <span className="av-n">{tabName(m.name)}</span>
-            <span className="av-r">{m.tag}</span>
-            <span className={`av-s ${st.tone}`}>{st.label}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** مؤشر الاكتمال: رقم حقيقي من الردود، لا نسبة توافق مخترعة */
-function CompletionBar({ answered, total, done, since, nowMs }: { answered: number; total: number; done?: boolean; since?: string | null; nowMs?: number }) {
-  const pct = total ? Math.round((answered / total) * 100) : 0;
-  const elapsed = since ? sinceLabel(since, nowMs ?? Date.now()) : '';
-  return (
-    <div className="consensus">
-      <div className="consensus-t">
-        <span>اكتمال الجولة: {ar(answered)} من {ar(total)}</span>
-        <b className="cpct">{ar(pct)}٪</b>
-        <span className="chip">
-          {pct === 100 || done ? `ردّ ${ar(answered)}/${ar(total)}` : `ردّ ${ar(answered)}/${ar(total)}`}
-          {elapsed ? ` • منذ ${elapsed}` : ''}
-        </span>
-      </div>
-      <div className="cbar"><span style={{ width: `${pct}%` }} /></div>
-    </div>
   );
 }
 
@@ -315,7 +260,7 @@ function RoundStrip({ round, memberKeys, msgs, jobs, currentRoundId, onPaste }: 
         <h3>{round.kind === 'round0' ? 'الطرح الأول — آراء مستقلة' : `الجولة ${ar(round.idx)} — مناظرة`}</h3>
         <span className="chip">{answered}/{n}</span>
         <span style={{ flex: 1 }} />
-        <span className="rnum" aria-label={`العضو ${active + 1} من ${n}`}>{ar(active + 1)}/{ar(n)}</span>
+        <span className="rnum num" dir="ltr" aria-label={`العضو ${active + 1} من ${n}`}>{active + 1} / {n}</span>
       </div>
 
       <div className="rtabs" role="tablist" aria-label="أعضاء الجولة">
@@ -375,36 +320,6 @@ function ThreadView({ rounds, msgs }: { rounds: Round[]; msgs: Msg[] }) {
           </article>
         );
       })}
-    </div>
-  );
-}
-
-/** مواجهة الحسم: عضوان جنبًا إلى جنب في الجولة الحالية */
-function VsView({ round, memberKeys, msgs }: { round: Round | null; memberKeys: string[]; msgs: Msg[] }) {
-  if (!round) return <p className="hint" style={{ marginTop: 12 }}>لم تبدأ الجولة بعد.</p>;
-  const answered = memberKeys.filter((k) => msgs.some((m) => m.round_id === round.id && m.member_key === k));
-  const pair = (answered.length >= 2 ? answered : memberKeys).slice(0, 2);
-  const c1 = memberByKey(pair[0])?.color ?? 'var(--gold)';
-  const c2 = memberByKey(pair[1])?.color ?? 'var(--gold)';
-  return (
-    <div className="vs" style={{ ['--c1' as any]: c1, ['--c2' as any]: c2 }}>
-      {pair.map((k) => {
-        const m = memberByKey(k); if (!m) return null;
-        const msg = msgs.find((x) => x.round_id === round.id && x.member_key === k);
-        return (
-          <div key={k} className="vs-side" style={{ ['--mc' as any]: m.color }}>
-            <div className="vs-h"><span className="gdot" /><b>{m.name}</b><span className="chip">{m.tag}</span></div>
-            {msg ? (
-              <>
-                <p className="vs-title">{headline(plain(msg.content))}</p>
-                <p className="reply" style={{ fontSize: 13.5 }}>{excerpt(plain(msg.content), 240)}</p>
-                <div className="gcard-f"><span>{CONF[msg.confidence ?? ''] ?? '—'}</span><span>•</span><span>{fmt(msg.captured_at)}</span></div>
-              </>
-            ) : <p className="hint">بانتظار الرد.</p>}
-          </div>
-        );
-      })}
-      {pair.length === 2 && <span className="vs-badge" aria-hidden>VS</span>}
     </div>
   );
 }
@@ -544,7 +459,6 @@ export default function SessionPage() {
   const [titleBusy, setTitleBusy] = useState(false);
   const [netOffline, setNetOffline] = useState(false);
   const [fromCache, setFromCache] = useState(false);
-  const [focusMember, setFocusMember] = useState<string | null>(null);
   const offlineMode = netOffline || fromCache;
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
@@ -885,20 +799,6 @@ export default function SessionPage() {
     } catch { return false; }
   }
 
-  /** تنقّل سريع بين الأعضاء: التبويبات أو السابق/التالي — والسحب شغال زي ما هو */
-  function jumpToMember(key: string) {
-    setFocusMember(key);
-    const el = document.getElementById(`gcard-${key}`) ?? document.querySelector(`.gcard[data-member="${key}"]`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-  function stepMember(dir: -1 | 1) {
-    if (!session) return;
-    const keys = session.member_keys;
-    const i = focusMember ? keys.indexOf(focusMember) : -1;
-    const next = keys[(i + dir + keys.length) % keys.length];
-    jumpToMember(next);
-  }
-
   /** تعديل العنوان بإيد محمد: بنعلّمه title_manual عشان مفيش تغيير تلقائي بعد كده */
   async function saveTitle() {
     if (!session) return;
@@ -1037,31 +937,17 @@ export default function SessionPage() {
           <div className="sb-right">
             <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
             <div className="sb-sub">{viewMeta(view).label} • {title}</div>
+            <div className="sb-meta">
+              <span>{session.status === 'draft' ? 'مسودة' : session.status === 'done' ? 'مكتملة' : 'جارية'}</span>
+              <span>· <b className="num" dir="ltr">{session.rounds}</b> جولات</span>
+              <span>· <b className="num" dir="ltr">{session.member_keys.length}</b> أعضاء</span>
+              {session.started_at && <span>· بدأت {fmt(session.started_at)}</span>}
+            </div>
           </div>
           <div className="sb-left">
-            <div className="zoomctl">
-              <button onClick={() => applyLook(theme, zoom === 'lg' ? 'md' : 'sm')} aria-label="تصغير الخط">أ−</button>
-              <button onClick={() => applyLook(theme, zoom === 'sm' ? 'md' : 'lg')} aria-label="تكبير الخط">أ+</button>
-            </div>
-            <button className="themebtn" aria-label="تبديل المظهر" onClick={() => applyLook(theme === 'dark' ? 'warm' : 'dark', zoom)}>
-              <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
-              <span className="tlabel">{theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'}</span> <span className="sw">⇄</span>
-            </button>
             <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={14} /></button>
-            <LockButton sessionId={session.id} priv={priv} inVault={inVault}
-                        onToggleIncognito={() => void toggleIncognito()}
-                        onToggleNeutral={toggleNeutral}
-                        onMoveToVault={() => void moveToVault()}
-                        onRestoreFromVault={() => void restoreFromVault()} />
           </div>
         </section>
-
-        <div className="metarow">
-          <span className="chip gold">{ar(session.rounds)} جولات</span>
-          <span className="chip">{ar(session.member_keys.length)} أعضاء</span>
-          <span className="chip">{session.status === 'draft' ? 'مسودة' : session.status === 'done' ? 'مكتملة' : 'جارية'}</span>
-          {session.started_at && <span className="chip">بدأت {fmt(session.started_at)}</span>}
-        </div>
 
         {(priv.incognito || priv.neutral || inVault) && (
           <div className="badgebar">
@@ -1076,27 +962,12 @@ export default function SessionPage() {
           </div>
         )}
 
-        <Stepper phase={phase} />
-
-        <Avatars memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs} />
-        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} done={session.status === 'done'}
-                       since={currentRound?.started_at ?? null} nowMs={nowTick} />
-
-        <div className="membernav" role="group" aria-label="تنقّل بين الأعضاء">
-          <button type="button" className="mn-arrow" onClick={() => stepMember(-1)} aria-label="العضو السابق">‹</button>
-          <div className="mn-tabs">
-            {session.member_keys.map((k) => {
-              const m = memberByKey(k);
-              const has = answersInRound.has(k);
-              return (
-                <button key={k} type="button" className={`mn-tab${focusMember === k ? ' on' : ''}${has ? ' has' : ''}`}
-                        style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}
-                        onClick={() => jumpToMember(k)}>{m?.name ?? k}</button>
-              );
-            })}
-          </div>
-          <button type="button" className="mn-arrow" onClick={() => stepMember(1)} aria-label="العضو التالي">›</button>
-        </div>
+        <SessionStrip memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs}
+                      roundId={currentRound?.id ?? null}
+                      answered={answersInRound.size} total={session.member_keys.length}
+                      phase={phase} done={session.status === 'done'}
+                      since={currentRound?.started_at ?? null} nowMs={nowTick}
+                      showAvatars={view !== 'merged'} />
 
         <ViewSwitcher view={view} onChange={switchView} usage={usage} />
 
@@ -1129,7 +1000,15 @@ export default function SessionPage() {
         ) : view === 'workspaces' ? (
           <WorkspacesView answers={viewAnswers} />
         ) : view === 'arena' ? (
-          <VsView round={currentRound} memberKeys={session.member_keys} msgs={msgs} />
+          <ArenaView answers={viewAnswers} verdict={verdict?.content ?? null} />
+        ) : view === 'control' ? (
+          <ControlView memberKeys={session.member_keys} answers={viewAnswers} jobs={jobs}
+                       roundId={currentRound?.id ?? null} roundIdx={currentRound?.idx ?? 0}
+                       roundsTotal={session.rounds} decided={decided} canNext={canNext} canFinal={canFinal}
+                       busy={busy || starting} offline={offlineMode}
+                       onNext={() => void nextRound()} onExtra={() => void nextRound()} onFinal={() => void makeReport()} />
+        ) : view === 'audio' ? (
+          <AudioView answers={viewAnswers} verdict={verdict?.content ?? null} />
         ) : (
           <div className="card" style={{ marginTop: 12 }}>
             <h3>{viewMeta(view).label}</h3>
@@ -1179,6 +1058,15 @@ export default function SessionPage() {
               </div>
               <span className="hint">أي تعديل هنا يمنع أي تغيير تلقائي للعنوان بعد كده.</span>
             </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)', marginInlineEnd: 4 }}>المظهر</span>
+              <button className="btn small" aria-pressed={theme === 'dark'} onClick={() => applyLook('dark', zoom)}>زجاجي فخم</button>
+              <button className="btn small" aria-pressed={theme === 'warm'} onClick={() => applyLook('warm', zoom)}>ورقي دافئ</button>
+              <span style={{ flex: 1 }} />
+              <button className="btn small" aria-label="تصغير الخط" onClick={() => applyLook(theme, zoom === 'lg' ? 'md' : 'sm')}>أ−</button>
+              <button className="btn small" aria-pressed={zoom === 'md'} onClick={() => applyLook(theme, 'md')}>عادي</button>
+              <button className="btn small" aria-label="تكبير الخط" onClick={() => applyLook(theme, zoom === 'sm' ? 'md' : 'lg')}>أ+</button>
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>اعتماد المرفقات تلقائيًا</span>
               <button className={`btn small${session.auto_approve ? ' primary' : ''}`} disabled={offlineMode || busy}

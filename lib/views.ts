@@ -18,8 +18,8 @@ export const VIEW_META: ViewMeta[] = [
   { key: 'cards', label: 'البطاقات الزجاجية', short: 'البطاقات', ready: true },
   { key: 'arena', label: 'أرينا الحسم', short: 'الأرينا', ready: true },
   { key: 'branch', label: 'الخريطة الذهنية', short: 'الخريطة', ready: true },
-  { key: 'audio', label: 'مسرح الصوت', short: 'الصوت', ready: false },
-  { key: 'control', label: 'مركز التحكم', short: 'التحكم', ready: false },
+  { key: 'audio', label: 'مسرح الصوت', short: 'الصوت', ready: true },
+  { key: 'control', label: 'مركز التحكم', short: 'التحكم', ready: true },
   { key: 'workspaces', label: 'مساحات العمل', short: 'المساحات', ready: true }
 ];
 
@@ -42,13 +42,19 @@ export function bumpUsage(k: ViewKey) {
   } catch { /* ignore */ }
 }
 
-/** أعلى ٤ واجهات استخدامًا (والمتبقي بترتيب افتراضي معقول) */
-export function topViews(usage: Partial<Record<ViewKey, number>>, n = 4): ViewKey[] {
+/** أعلى ٤ واجهات استخدامًا (والمتبقي بترتيب افتراضي معقول).
+    الواجهة المفتوحة حاليًا بتفضل ظاهرة في الشريط دايمًا، وإلا الأربع يزحمونها. */
+export function topViews(usage: Partial<Record<ViewKey, number>>, n = 4, current?: ViewKey): ViewKey[] {
   const ready = VIEW_META.filter((v) => v.ready).map((v) => v.key);
   const ranked = [...ready].sort((a, b) => (usage[b] ?? 0) - (usage[a] ?? 0));
   const used = ranked.filter((k) => (usage[k] ?? 0) > 0);
   const rest = DEFAULT_ORDER.filter((k) => !used.includes(k));
-  return [...used, ...rest].slice(0, n);
+  const list = [...used, ...rest];
+  const head = list.slice(0, n);
+  if (current && ready.includes(current) && !head.includes(current)) {
+    return [...list.filter((k) => k !== current).slice(0, n - 1), current];
+  }
+  return head;
 }
 
 /* ---------------- تحليل الردود ---------------- */
@@ -218,4 +224,180 @@ export function reportToText(title: string, a: Analysis, names: Record<string, s
   }
   L.push('', 'الخطوة الجاهزة:', a.nextStep || '—');
   return L.join('\n');
+}
+
+/* ---------------- الأرينا: أقوى رأيين مختلفين + ترجيح محلي ---------------- */
+
+const EVID = /(مصدر|مصادر|بيانات|دراسة|تقرير|إحصاء|رقم|أرقام|نسبة|%|تكلفة|ميزانية|سعر|جنيه|دولار|ساعة|ساعات|أسبوع|شهر)/;
+const ACT = /(نبدأ|نبدا|ابدأ|الخطوة|مقترحي|أنصح|انصح|التوصية|القرار|سنبدأ|نختار|نركّز|نركز|خطة|ننشر|نجرب|نقيس|سننشر|سنقيس|نلتزم)/;
+
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const digitsIn = (s: string) => (s.match(/[0-9٠-٩]/g) ?? []).length;
+
+export type ArenaPart = { label: string; value: number; weight: number };
+export type ArenaSide = { member: string; stance: string; points: string[]; parts: ArenaPart[]; score: number; text: string };
+export type Arena = {
+  a: ArenaSide; b: ArenaSide;
+  pivot: string; pivotA: string; pivotB: string; pivotTerms: string[];
+  winner: string | null; margin: number; converged: boolean;
+};
+
+/** قوة الرد: عدد النقاط + الدليل والأرقام + البدائل العملية (مفيش أي طلب سيرفر) */
+function strength(text: string): number {
+  const s = sentences(text);
+  const flat = plainText(text);
+  return 0.35 * clamp01(s.length / 6) + 0.3 * clamp01(s.filter((x) => EVID.test(x)).length / 3)
+    + 0.2 * clamp01(digitsIn(flat) / 4) + 0.15 * clamp01(s.filter((x) => ACT.test(x)).length / 2);
+}
+
+/** أهم ٣ نقاط في الطرف: الأبعد عن كلام الخصم والأوضح دليلًا */
+function sidePoints(mine: string[], other: string[]): string[] {
+  const otherT = other.map((x) => tokens(x));
+  const scored = mine.map((s) => {
+    const t = tokens(s);
+    const sim = otherT.length ? Math.max(...otherT.map((o) => jaccard(t, o))) : 0;
+    const bonus = (EVID.test(s) ? 0.15 : 0) + (ACT.test(s) ? 0.12 : 0) + (digitsIn(s) ? 0.1 : 0);
+    const len = s.length >= 30 && s.length <= 150 ? 0.1 : 0;
+    return { s, v: 1 - sim + bonus + len };
+  }).sort((x, y) => y.v - x.v);
+  const out: string[] = [];
+  for (const it of scored) {
+    if (out.some((x) => x.includes(it.s) || it.s.includes(x))) continue;
+    out.push(it.s);
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+const GENERIC = new Set(['أنصح', 'انصح', 'أرى', 'أري', 'أفضل', 'الأفضل', 'مقترحي', 'أتفق', 'اتفق', 'أختلف', 'اختلف',
+  'لازم', 'نبدأ', 'نبدا', 'الخطوة', 'ممكن', 'كذلك', 'لأن', 'لان', 'أساس', 'أهم', 'أهمية', 'شيء', 'حاجة', 'أكثر', 'اكثر',
+  'أقل', 'اقل', 'نفس', 'كمان', 'برضه', 'يعني', 'لذلك', 'لكن']);
+
+/** الكلمات المشتركة بين الطرفين = محور الخلاف (بدون الأفعال العامة) */
+function sharedTerms(a: string[], b: string[], n = 3): string[] {
+  const B = new Set(b);
+  const count = new Map<string, number>();
+  for (const w of a) {
+    if (!B.has(w) || w.length <= 3 || GENERIC.has(w)) continue;
+    count.set(w, (count.get(w) ?? 0) + 1);
+  }
+  for (const w of b) if (count.has(w)) count.set(w, (count.get(w) ?? 0) + 1);
+  return [...count.entries()].sort((x, y) => y[1] - x[1]).map(([w]) => w).slice(0, n);
+}
+
+/** ترجيح محلي لكل طرف: ٤ أوزان ظاهرة للمستخدم */
+function sideScore(member: string, text: string, all: Answer[], maxPoints: number): { parts: ArenaPart[]; score: number } {
+  const s = sentences(text);
+  const mine = tokens(text);
+  const others = all.filter((x) => x.member !== member);
+  // الدعم: متوسط أقرب جملة عند كل عضو تاني لجمل الطرف ده (تقدير متدرّج، مش 0/100)
+  const mineItems = s.map((x) => tokens(x));
+  const sims = others.map((o) => {
+    const theirs = sentences(o.text).map((x) => tokens(x));
+    let best = 0;
+    for (const mt of mineItems) for (const ot of theirs) { const j = jaccard(mt, ot); if (j > best) best = j; }
+    return best;
+  });
+  const support = sims.length ? sims.reduce((x, y) => x + y, 0) / sims.length : 0;
+  const evid = s.filter((x) => EVID.test(x)).length;
+  const act = s.filter((x) => ACT.test(x)).length;
+  const parts: ArenaPart[] = [
+    { label: 'دعم الأعضاء الآخرين', value: Math.round(clamp01(support / 0.25) * 100), weight: 35 },
+    { label: 'الدليل والأرقام', value: Math.round(clamp01((evid + digitsIn(plainText(text)) / 2) / 4) * 100), weight: 30 },
+    { label: 'تغطية النقاط', value: Math.round(clamp01(s.length / Math.max(1, maxPoints)) * 100), weight: 20 },
+    { label: 'بدائل عملية', value: Math.round(clamp01(act / 2) * 100), weight: 15 }
+  ];
+  const score = Math.round(parts.reduce((acc, p) => acc + (p.value * p.weight) / 100, 0));
+  return { parts, score };
+}
+
+export function arena(answers: Answer[]): Arena | null {
+  const usable = answers.filter((a) => plainText(a.text).split(/\s+/).filter(Boolean).length >= 8);
+  if (usable.length < 2) return null;
+  const tk = usable.map((a) => tokens(a.text));
+
+  let best: { i: number; j: number; v: number; div: number } | null = null;
+  for (let i = 0; i < usable.length; i++) {
+    for (let j = i + 1; j < usable.length; j++) {
+      const div = 1 - jaccard(tk[i], tk[j]);
+      const v = div * (0.6 + strength(usable[i].text) + strength(usable[j].text));
+      if (!best || v > best.v) best = { i, j, v, div };
+    }
+  }
+  if (!best) return null;
+  const A = usable[best.i]; const B = usable[best.j];
+  const sa = sentences(A.text); const sb = sentences(B.text);
+  const pointsA = sidePoints(sa, sb); const pointsB = sidePoints(sb, sa);
+  const maxPoints = Math.max(sa.length, sb.length);
+
+  const scoredA = sideScore(A.member, A.text, usable, maxPoints);
+  const scoredB = sideScore(B.member, B.text, usable, maxPoints);
+  const margin = Math.abs(scoredA.score - scoredB.score);
+  const winner = margin >= 4 ? (scoredA.score > scoredB.score ? A.member : B.member) : null;
+
+  // نقطة الحسم: أولوية لخلاف صريح يخص الطرفين، وإلا أوضح جملة مشتركة بينهم
+  let pivot = ''; let pivotA = ''; let pivotB = '';
+  const clash = analyze(usable).clashes.find((c) => {
+    const ms = c.sides.map((x) => x.member);
+    return ms.includes(A.member) && ms.includes(B.member);
+  });
+  if (clash) {
+    pivot = clash.topic;
+    pivotA = clash.sides.find((x) => x.member === A.member)?.text ?? '';
+    pivotB = clash.sides.find((x) => x.member === B.member)?.text ?? '';
+  } else {
+    let bestPair = -1;
+    for (const x of sa) for (const y of sb) {
+      const sc = jaccard(tokens(x), tokens(y));
+      if (sc > bestPair) { bestPair = sc; pivotA = x; pivotB = y; }
+    }
+    const terms = sharedTerms(tokens(A.text), tokens(B.text));
+    pivot = terms.length ? `محور الخلاف: ${terms.join(' · ')}` : (pivotA || pointsA[0] || '');
+    if (bestPair < 0.08) pivotB = '';
+  }
+  if (!pivot) pivot = pointsA[0] ?? '';
+
+  return {
+    a: { member: A.member, stance: pointsA[0] ?? '', points: pointsA.slice(1), parts: scoredA.parts, score: scoredA.score, text: A.text },
+    b: { member: B.member, stance: pointsB[0] ?? '', points: pointsB.slice(1), parts: scoredB.parts, score: scoredB.score, text: B.text },
+    pivot, pivotA, pivotB, pivotTerms: sharedTerms(tokens(A.text), tokens(B.text)),
+    winner, margin, converged: best.div < 0.45
+  };
+}
+
+/* ---------------- نسبة التوافق (تقدير محلي من نص الردود) ---------------- */
+
+export type Compat = { pct: number; shared: number; total: number; sim: number; members: number };
+
+export function compat(answers: Answer[]): Compat {
+  const usable = answers.filter((a) => plainText(a.text).trim().length > 0);
+  if (usable.length < 2) return { pct: usable.length ? 100 : 0, shared: 0, total: 0, sim: 0, members: usable.length };
+  const per = usable.map((a) => ({ member: a.member, items: sentences(a.text).map((s) => tokens(s)) }));
+  let total = 0; let shared = 0;
+  for (const p of per) {
+    for (const it of p.items) {
+      total++;
+      if (per.some((q) => q.member !== p.member && q.items.some((o) => jaccard(it, o) >= 0.4))) shared++;
+    }
+  }
+  let sum = 0; let n = 0;
+  for (let i = 0; i < usable.length; i++) {
+    for (let j = i + 1; j < usable.length; j++) { sum += jaccard(tokens(usable[i].text), tokens(usable[j].text)); n++; }
+  }
+  const sim = n ? sum / n : 0;
+  const coverage = total ? shared / total : 0;
+  const pct = Math.round(100 * (0.7 * coverage + 0.3 * clamp01(sim / 0.35)));
+  return { pct: Math.max(0, Math.min(100, pct)), shared, total, sim, members: usable.length };
+}
+
+/* ---------------- نص الملخص لمسرح الصوت ---------------- */
+
+export function summaryText(answers: Answer[], names: Record<string, string>, verdict?: string | null): string[] {
+  const a = analyze(answers, verdict);
+  const out: string[] = [];
+  if (a.agreements.length) out.push('المتفق عليه: ' + a.agreements.slice(0, 3).map((p) => p.text).join(' — '));
+  if (a.clashes.length) out.push('نقاط الخلاف: ' + a.clashes.slice(0, 2).map((c) => c.topic).join(' — '));
+  if (a.warnings.length) out.push('تحذيرات: ' + a.warnings.slice(0, 2).map((w) => `${names[w.member] ?? w.member}: ${w.text}`).join(' — '));
+  if (a.nextStep) out.push('الخطوة الجاهزة: ' + a.nextStep);
+  return out.length ? out : ['لسه مفيش ردود كفاية لتلخيصها.'];
 }

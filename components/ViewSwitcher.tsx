@@ -1,12 +1,12 @@
 'use client';
 /* شريط تبديل الواجهات: ٤ واجهات (الأكثر استخدامًا فعليًا) + «المزيد» بيفرد كل الواجهات.
-   التبديل محلي فوري، والعدّاد على الجهاز. */
+   التبديل محلي فوري، والعدّاد على الجهاز. الشريط مضغوط عشان الأربع + «المزيد» يركبوا على ٣٦٠px. */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { VIEW_META, viewMeta, topViews } from '@/lib/views';
 import type { ViewKey } from '@/lib/views';
 
-const ar = (n: number) => String(n);
+const num = (n: number) => String(n);
 
 export function ViewSwitcher({ view, onChange, usage }: {
   view: ViewKey;
@@ -15,12 +15,8 @@ export function ViewSwitcher({ view, onChange, usage }: {
 }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-    try { setCollapsed(localStorage.getItem('ai-council-vbar-collapsed') === '1'); } catch { /* ignore */ }
-  }, []);
+  useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -29,20 +25,11 @@ export function ViewSwitcher({ view, onChange, usage }: {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const top = topViews(usage, 4);
-  const current = viewMeta(view);
+  const top = topViews(usage, 4, view);
 
   function pick(k: ViewKey) {
     onChange(k);
     setOpen(false);
-  }
-
-  function toggleCollapsed() {
-    setCollapsed((v) => {
-      const next = !v;
-      try { localStorage.setItem('ai-council-vbar-collapsed', next ? '1' : '0'); } catch { /* ignore */ }
-      return next;
-    });
   }
 
   const sheet = (
@@ -51,7 +38,7 @@ export function ViewSwitcher({ view, onChange, usage }: {
       <div className="vmore">
         <div className="vmore-h">
           <b>كل الواجهات</b>
-          <span className="chip">{ar(VIEW_META.length)}</span>
+          <span className="chip num" dir="ltr">{VIEW_META.length}</span>
           <span style={{ flex: 1 }} />
           <button className="sdrawer-x" aria-label="إغلاق" onClick={() => setOpen(false)}>✕</button>
         </div>
@@ -63,7 +50,7 @@ export function ViewSwitcher({ view, onChange, usage }: {
               <button key={v.key} className={`vmore-item${on ? ' on' : ''}${v.ready ? '' : ' soon'}`}
                       disabled={!v.ready} onClick={() => pick(v.key)}>
                 <b>{v.label}</b>
-                <span>{v.ready ? (n > 0 ? `استُخدمت ${ar(n)} مرة` : 'لسه ما اتستخدمتش') : 'قريبًا في نفس الدفعة'}</span>
+                <span>{v.ready ? (n > 0 ? `استُخدمت ${num(n)} مرة` : 'لسه ما اتستخدمتش') : 'قريبًا في نفس الدفعة'}</span>
                 {on && <span className="vmore-on" aria-hidden>◉</span>}
               </button>
             );
@@ -75,7 +62,7 @@ export function ViewSwitcher({ view, onChange, usage }: {
 
   return (
     <>
-      <div className={`vbar${collapsed ? ' compact' : ''}`} role="tablist" aria-label="شكل العرض">
+      <div className="vbar compact" role="tablist" aria-label="شكل العرض">
         <div className="vbar-tabs">
           {top.map((k) => {
             const v = viewMeta(k);
@@ -86,13 +73,8 @@ export function ViewSwitcher({ view, onChange, usage }: {
             );
           })}
         </div>
-        <button className={`vbar-more${collapsed ? ' icon' : ''}`} aria-haspopup="dialog"
-                aria-label="كل الواجهات" title="كل الواجهات" onClick={() => setOpen(true)}>
-          {collapsed ? '▾' : <>المزيد <span aria-hidden>▾</span></>}
-        </button>
-        <button className="vbar-toggle" aria-label={collapsed ? 'توسيع شريط الواجهات' : 'طي شريط الواجهات'} onClick={toggleCollapsed}>
-          {collapsed ? '‹' : '›'}
-        </button>
+        <button className="vbar-more" aria-haspopup="dialog" aria-label="كل الواجهات"
+                title="كل الواجهات" onClick={() => setOpen(true)}>المزيد <span aria-hidden>▾</span></button>
       </div>
       {open && mounted && createPortal(sheet, document.body)}
     </>
