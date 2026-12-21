@@ -1011,7 +1011,7 @@ export default function SessionPage() {
     <>
       <header className="topbar no-print">
         <div className="wrap topbar-in">
-          <div className="brand"><div className="crest">م</div>{demo && <span className="demo-badge">معاينة محلية</span>}</div>
+          <div className="brand"><span className="crest crest-logo"><img src="/icon-192.png?v=3" alt="المجلس" /></span>{demo && <span className="demo-badge">معاينة محلية</span>}</div>
           <Link className="btn small ghost" href="/">رجوع</Link>
           <AccountMenu email={null} demo={demo} onSignOut={async () => {
             if (demo) { window.location.href = '/'; return; }

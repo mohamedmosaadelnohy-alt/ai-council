@@ -400,7 +400,7 @@ export default function Page() {
         )}
 
         <section className="home-hero">
-          <div className="home-mark" aria-hidden>م</div>
+          <div className="home-mark" aria-hidden><img src="/notif-icon-192.png" alt="" /></div>
           <h2>بماذا نبدأ؟</h2>
           <p>اكتب طلبك مرة واحدة، والمجلس يوزّعه على الأعضاء ويجمع الحسم.</p>
           <div className="nc-members">

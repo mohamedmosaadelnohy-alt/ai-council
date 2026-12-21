@@ -1071,8 +1071,9 @@ body{background-image:
 /* ---------- الرئيسية الجديدة: زي شات فاضي + خانة كتابة تحت ---------- */
 .home{display:flex;flex-direction:column;min-height:calc(100dvh - 58px)}
 .home-hero{margin:auto 0;text-align:center;padding:26px 6px 18px}
-.home-mark{width:56px;height:56px;border-radius:18px;margin:0 auto 14px;display:grid;place-items:center;
-  color:var(--gold);font-weight:800;font-size:24px;background:var(--goldbg);border:1px solid rgba(226,181,103,.35)}
+.home-mark{width:64px;height:64px;border-radius:20px;margin:0 auto 14px;overflow:hidden;
+  border:1px solid rgba(226,181,103,.35);background:var(--goldbg)}
+.home-mark img{width:100%;height:100%;object-fit:cover;display:block}
 .home-hero h2{font-size:clamp(20px,4.6vw,26px);margin-bottom:6px}
 .home-hero p{color:var(--muted);font-size:13px;max-width:44ch;margin:0 auto 14px}
 .home-hero .nc-members{justify-content:center;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -1089,7 +1090,7 @@ body{background-image:
 .sp .searchbar .input{flex:1}
 .sp .folderbar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .sp .folderbar::-webkit-scrollbar{display:none}
-.slist{display:flex;flex-direction:column;gap:6px;max-height:46dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.slist{display:flex;flex-direction:column;gap:6px;max-height:38dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-inline-end:2px}
 .srow{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 9px;background:var(--panel2)}
 .srow-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .srow-main b{font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1160,3 +1161,9 @@ body{background-image:
 .mm-legend{display:flex;gap:12px;margin-top:10px;font-size:11px;color:var(--faint)}
 .mm-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:4px}
 .mm-d.agree{background:#10B981}.mm-d.clash{background:#f2695f}.mm-d.plain{background:var(--faint)}
+
+/* الشريط المطوي: ٤ أزرار سريعة + ▾ في سطر واحد */
+.vbar.compact{padding:4px;gap:4px}
+.vbar.compact .vbar-tab{padding:5px 8px;font-size:11.5px}
+.vbar.compact .vbar-more{padding:5px 8px;font-size:12px;line-height:1}
+.vbar-more.icon{min-width:30px;display:grid;place-items:center}
