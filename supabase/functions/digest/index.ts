@@ -13,7 +13,8 @@ const json = (body: unknown, status = 200) =>
 
 const KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 const MODEL = Deno.env.get('DIGEST_MODEL') ?? 'gemini-3.5-flash-lite';
-const FALLBACK_MODELS = (Deno.env.get('DIGEST_FALLBACK_MODELS') ?? 'gemini-3.1-flash-lite,gemini-helium')
+// أسماء متحققة من وثائق جوجل بس (helium مش متأكد منه، فمش في السلسلة)
+const FALLBACK_MODELS = (Deno.env.get('DIGEST_FALLBACK_MODELS') ?? 'gemini-3.1-flash-lite')
   .split(',').map((s) => s.trim()).filter(Boolean);
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -130,6 +131,21 @@ async function callGemini(model: string, prompt: string) {
   return { status: r.status, body };
 }
 
+/** مرة واحدة عند أول نداء ناجح: نسجّل أسماء الموديلات المتاحة فعليًا (بدون أي مفاتيح) */
+let modelsLogged = false;
+async function logModels() {
+  if (modelsLogged) return;
+  modelsLogged = true;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': KEY } });
+    const b = await r.json().catch(() => null);
+    const names = Array.isArray(b?.models) ? b.models.map((m: any) => String(m?.name ?? '').replace('models/', '')).filter(Boolean) : [];
+    console.log('digest: available models =', names.join(', '));
+  } catch (e) {
+    console.log('digest: models list failed', String((e as Error)?.message ?? e));
+  }
+}
+
 function textOf(body: any): string {
   const parts = body?.candidates?.[0]?.content?.parts;
   if (Array.isArray(parts)) return parts.map((p: any) => p?.text ?? '').join('');
@@ -217,6 +233,7 @@ Deno.serve(async (req) => {
         if (!parsed) { last = { status: 502, model }; continue; }
         const digest = sanitize(parsed);
         await admin.from('rounds').update({ digest, digest_at: new Date().toISOString(), digest_model: model }).eq('id', target.id);
+        void logModels();
         return json({ digest, model, cached: false });
       }
       last = { status: r.status, model, error: r.body?.error?.status ?? r.body?.error?.message ?? '' };
