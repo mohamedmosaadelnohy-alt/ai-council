@@ -1721,7 +1721,7 @@ body{background-image:
 
 /* وضع الشات مقفول على ارتفاع الشاشة الفعلي: هيدر ثابت فوق + خانة كتابة ثابتة تحت + سكرول جوه الرسائل */
 html.chat-lock, html.chat-lock body{height:100%;overflow:hidden}
-.chatmode{height:calc(var(--vvh, 100dvh) - 52px);display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.chatmode{height:calc(var(--vvh, 100dvh) - var(--headh, 52px));display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .chatmode .tg{height:100%;min-height:0;display:flex;flex-direction:column;margin:0;gap:0}
 .chatmode .tg-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 0 8px}
 .chatmode .tg-composer{position:static;margin-top:0;flex:0 0 auto;border-radius:14px 14px 0 0;

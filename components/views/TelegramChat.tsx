@@ -156,6 +156,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return () => { alive = false; };
   }, [storeKey, sessionId]);
 
+  // ارتفاع الهيدر الحقيقي (بيتغيّر مع طول العنوان)
+  useEffect(() => {
+    const head = document.querySelector('.chathead') as HTMLElement | null;
+    const root = document.documentElement;
+    const set = () => { if (head) root.style.setProperty('--headh', head.offsetHeight + 'px'); };
+    set();
+    let ro: ResizeObserver | null = null;
+    if (head && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(set); ro.observe(head); }
+    return () => { if (ro) ro.disconnect(); root.style.removeProperty('--headh'); };
+  }, []);
+
   // ارتفاع الشاشة الفعلي (مع الكيبورد على أندرويد)
   useEffect(() => {
     const vv = (window as any).visualViewport as VisualViewport | undefined;
@@ -173,6 +184,13 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const posKey = `ai-council-chatpos-${sessionId}`;
   const restored = useRef(false);
   const wantBottom = useRef(false);
+
+  const scrollRaf = useRef(0);
+  const queueSave = () => {
+    if (scrollRaf.current) return;
+    scrollRaf.current = window.requestAnimationFrame(() => { scrollRaf.current = 0; savePosRef.current?.(); });
+  };
+  const savePosRef = useRef<null | (() => void)>(null);
 
   useEffect(() => {
     let raf = 0;
@@ -194,6 +212,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       setJump({ up: y > 200, down: h - y > 320 });
     };
     const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(save); };
+    savePosRef.current = save;
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
@@ -205,6 +224,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       window.removeEventListener('pagehide', save);
       document.removeEventListener('visibilitychange', save);
       if (raf) window.cancelAnimationFrame(raf);
+      if (scrollRaf.current) window.cancelAnimationFrame(scrollRaf.current);
     };
   }, [posKey]);
 
@@ -474,7 +494,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
 
   return (
     <div className="tg">
-      <div className="tg-scroll" ref={scrollRef}>
+      <div className="tg-scroll" ref={scrollRef} onScroll={queueSave}>
         {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد */}
         <div className="tg-me tg-open" id={`tg-open`}>
           <div className="tg-me-b">
