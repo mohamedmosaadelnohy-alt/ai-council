@@ -1616,3 +1616,11 @@ body{background-image:
 .tree-svg{width:100%;height:auto;transform-origin:50% 40%;will-change:transform}
 .tree-stage:fullscreen{background:#0a0906;height:100vh;align-content:center}
 .tree-stage:fullscreen .tree-svg{width:auto;max-height:96vh}
+
+/* ---------- طبقة صورة الشجرة (plug-in، متوقفة لحد ما الصور توصل) ---------- */
+.tree-img-stage{position:relative;border-radius:18px;overflow:hidden;background:#0b0a07}
+.tree-hotspot{position:absolute;transform:translate(-50%,-50%);max-width:96px;padding:4px 9px;border-radius:999px;
+  border:1px solid rgba(226,181,103,.5);background:rgba(12,11,8,.82);color:#efe6d2;font-size:11px;line-height:1.35;
+  text-align:center;backdrop-filter:none;will-change:transform}
+.tree-hotspot:active{transform:translate(-50%,-50%) scale(.96)}
+@media(prefers-reduced-motion:reduce){.tree-bird-path circle{display:none}}
