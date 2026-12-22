@@ -25,6 +25,7 @@ import { TelegramChat } from '@/components/views/TelegramChat';
 import { ViewBoundary } from '@/components/ViewBoundary';
 import { CompareView } from '@/components/views/CompareView';
 import { buildBackup, downloadBackup } from '@/lib/backup';
+import { playReplyChime, soundEnabled, setSoundEnabled } from '@/lib/notifSound';
 import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
 import { CardsView } from '@/components/views/CardsView';
@@ -446,6 +447,7 @@ export default function SessionPage() {
   const [session, setSession] = useState<SessionRow | null>(null);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const answersSeen = useRef<number>(-1);
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [report, setReport] = useState<string | null>(null);
@@ -468,6 +470,7 @@ export default function SessionPage() {
   const [guideText, setGuideText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleBusy, setTitleBusy] = useState(false);
   const [netOffline, setNetOffline] = useState(false);
@@ -503,6 +506,7 @@ export default function SessionPage() {
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
     if (q) setPriv(vault.getPriv(q));
+    setSoundOn(soundEnabled());
     setTheme((localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark');
     setZoom((localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md');
     // وصول من مشاركة أندرويد: نظّف الـquery، والنص يتطبق بعد ما الجلسة تتحمّل
@@ -1143,6 +1147,10 @@ export default function SessionPage() {
           <section className={`settings-body card${settingsClosing ? ' closing' : ''}`} style={{ marginTop: 14 }}>
             <div className="settings-top">
               <b>إعدادات الجلسة</b>
+              <button className="btn small" aria-pressed={soundOn}
+                      onClick={() => { const v = !soundOn; setSoundOn(v); setSoundEnabled(v); if (v) playReplyChime(); }}>
+                صوت الردود: {soundOn ? 'مفعّل' : 'مقفول'}
+              </button>
               <button className="btn small ghost" onClick={() => {
                 try { downloadBackup(buildBackup(session, rounds, msgs, atts)); say('نزّلنا نسخة JSON للجلسة.', 'ok'); }
                 catch { say('تعذر تصدير النسخة.', 'err'); }
