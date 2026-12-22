@@ -1451,4 +1451,6 @@ button,a,[role="button"],input,select,textarea,label,summary,
    وبتتثبت على الشاشة طول ما إنت في الشات. في الـbaseline الحالي main بتتحسب كأنها حاوية
    سكرول (overflow:hidden/auto)، فالـsticky بتاع الخانة بيتلغي وبتقع في آخر الثريد.
    السطر ده بيرجّع الـsticky لشغلها الأصلي — مش تصميم جديد ولا سكرول داخلي. */
-main.chatmode{overflow:visible}
+main.chatmode{overflow:visible;min-height:calc(100dvh - 64px);display:flex;flex-direction:column}
+main.chatmode .tg{flex:1;min-height:0;display:flex;flex-direction:column}
+main.chatmode .tg-composer{margin-top:auto}
