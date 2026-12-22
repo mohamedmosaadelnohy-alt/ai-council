@@ -23,6 +23,7 @@ const MEMBER_Y = 168;
 export function MindMap({ taskText, answers, verdict, digest }: { taskText: string; answers: Answer[]; verdict?: string | null; digest?: Digest | null }) {
   const [sel, setSel] = useState<Node | null>(null);
   const [tf, setTf] = useState({ x: 0, y: 0, k: 1 });
+  const [viewH, setViewH] = useState(380);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean } | null>(null);
 
@@ -98,9 +99,10 @@ export function MindMap({ taskText, answers, verdict, digest }: { taskText: stri
   const fit = useCallback(() => {
     const vw = viewRef.current?.clientWidth ?? 340;
     const vh = viewRef.current?.clientHeight ?? 420;
-    // مقياس مقروء على الموبايل: مش أقل من 0.5، والباقي بيتنقل بالسحب
-    const k = Math.max(0.5, Math.min(1, (vw - 18) / W));
-    setTf({ x: (vw - W * k) / 2, y: 12, k: +k.toFixed(3) });
+    // fit-to-view: الشجرة كلها تدخل في العرض، والكانفس ياخد ارتفاع الشجرة بعد التصغير
+    const k = Math.min(1, (vw - 14) / W);
+    setTf({ x: (vw - W * k) / 2, y: 8, k: +k.toFixed(3) });
+    setViewH(Math.max(220, Math.min(460, Math.round(H * k + 16))));
   }, [W, H]);
   useEffect(() => { fit(); }, [fit]);
   const reset = fit;
@@ -130,7 +132,7 @@ export function MindMap({ taskText, answers, verdict, digest }: { taskText: stri
         <span className="mmx-hint">اسحب للتنقل · اضغط عقدة تقرأ النص كامل</span>
       </div>
 
-      <div className="mmx-view" ref={viewRef} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <div className="mmx-view" ref={viewRef} style={{ height: viewH }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className="mmx-stage" ref={stageRef} style={{ width: W, height: H, transform: `translate(${tf.x}px, ${tf.y}px) scale(${tf.k})` }}>
           <svg className="mmx-links" width={W} height={H} aria-hidden>
             {links.map((l, i) => (
