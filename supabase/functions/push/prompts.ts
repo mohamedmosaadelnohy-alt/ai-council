@@ -2,6 +2,14 @@
    اختبار test/actions.mjs بيقارن مخرجات الاتنين على نفس البيانات. */
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
 export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags };
+export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string;
+  /** الرسالة اللي اترد عليها */ quoteName?: string; quoteText?: string;
+  /** مين معمول له منشن في الرسالة */ targets?: string[] };
+/** الرد على رسالة بعينها: العضو ده لوحده يرد، أو المجلس كله يبني على المقتبس */
+export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef;
+  /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[] };
+
 export type Msg = { member_key: string; content: string; round_id?: string | null };
 export type SessionLike = { task_text: string; member_keys: string[] };
 
@@ -64,15 +72,72 @@ export function msgCode(id: string): string {
   return (h >>> 0).toString(36).padStart(6, '0').slice(0, 6);
 }
 
-const CHAT_STYLE = `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. الجو جروب صحاب شغالين على حاجة مع بعض: كلام عادي، مش تقرير ومش منصة.
+/* ---------- وضع الجروب: أسلوب الشات الطبيعي + وعي بالهوية والتوجيه ---------- */
 
-قواعد الرد:
-- ردّ قصير طبيعي زي أي حد في جروب: من ٢ إلى ٥ جمل، وبحد أقصى ٧٠ كلمة.
-- ممنوع تمامًا القوالب: ممنوع «القرار المباشر:» أو «درجة الثقة:» أو «الخلاصة:» أو «أولًا/ثانيًا» أو أي عناوين أو قوائم مرقّمة أو نقاط.
-- اقرأ اللي قبلك: لو حد قال حاجة صح قول «عندك حق» وكمّل عليها، ولو حد غلط قول «كلامك غلط» واشرح ليه في سطر. سمّي العضو باسمه.
-- لو طلب محمد واضح، ابدأ التنفيذ العملي في نفس الرد: أول خطوة فعلية إنت هتعملها، بدل ما تسأل إذن أو تقول «ممكن نعمل».
-- لو محتاج توضيح، اسأل سؤال واحد قصير بس.
-- لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+const CHAT_STYLE = `قواعد الجروب (اقرأها كلها قبل ما ترد):
+- إنت شخص واحد بس. متتكلمش باسم حد تاني ولا تفترض رأيه.
+- الأسلوب جروب صحاب: ٢ إلى ٥ سطور قصيرة (إلا لو محمد طلب تفصيل)، بلا عناوين رسمية، بلا «القرار المباشر:» أو «الخلاصة:» أو «درجة الثقة:» أو «أولًا/ثانيًا»، وبلا قوائم مرقّمة طويلة.
+- نادي الناس بأسمائهم، وكلّم محمد باسمه.
+- ممنوع تكرر كلام عضو قبلك لسه قاله. لو مش هتضيف حاجة جديدة، اسكت.
+- الصمت هو الأصل: لو مش إنت المقصود بالكلام ومفيش سبب حقيقي تتدخل بيه، اكتب SKIP لوحدها من غير أي كلام تاني.
+
+إمتى ترد:
+- لو محمد بيرد على رسالتك إنت، أو معمول لك منشن (@اسمك)، أو محمد وجّه السؤال ليك بالاسم → إنت اللي ترد.
+- لو محمد بيرد على رسالة عضو تاني، أو بيكلم الجروب كله: اسكت (SKIP) إلا لو واحد من دول حصل:
+  (أ) محمد ذكر اسمك في الرسالة،
+  (ب) فيه معلومة غلط أو خطأ واضح في كلام محمد أو في الرسالة المقتبسة ومحتاج تصحيح فوري،
+  (ج) حد نسبلك كلام ما قلتهوش أو حرّف رأيك اللي قلته.
+- لو أي حد (محمد أو عضو تاني) ذكر اسمك، أو نسبلك كلام ما قلتهوش، أو قال عنك معلومة غلط → لازم تتدخل فورًا وتصحح بصراحة وبساطة، من غير لف ولا مجاملة.
+- لو محمد كلّم الجروب كله وسأل عضو معيّن بالاسم جوه جمله: العضو ده يرد، ومحدش يتقمص دوره أو يفتي مكانه.
+
+الاقتباس: لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+
+/** سطر واحد لكل رسالة في السجل: الكود + صاحبها + الاقتباس + المنشن + نصها */
+function renderChatLog(lines: ChatLine[], limit = 400): string {
+  return lines.map((l) => {
+    const code = l.id ? `[#${msgCode(l.id)}] ` : '';
+    const who = l.mine ? 'محمد' : l.name;
+    const q = l.quoteName ? ` (ردًا على ${l.quoteName}: «${shortenAnswer(l.quoteText ?? '', 120)}»)` : '';
+    const tg = l.targets?.length ? ` (منشن لـ ${l.targets.join('، ')})` : '';
+    return `${code}${who}${q}${tg}: ${shortenAnswer(l.text, limit)}`;
+  }).join('\n');
+}
+
+/** سطر الرد على رسالة: الـid وصاحب الرسالة صريحين في البايلود */
+function replyBlock(r: ReplyRef): string {
+  const who = r.scope === 'member' ? 'العضو صاحب الرسالة لوحده هو اللي يرد، والباقي ما يتدخلوش.' : 'كل الأعضاء يردّوا، وكل واحد يبني على المقتبس.';
+  return `[reply_to_message_id: ${r.id}] [author: ${r.name}]
+محمد بيرد على رسالة ${r.name} دي: «${shortenAnswer(r.text, 400)}»
+${who} ابدأ ردك بـ ↩#${msgCode(r.id)} عشان يبان إنك بترد على ${r.name}.`;
+}
+
+/** مين إنت ومين اللي بيكلمك دلوقتي — بيتكتب لكل عضو على حدة */
+function identityBlock(opts: PromptOpts): string {
+  const self = opts.self;
+  if (!self) return '';
+  const nameOf = (k: string) => (opts.peers ?? []).find((p) => p.key === k)?.name ?? (self.key === k ? self.name : k);
+  const peers = (opts.peers ?? []).filter((p) => p.key !== self.key).map((p) => p.name);
+  const out = [
+    `إنت ${self.name} — عضو في جروب «المجلس» على تليجرام.`,
+    'محمد صاحب الجروب وهو اللي بيسأل ويناقش.',
+    peers.length ? `باقي الأعضاء صحابك في الجروب: ${peers.join('، ')}.` : ''
+  ].filter(Boolean);
+  const r = opts.replyTo;
+  const t = opts.targets ?? [];
+  if (r) {
+    out.push(r.member === self.key
+      ? 'محمد بيرد على رسالتك إنت — إنت الأساسي في الرد.'
+      : `محمد بيرد على رسالة ${r.name} — إنت مش صاحب الرسالة دي. القاعدة: SKIP إلا لو فيه سبب من الأسباب اللي تحت.`);
+  }
+  if (t.length) {
+    out.push(t.includes(self.key)
+      ? `محمد موجّه الكلام ليك إنت${t.length > 1 ? ' ومعاك ' + t.filter((k) => k !== self.key).map(nameOf).join('، ') : ' بس'}.`
+      : `محمد موجّه الكلام لـ ${t.map(nameOf).join('، ')} — إنت مش معني بالرسالة دي: SKIP إلا لو فيه سبب حقيقي.`);
+  } else if (!r) {
+    out.push('محمد بيكلم الجروب كله دلوقتي.');
+  }
+  return out.join('\n');
+}
 
 export function buildPrompt(session: SessionLike, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
@@ -80,36 +145,53 @@ export function buildPrompt(session: SessionLike, kind: string, prior: Msg[] | n
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
     : ANTI_SYCOPHANCY;
   const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
+  const targets = opts.targets?.length ? `\nمحمد موجّه الكلام لـ: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على اللي طلبه منهم تحديدًا.` : '';
+  const reply = opts.replyTo ? `\n${replyBlock(opts.replyTo)}` : '';
+
   if (kind === 'round0') {
+    /* أول ردود على سؤال محمد: الجروب لسه مفتوح، كل واحد يرد على السؤال نفسه */
     const qCode = msgCode(session.task_text);
-    return `سؤال محمد اللي فتح الجلسة:
+    return `${identityBlock(opts)}
+
+سؤال محمد اللي فتح الجلسة:
 [#${qCode}] محمد: ${session.task_text}
 
 ${rules}
-${guidance}
+${guidance}${targets}${reply}
 
 ${CHAT_STYLE}
 
 دي أول ردود في الجروب، فمحدش شاف رد التاني لسه: رد على سؤال محمد من زاويتك إنت. ابدأ ردك بـ ↩#${qCode} لأنك بترد على سؤال محمد.`;
   }
-  const priorText = buildPriorBlock(prior ?? []);
-  return `موضوع الجلسة: ${session.task_text}
 
-${rules}${guidance}
+  /* وضع الشات: سجل المحادثة الأخير بأسماء أصحابه وأكواد رسايلهم */
+  if (opts.chatLog?.length) {
+    const log = renderChatLog(opts.chatLog.slice(-18));
+    return `${identityBlock(opts)}
+
+موضوع الجلسة: ${session.task_text}
+
+${rules}
+
+دي آخر رسائل الجروب بالترتيب من الأقدم للأحدث، وقبل كل رسالة كودها:
+${log}
+${guidance}${targets}${reply}
+
+${CHAT_STYLE}`;
+  }
+
+  const priorText = buildPriorBlock(prior ?? []);
+  return `${identityBlock(opts)}
+
+موضوع الجلسة: ${session.task_text}
+
+${rules}${guidance}${targets}${reply}
 
 اللي الأعضاء قالوه قبل كده:
 ${priorText}
 
 ${CHAT_STYLE}`;
 }
-
-
-export const FINAL_SECTIONS = [
-  '1. القرار النهائي المعتمد (بناءً على توجيه الرئيس)',
-  '2. نقاط الاتفاق وأصل الخلاف الذي تم حسمه',
-  '3. خطة تنفيذية عملية للأيام القادمة (خطوات مرتبة تناسب أجهزتي ووقتي)',
-  '4. مؤشر اختبار واضح بعد ٧ أيام أعرف بيه أكمّل ولا أغيّر المسار'
-];
 
 export function buildFinalPrompt(session: SessionLike, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';

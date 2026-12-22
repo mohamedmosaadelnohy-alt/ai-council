@@ -7,7 +7,7 @@ import { MEMBERS, memberByKey } from './types';
 import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
-import { buildPrompt, buildFinalPrompt, type PromptOpts, type ChatLine } from './prompt';
+import { buildPrompt, buildFinalPrompt, routeAudience, type PromptOpts, type ChatLine } from './prompt';
 import { buildReportMarkdown } from './report';
 export { buildReportMarkdown } from './report';
 
@@ -199,13 +199,18 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
 export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
   if (isDemo() || !supabase) return [];
   const [{ data: chat }, { data: ans }] = await Promise.all([
-    supabase.from('chat_messages').select('id,body,created_at,deleted_at').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(18),
+    supabase.from('chat_messages').select('id,body,created_at,deleted_at,quote_member,quote_text,targets').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(18),
     supabase.from('messages').select('id,member_key,content,captured_at').eq('session_id', session.id).eq('role', 'answer').order('captured_at', { ascending: false }).limit(18)
   ]);
   const lines: ChatLine[] = [
     // سؤال محمد اللي فتح الجلسة: معرّفه هو نصه، فالكود ثابت ومطابق للبرومبت
     { at: session.created_at, name: 'محمد', text: session.task_text, mine: true, id: session.task_text },
-    ...((chat ?? []) as { id: string; body: string; created_at: string }[]).map((r) => ({ at: r.created_at, name: 'محمد', text: r.body, mine: true, id: r.id })),
+    ...((chat ?? []) as { id: string; body: string; created_at: string; quote_member: string | null; quote_text: string | null; targets: string[] | null }[]).map((r) => ({
+      at: r.created_at, name: 'محمد', text: r.body, mine: true, id: r.id,
+      quoteName: r.quote_member ? (r.quote_member === 'user' ? 'محمد' : (memberByKey(r.quote_member)?.name ?? r.quote_member)) : undefined,
+      quoteText: r.quote_text ?? undefined,
+      targets: (r.targets ?? []).map((k) => memberByKey(k)?.name ?? k)
+    })),
     ...((ans ?? []) as { id: string; member_key: string; content: string; captured_at: string }[]).map((r) => ({
       at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content, id: r.id, member: r.member_key
     }))
@@ -219,17 +224,26 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const { data, error } = await supabase.from('rounds').insert({ session_id: session.id, idx, kind: 'debate', started_at: now() }).select('id').single();
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
-  // التوجيه: رد على رسالة عضو = العضو ده لوحده يرد؛ «+ المجلس» = الكل يبني على المقتبس
+  /* التوجيه: صاحب الرسالة المقتبسة (أو الممنشن) هو الأساسي في الرد، وأي عضو اتذكر بالاسم
+     جوه رسالة محمد أو جوه الرسالة المقتبسة بياخد دور تعقيب واحد في نفس الجولة عشان يصحح
+     لو حاجة نسبتله. غير كده الرسالة للجروب كله. */
   const reply = opts.replyTo;
-  const audience = reply?.scope === 'member' && reply.member
-    ? session.member_keys.filter((k) => k === reply.member)
-    : opts.targets?.length
-      ? session.member_keys.filter((k) => opts.targets!.includes(k))
-      : session.member_keys;
+  const all = session.member_keys;
+  const audience = routeAudience(all, { guidance: opts.guidance, targets: opts.targets, replyTo: reply ?? null });
+  const narrowed = audience.length < all.length;
   const chatLog = opts.chatLog ?? await recentChatLog(session).catch(() => []);
-  const prompt = buildPrompt(session, 'debate', prior, { ...opts, chatLog, replyTo: reply, targets: audience.length < session.member_keys.length ? audience : undefined });
+  const peers = all.map((k) => ({ key: k, name: memberByKey(k)?.name ?? k }));
   await insertJobs(
-    (audience.length ? audience : session.member_keys).map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
+    audience.map((k) => ({
+      session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', status: 'queued',
+      prompt: buildPrompt(session, 'debate', prior, {
+        ...opts, chatLog, replyTo: reply,
+        targets: narrowed ? audience : undefined,
+        self: { key: k, name: memberByKey(k)?.name ?? k },
+        peers
+      }),
+      incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral
+    }))
   );
   return data.id;
 }

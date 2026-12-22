@@ -2,6 +2,7 @@
    أي تعديل هنا لازم يتطابق مع supabase/functions/push/prompts.ts (فيه اختبار بيقارن الاتنين). */
 import type { Msg } from './types2';
 import type { SessionRow } from './types';
+import { MEMBERS } from './types';
 
 const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
 
@@ -20,10 +21,13 @@ const PRIOR_EXCERPT_TIGHT = 300;
 const PRIOR_BUDGET = 4000;
 
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
-export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string };
+export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string;
+  /** الرسالة اللي اترد عليها */ quoteName?: string; quoteText?: string;
+  /** مين معمول له منشن في الرسالة */ targets?: string[] };
 /** الرد على رسالة بعينها: العضو ده لوحده يرد، أو المجلس كله يبني على المقتبس */
 export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef };
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef;
+  /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[] };
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -65,23 +69,34 @@ export function buildPriorBlock(prior: Msg[]): string {
   return text;
 }
 
-/* ---------- وضع الجروب: أسلوب الشات الطبيعي بدون أي قوالب ---------- */
+/* ---------- وضع الجروب: أسلوب الشات الطبيعي + وعي بالهوية والتوجيه ---------- */
 
-const CHAT_STYLE = `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. الجو جروب صحاب شغالين على حاجة مع بعض: كلام عادي، مش تقرير ومش منصة.
+const CHAT_STYLE = `قواعد الجروب (اقرأها كلها قبل ما ترد):
+- إنت شخص واحد بس. متتكلمش باسم حد تاني ولا تفترض رأيه.
+- الأسلوب جروب صحاب: ٢ إلى ٥ سطور قصيرة (إلا لو محمد طلب تفصيل)، بلا عناوين رسمية، بلا «القرار المباشر:» أو «الخلاصة:» أو «درجة الثقة:» أو «أولًا/ثانيًا»، وبلا قوائم مرقّمة طويلة.
+- نادي الناس بأسمائهم، وكلّم محمد باسمه.
+- ممنوع تكرر كلام عضو قبلك لسه قاله. لو مش هتضيف حاجة جديدة، اسكت.
+- الصمت هو الأصل: لو مش إنت المقصود بالكلام ومفيش سبب حقيقي تتدخل بيه، اكتب SKIP لوحدها من غير أي كلام تاني.
 
-قواعد الرد:
-- ردّ قصير طبيعي زي أي حد في جروب: من ٢ إلى ٥ جمل، وبحد أقصى ٧٠ كلمة.
-- ممنوع تمامًا القوالب: ممنوع «القرار المباشر:» أو «درجة الثقة:» أو «الخلاصة:» أو «أولًا/ثانيًا» أو أي عناوين أو قوائم مرقّمة أو نقاط.
-- اقرأ اللي قبلك: لو حد قال حاجة صح قول «عندك حق» وكمّل عليها، ولو حد غلط قول «كلامك غلط» واشرح ليه في سطر. سمّي العضو باسمه.
-- لو طلب محمد واضح، ابدأ التنفيذ العملي في نفس الرد: أول خطوة فعلية إنت هتعملها، بدل ما تسأل إذن أو تقول «ممكن نعمل».
-- لو محتاج توضيح، اسأل سؤال واحد قصير بس.
-- لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+إمتى ترد:
+- لو محمد بيرد على رسالتك إنت، أو معمول لك منشن (@اسمك)، أو محمد وجّه السؤال ليك بالاسم → إنت اللي ترد.
+- لو محمد بيرد على رسالة عضو تاني، أو بيكلم الجروب كله: اسكت (SKIP) إلا لو واحد من دول حصل:
+  (أ) محمد ذكر اسمك في الرسالة،
+  (ب) فيه معلومة غلط أو خطأ واضح في كلام محمد أو في الرسالة المقتبسة ومحتاج تصحيح فوري،
+  (ج) حد نسبلك كلام ما قلتهوش أو حرّف رأيك اللي قلته.
+- لو أي حد (محمد أو عضو تاني) ذكر اسمك، أو نسبلك كلام ما قلتهوش، أو قال عنك معلومة غلط → لازم تتدخل فورًا وتصحح بصراحة وبساطة، من غير لف ولا مجاملة.
+- لو محمد كلّم الجروب كله وسأل عضو معيّن بالاسم جوه جمله: العضو ده يرد، ومحدش يتقمص دوره أو يفتي مكانه.
 
-/** سطر واحد لكل رسالة في السجل: الكود + صاحبها + نصها */
+الاقتباس: لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+
+/** سطر واحد لكل رسالة في السجل: الكود + صاحبها + الاقتباس + المنشن + نصها */
 function renderChatLog(lines: ChatLine[], limit = 400): string {
   return lines.map((l) => {
     const code = l.id ? `[#${msgCode(l.id)}] ` : '';
-    return `${code}${l.mine ? 'محمد' : l.name}: ${shortenAnswer(l.text, limit)}`;
+    const who = l.mine ? 'محمد' : l.name;
+    const q = l.quoteName ? ` (ردًا على ${l.quoteName}: «${shortenAnswer(l.quoteText ?? '', 120)}»)` : '';
+    const tg = l.targets?.length ? ` (منشن لـ ${l.targets.join('، ')})` : '';
+    return `${code}${who}${q}${tg}: ${shortenAnswer(l.text, limit)}`;
   }).join('\n');
 }
 
@@ -91,6 +106,59 @@ function replyBlock(r: ReplyRef): string {
   return `[reply_to_message_id: ${r.id}] [author: ${r.name}]
 محمد بيرد على رسالة ${r.name} دي: «${shortenAnswer(r.text, 400)}»
 ${who} ابدأ ردك بـ ↩#${msgCode(r.id)} عشان يبان إنك بترد على ${r.name}.`;
+}
+
+/** مين إنت ومين اللي بيكلمك دلوقتي — بيتكتب لكل عضو على حدة */
+function identityBlock(opts: PromptOpts): string {
+  const self = opts.self;
+  if (!self) return '';
+  const nameOf = (k: string) => (opts.peers ?? []).find((p) => p.key === k)?.name ?? (self.key === k ? self.name : k);
+  const peers = (opts.peers ?? []).filter((p) => p.key !== self.key).map((p) => p.name);
+  const out = [
+    `إنت ${self.name} — عضو في جروب «المجلس» على تليجرام.`,
+    'محمد صاحب الجروب وهو اللي بيسأل ويناقش.',
+    peers.length ? `باقي الأعضاء صحابك في الجروب: ${peers.join('، ')}.` : ''
+  ].filter(Boolean);
+  const r = opts.replyTo;
+  const t = opts.targets ?? [];
+  if (r) {
+    out.push(r.member === self.key
+      ? 'محمد بيرد على رسالتك إنت — إنت الأساسي في الرد.'
+      : `محمد بيرد على رسالة ${r.name} — إنت مش صاحب الرسالة دي. القاعدة: SKIP إلا لو فيه سبب من الأسباب اللي تحت.`);
+  }
+  if (t.length) {
+    out.push(t.includes(self.key)
+      ? `محمد موجّه الكلام ليك إنت${t.length > 1 ? ' ومعاك ' + t.filter((k) => k !== self.key).map(nameOf).join('، ') : ' بس'}.`
+      : `محمد موجّه الكلام لـ ${t.map(nameOf).join('، ')} — إنت مش معني بالرسالة دي: SKIP إلا لو فيه سبب حقيقي.`);
+  } else if (!r) {
+    out.push('محمد بيكلم الجروب كله دلوقتي.');
+  }
+  return out.join('\n');
+}
+
+
+/** مين المفروض ياخد دور في الجولة دي — دالة نقية عشان تتختبر لوحدها.
+    الأساس: صاحب الرسالة المقتبسة (أو الممنشن)، وأي عضو اتذكر بالاسم جوه رسالة محمد أو
+    جوه الرسالة المقتبسة بياخد دور تعقيب واحد (يصحح لو حاجة نسبتله). غير كده الجروب كله. */
+export function routeAudience(memberKeys: string[], opts: { guidance?: string; targets?: string[]; replyTo?: ReplyRef | null }): string[] {
+  const text = `${opts.guidance ?? ''} ${opts.replyTo?.text ?? ''}`;
+  /* المقارنة بتتجاهل المسافات عشان «ديب سيك» و«ديبسيك» يتحسبوا نفس الاسم */
+  const flat = text.replace(/\s+/g, '');
+  const named = memberKeys.filter((k) => {
+    if (k === opts.replyTo?.member) return false;
+    const m = MEMBERS.find((x) => x.key === k);
+    if (!m) return false;
+    return text.includes(m.name) || (!!m.ar && (text.includes(m.ar) || flat.includes(m.ar.replace(/\s+/g, ''))));
+  });
+  const reply = opts.replyTo;
+  let out: string[];
+  if (reply?.member) out = [reply.member, ...named];
+  else if (opts.targets?.length) out = [...opts.targets];
+  else if (reply) out = [...memberKeys];
+  else if (named.length) out = named;
+  else out = [...memberKeys];
+  out = [...new Set(out.filter((k) => memberKeys.includes(k)))];
+  return out.length ? out : [...memberKeys];
 }
 
 export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
@@ -105,7 +173,9 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
   if (kind === 'round0') {
     /* أول ردود على سؤال محمد: الجروب لسه مفتوح، كل واحد يرد على السؤال نفسه */
     const qCode = msgCode(session.task_text);
-    return `سؤال محمد اللي فتح الجلسة:
+    return `${identityBlock(opts)}
+
+سؤال محمد اللي فتح الجلسة:
 [#${qCode}] محمد: ${session.task_text}
 
 ${rules}
@@ -119,7 +189,9 @@ ${CHAT_STYLE}
   /* وضع الشات: سجل المحادثة الأخير بأسماء أصحابه وأكواد رسايلهم */
   if (opts.chatLog?.length) {
     const log = renderChatLog(opts.chatLog.slice(-18));
-    return `موضوع الجلسة: ${session.task_text}
+    return `${identityBlock(opts)}
+
+موضوع الجلسة: ${session.task_text}
 
 ${rules}
 
@@ -131,7 +203,9 @@ ${CHAT_STYLE}`;
   }
 
   const priorText = buildPriorBlock(prior ?? []);
-  return `موضوع الجلسة: ${session.task_text}
+  return `${identityBlock(opts)}
+
+موضوع الجلسة: ${session.task_text}
 
 ${rules}${guidance}${targets}${reply}
 
