@@ -41,25 +41,47 @@ function WsIcon({ name }: { name: 'ideas' | 'steps' | 'review' }) {
   );
 }
 
+type Item = { member: string; text: string };
+type BucketKey = 'ideas' | 'steps' | 'review';
+const CAP = 8; // أقصى عدد عناصر في المساحة
+
+/** توزيع عادل: لفة ورا لفة على الأعضاء، وكل عضو بياخد عنصر واحد في اللفة.
+    من غير ده أول رد طويل بياخد المساحة كلها وبيخفي باقي الأعضاء. */
+function spread(perMember: { member: string; sents: string[] }[], cap: number): Record<BucketKey, Item[]> {
+  const out: Record<BucketKey, Item[]> = { ideas: [], steps: [], review: [] };
+  const used: Record<string, Record<BucketKey, number>> = {};
+  const rounds = Math.max(0, ...perMember.map((p) => p.sents.length));
+  for (let r = 0; r < rounds; r++) {
+    for (const p of perMember) {
+      const s = p.sents[r];
+      if (!s) continue;
+      const key: BucketKey = REVIEW.test(s) ? 'review' : CODE.test(s) ? 'steps' : 'ideas';
+      const c = (used[p.member] ??= { ideas: 0, steps: 0, review: 0 });
+      if (c[key] >= cap) continue;
+      if (out[key].length >= CAP) continue;
+      out[key].push({ member: p.member, text: s });
+      c[key]++;
+    }
+  }
+  return out;
+}
+
 export function WorkspacesView({ answers, digest }: { answers: Answer[]; digest?: Digest | null }) {
   const fromDigest = useMemo(() => (digest ? digestWorkspaces(digest) : null), [digest]);
   const buckets = useMemo(() => {
     if (fromDigest) return fromDigest;
-    const ideas: { member: string; text: string }[] = [];
-    const steps: { member: string; text: string }[] = [];
-    const review: { member: string; text: string }[] = [];
-    for (const a of answers) {
-      const mine = dedupe(sentences(a.text)).slice(0, 6);
-      for (const s of mine) {
-        if (REVIEW.test(s)) review.push({ member: a.member, text: s });
-        else if (CODE.test(s)) steps.push({ member: a.member, text: s });
-        else ideas.push({ member: a.member, text: s });
-      }
-    }
+    const perMember = answers.map((a) => ({ member: a.member, sents: dedupe(sentences(a.text)).slice(0, 6) }));
+    // لفّة أولى: عنصرين لكل عضو في كل مساحة — عدل بين الأعضاء
+    const first = spread(perMember, 2);
+    // لفّة تانية للمساحات اللي فضلت فاضية أو فيها عنصر واحد بس
+    const fill = (['ideas', 'steps', 'review'] as BucketKey[]).some((k) => first[k].length < 2)
+      ? spread(perMember, 4)
+      : first;
+    const pick = (k: BucketKey) => (first[k].length >= 2 ? first[k] : fill[k]);
     return [
-      { key: 'ideas' as const, title: 'أفكار', items: ideas.slice(0, 8) },
-      { key: 'steps' as const, title: 'كود وخطوات', items: steps.slice(0, 8) },
-      { key: 'review' as const, title: 'مراجعة ونقد', items: review.slice(0, 8) }
+      { key: 'ideas' as const, title: 'أفكار', items: pick('ideas') },
+      { key: 'steps' as const, title: 'كود وخطوات', items: pick('steps') },
+      { key: 'review' as const, title: 'مراجعة ونقد', items: pick('review') }
     ];
   }, [answers, fromDigest]);
 
