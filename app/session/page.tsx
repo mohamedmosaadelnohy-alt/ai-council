@@ -498,6 +498,68 @@ export default function SessionPage() {
 
   const say = (m: string, k?: 'ok' | 'err') => { setToast({ m, k }); window.setTimeout(() => setToast(null), 3600); };
 
+  /* ---------- سحب الشيت لتحت للقفل (من الهاندل/الرأس بس) ---------- */
+  const sheetRef = useRef<HTMLElement | null>(null);
+  const sheetDrag = useRef<{ y0: number; dy: number; t0: number; active: boolean; raf: number } | null>(null);
+
+  function sheetPull(dy: number): number {
+    // مقاومة ناعمة: أول ١٤٠px بحركة شبه مباشرة، وبعدها بتتقل
+    if (dy <= 0) return 0;
+    return dy <= 140 ? dy * 0.92 : 128.8 + (dy - 140) * 0.55;
+  }
+
+  function sheetDown(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    sheetDrag.current = { y0: e.clientY, dy: 0, t0: performance.now(), active: false, raf: 0 };
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  }
+
+  function sheetMove(e: React.PointerEvent) {
+    const d = sheetDrag.current;
+    if (!d) return;
+    d.dy = e.clientY - d.y0;
+    if (!d.active) {
+      if (d.dy < 6) return;              // مفيش سحب لتحت لسه
+      d.active = true;
+      const el = sheetRef.current;
+      if (el) { el.style.animation = 'none'; el.style.willChange = 'transform, opacity'; }
+    }
+    if (!d.raf) d.raf = window.requestAnimationFrame(() => {
+      const el = sheetRef.current; const dd = sheetDrag.current;
+      if (!el || !dd) return;
+      dd.raf = 0;
+      const p = sheetPull(dd.dy);
+      el.style.transform = `translate3d(0,${p.toFixed(1)}px,0)`;
+      el.style.opacity = String(Math.max(0.55, 1 - p / 700));
+    });
+  }
+
+  function sheetUp() {
+    const d = sheetDrag.current;
+    sheetDrag.current = null;
+    if (!d || !d.active) return;
+    const el = sheetRef.current;
+    if (!el) return;
+    if (d.raf) { window.cancelAnimationFrame(d.raf); d.raf = 0; }
+    const p = sheetPull(d.dy);
+    const v = d.dy / Math.max(1, performance.now() - d.t0);   // px/ms
+    if (p > 80 || v > 0.5) {
+      el.style.transition = 'transform 180ms cubic-bezier(0.4,0,1,1), opacity 180ms linear';
+      el.style.transform = 'translate3d(0,100%,0)';
+      el.style.opacity = '0';
+      window.setTimeout(() => closeSettings(), 170);
+    } else {
+      el.style.transition = 'transform 200ms cubic-bezier(0.22,1,0.36,1), opacity 200ms linear';
+      el.style.transform = 'translate3d(0,0,0)';
+      el.style.opacity = '1';
+      window.setTimeout(() => {
+        if (!sheetRef.current) return;
+        const s2 = sheetRef.current;
+        s2.style.transition = ''; s2.style.animation = ''; s2.style.transform = ''; s2.style.opacity = ''; s2.style.willChange = '';
+      }, 210);
+    }
+  }
+
   useEffect(() => {
     setDemo(isDemo());
     const q = new URLSearchParams(window.location.search).get('id');
@@ -1165,10 +1227,14 @@ export default function SessionPage() {
         {settingsOpen && (
           <div className={`ssheet-wrap${settingsClosing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="إعدادات الجلسة"
                onClick={(e) => { if (e.target === e.currentTarget) closeSettings(); }}>
-          <section className="ssheet">
-            <span className="ssheet-grab" aria-hidden />
-            <div className="settings-top">
+          <section className="ssheet" ref={sheetRef}>
+            <div className="ssheet-grabzone" onPointerDown={sheetDown} onPointerMove={sheetMove}
+                 onPointerUp={sheetUp} onPointerCancel={sheetUp}>
+              <span className="ssheet-grab" aria-hidden />
               <b className="st-title">إعدادات الجلسة</b>
+              <span className="ssheet-hint" aria-hidden>اسحب لتحت للقفل</span>
+            </div>
+            <div className="settings-top">
               <div className="st-btns">
               <button className="btn small" aria-pressed={soundOn}
                       onClick={() => { const v = !soundOn; setSoundOn(v); setSoundEnabled(v); if (v) playReplyChime(); }}>
