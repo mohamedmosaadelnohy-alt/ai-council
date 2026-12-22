@@ -17,6 +17,7 @@ import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { Markdown, plain, cardParts } from '@/lib/md';
 import { PushToggle } from '@/components/PushToggle';
+import { PasswordBox } from '@/components/PasswordBox';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
@@ -1145,6 +1146,7 @@ export default function SessionPage() {
               </div>
               <span className="hint">أي تعديل هنا يمنع أي تغيير تلقائي للعنوان بعد كده.</span>
             </label>
+            <PasswordBox />
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>اعتماد المرفقات تلقائيًا</span>
               <button className={`btn small${session.auto_approve ? ' primary' : ''}`} disabled={offlineMode || busy}

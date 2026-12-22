@@ -4,6 +4,8 @@
 
 المستودع: `mohamedmosaadelnohy-alt/ai-council` (Private).
 
+> الرابط الحي: `https://ai-council-6q9.pages.dev`. أي إشارة قديمة لـ`ai-council.pages.dev` بترجع 404 — استخدم رابط 6q9 دايمًا (Site URL وRedirect URLs في Supabase لازم يكونوا عليه).
+
 من مجلد المشروع:
 
 ```bash
@@ -25,7 +27,7 @@ git push -u origin main
 2. فوّض تطبيق **Cloudflare Pages**: اختر **Only select repositories** وحدد `ai-council` فقط.
 3. Select repository ← `ai-council` ← **Begin setup**.
 4. الإعدادات:
-   - **Project name**: `ai-council` (يحدد `ai-council.pages.dev`)
+   - **Project name**: `ai-council` — الدومين الفعلي للمشروع المنشور هو `ai-council-6q9.pages.dev` (لو اتغيّر، صحّحه هنا وفي Supabase)
    - **Production branch**: `main`
    - **Framework preset**: `Next.js (Static HTML Export)`
    - **Build command**: `npx next build`
@@ -33,14 +35,14 @@ git push -u origin main
 5. **Environment variables** (Production و Preview): أضف
    - `NEXT_PUBLIC_SUPABASE_URL` = `https://buuchxgkapedwarpkmyw.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = المفتاح العام `sb_publishable_…`
-6. **Save and Deploy**. بعد دقيقة ستحصل على `https://ai-council.pages.dev`.
+6. **Save and Deploy**. بعد دقيقة ستحصل على `https://ai-council-6q9.pages.dev`.
 
 ## ٣) قبل أول دخول
 
 1. نفّذ `supabase/schema.sql` مرة واحدة في Supabase ← SQL Editor ← Run.
 2. تأكد أن مستخدمك موجود: Authentication ← Users.
 3. أغلق التسجيل: Authentication ← Sign In / Providers ← **Allow new users to sign up** = off.
-4. Authentication ← URL Configuration: **Site URL** = `https://ai-council.pages.dev`، وأضف نفس الرابط في **Redirect URLs**.
+4. Authentication ← URL Configuration: **Site URL** = `https://ai-council-6q9.pages.dev`، وفي **Redirect URLs** أضف `https://ai-council-6q9.pages.dev/**`.
 5. افتح الموقع، اكتب بريدك، واضغط «أرسل رابط الدخول»، ثم افتح الرابط من بريدك.
 
 ## ما يجب أن تعرفه عن الحماية

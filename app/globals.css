@@ -989,3 +989,14 @@ button,a,[role="button"],input,select,textarea,label,summary,
 .tab,.chip,.btn,.seat,.mn-tab,.av,.av-ring,.gcard,.card,.lockrow,.locktap,.acct-btn,.sb-gear,.scrollfab,
 .viewswitch button,.mn-arrow,.kebab,.bb-primary,.bottombar button,.bottombar a,.sdrawer-row,.step{-webkit-tap-highlight-color:transparent}
 :focus:not(:focus-visible){outline:none}
+
+/* --- الدخول بكلمة المرور --- */
+.or-line{display:flex;align-items:center;gap:10px;margin:12px 0 10px;color:var(--muted);font-size:11px}
+.or-line::before,.or-line::after{content:'';flex:1;height:1px;background:var(--line)}
+.pw-box{margin-top:12px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02)}
+.pw-h{display:flex;flex-direction:column;gap:2px}
+.pw-h b{font-size:12.5px}
+.pw-h .hint{font-size:11px;line-height:1.5}
+.rec-layer{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:16px;background:rgba(4,4,6,.72);backdrop-filter:blur(3px)}
+.rec-card{width:100%;max-width:360px;background:var(--card,#101116);border:1px solid rgba(226,181,103,.35);border-radius:16px;padding:16px 14px 14px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.rec-t{display:block;font-size:14px;margin-bottom:8px}
