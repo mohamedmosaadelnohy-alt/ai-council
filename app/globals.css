@@ -1552,8 +1552,8 @@ body{background-image:
   background:radial-gradient(120% 90% at 50% 0%,rgba(226,181,103,.06),transparent 60%),var(--panel);
   overflow:hidden;touch-action:none;cursor:grab}
 .mmx-view:active{cursor:grabbing}
-.mmx-stage{position:absolute;inset-inline-start:0;top:0;transform-origin:0 0}
-.mmx-links{position:absolute;inset-inline-start:0;top:0;pointer-events:none}
+.mmx-stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.mmx-links{position:absolute;left:0;top:0;pointer-events:none}
 .mmx-node{position:absolute;overflow:hidden;display:flex;align-items:center;gap:6px;text-align:start;padding:8px 10px;
   border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:inherit;
   cursor:pointer;box-shadow:0 8px 22px -16px rgba(0,0,0,.7)}

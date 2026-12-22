@@ -97,9 +97,11 @@ export function MindMap({ taskText, answers, verdict, digest }: { taskText: stri
   /** توسيط تلقائي: المقياس بيتظبط على عرض الشاشة والعقدة الجذرية تبقى في النص */
   const fit = useCallback(() => {
     const vw = viewRef.current?.clientWidth ?? 340;
-    const k = Math.max(0.45, Math.min(1, (vw - 18) / W));
-    setTf({ x: (vw - W * k) / 2, y: 10, k: +k.toFixed(3) });
-  }, [W]);
+    const vh = viewRef.current?.clientHeight ?? 420;
+    // مقياس مقروء على الموبايل: مش أقل من 0.5، والباقي بيتنقل بالسحب
+    const k = Math.max(0.5, Math.min(1, (vw - 18) / W));
+    setTf({ x: (vw - W * k) / 2, y: 12, k: +k.toFixed(3) });
+  }, [W, H]);
   useEffect(() => { fit(); }, [fit]);
   const reset = fit;
 
