@@ -1955,3 +1955,12 @@ body{background-image:
 .settings-top{display:flex;flex-direction:column;align-items:stretch;gap:8px}
 .settings-top .st-title{font-size:14px}
 .settings-top .st-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+
+/* الكبسولة الافتراضية تبان كبسولة فعلًا: إطار ذهبي واضح + خلفية داكنة، وتبان قابلة للضغط في الحالتين */
+.tg-cap{height:24px;padding:0 10px;background:rgba(12,11,8,.72);color:#f2d79b;
+  border:1.5px solid rgba(226,181,103,.8);box-shadow:0 0 0 1px rgba(0,0,0,.35) inset}
+.tg-cap::after{content:'⇄';font-size:9px;opacity:.75;margin-inline-start:2px}
+.tg-cap.all{background:var(--gold);color:#171006;border-color:var(--gold);box-shadow:none}
+[data-theme="warm"] .tg-cap{background:rgba(255,253,248,.95);color:#8a5d1c;border-color:rgba(169,118,42,.75);
+  box-shadow:0 1px 2px rgba(120,90,40,.18)}
+[data-theme="warm"] .tg-cap.all{background:#a9762a;color:#FFFDF8;border-color:#a9762a;box-shadow:none}
