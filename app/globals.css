@@ -1794,7 +1794,10 @@ body{background-image:
   -webkit-mask-image:radial-gradient(circle,#000 66%,rgba(0,0,0,.9) 82%,transparent 100%);
   mask-image:radial-gradient(circle,#000 66%,rgba(0,0,0,.9) 82%,transparent 100%);
   animation:avSoft 3s ease-in-out infinite;pointer-events:none}
-.tree-bird-av .mlogo,.tree-bird-av img{width:12px;height:12px;border-radius:50%;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.6))}
+.tree-bird-av .mlogo,.tree-bird-av img{width:12px;height:12px;border-radius:50%;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.6));
+  /* حواف الشعار بتدوب في الهالة — مفيش حد قاطع ولا مربع */
+  -webkit-mask-image:radial-gradient(circle,#000 60%,rgba(0,0,0,.7) 80%,transparent 98%);
+  mask-image:radial-gradient(circle,#000 60%,rgba(0,0,0,.7) 80%,transparent 98%)}
 @keyframes avSoft{0%,100%{opacity:.9}50%{opacity:1}}
 .tree-frame{filter:brightness(1.42) contrast(1.18) saturate(1.08) drop-shadow(0 0 14px rgba(255,214,130,.95)) drop-shadow(0 0 34px rgba(226,181,103,.55)) drop-shadow(0 3px 7px rgba(0,0,0,.65))}
 .tree-bird2{width:100px;height:100px}
