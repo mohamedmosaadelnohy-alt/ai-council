@@ -25,6 +25,7 @@ import { TelegramChat } from '@/components/views/TelegramChat';
 import { ViewBoundary } from '@/components/ViewBoundary';
 import { CompareView } from '@/components/views/CompareView';
 import { buildBackup, downloadBackup } from '@/lib/backup';
+import { PasswordBox } from '@/components/PasswordBox';
 import { playReplyChime, soundEnabled, setSoundEnabled } from '@/lib/notifSound';
 import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
@@ -1168,6 +1169,7 @@ export default function SessionPage() {
               </div>
               <span className="hint">أي تعديل هنا يمنع أي تغيير تلقائي للعنوان بعد كده.</span>
             </label>
+            <PasswordBox />
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, color: 'var(--muted)', marginInlineEnd: 4 }}>المظهر</span>
               <button className="btn small" aria-pressed={theme === 'dark'} onClick={() => applyLook('dark', zoom)}>زجاجي فخم</button>
