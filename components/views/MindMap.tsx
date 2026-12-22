@@ -110,7 +110,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const dis = (digest?.disagreements ?? []).slice(0, 2).map((d, i) => ({
       title: shortOf(d.topic, 3), body: d.topic + '\n\n' + d.sides.map((s) => `${memberByKey(s.member)?.name ?? s.member}: ${s.stance}`).join('\n'), note: 'من تحليل «حسم»', branch: i === 0 ? 0 : 4
     }));
-    const list = [...pts, ...dis].slice(0, 3);
+    const list = [...pts, ...dis].slice(0, members.length >= 3 ? 3 : 1);
     if (list.length) return list;
     return members.slice(0, 1).map((m, i) => ({ title: m.short || m.name, body: m.text || plainText(taskText), note: `من ${m.name}`, branch: i * 2 }));
   }, [digest, members, taskText]);
@@ -132,10 +132,10 @@ export function MindMap({ taskText, answers, verdict, digest }: {
   useEffect(() => { startRef.current = performance.now(); }, [callId]);
 
   const birdState = (i: number) => {
-    const t0 = startRef.current + i * 420;
+    const t0 = startRef.current + i * 700;
     const el = now - t0;
     const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
-    const start = { x: 38 + i * 12, y: 4 + i * 2 };
+    const start = { x: 30 + i * 20, y: 4 + i * 3 };
     const a = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
     const target = { x: a.x + (50 - a.x) * 0.66, y: a.y + (58 - a.y) * 0.66 - 3 };
     const c = { x: (start.x + target.x) / 2, y: Math.max(2, Math.min(start.y, target.y) - 10) };
