@@ -493,7 +493,8 @@ export default function SessionPage() {
     setId(q);
     if (q) {
       // المعاينة تبدأ دايماً على تقرير التوافق وما تسجّلش اختيار
-      setView(isDemo() ? 'chat' : mapView(localStorage.getItem('ai-council-view-' + q)));
+      const qv = new URLSearchParams(window.location.search).get('view');
+      setView(isDemo() ? 'chat' : mapView(qv ?? localStorage.getItem('ai-council-view-' + q)));
       setUsage(readUsage());
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }

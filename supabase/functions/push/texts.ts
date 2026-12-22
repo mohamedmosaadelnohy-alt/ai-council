@@ -33,6 +33,12 @@ export function pickText(kind: PushKind, rand: () => number = Math.random): stri
 /** مفاتيح الأعضاء — نفس مفاتيح lib/types.ts */
 export const MEMBER_KEYS = ['instinct', 'gemini', 'chatgpt', 'claude', 'deepseek'];
 
+/* أسماء العرض — نفس أسماء الواجهة (lib/types.ts) */
+export const MEMBER_NAMES: Record<string, string> = {
+  instinct: 'Instinct', gemini: 'Gemini Pro', chatgpt: 'ChatGPT', claude: 'Claude', deepseek: 'DeepSeek'
+};
+export const memberName = (k: string) => MEMBER_NAMES[k] ?? k;
+
 /** عضو عشوائي (لما مفيش آخر عضو ردّ معروف) */
 export function pickMember(rand: () => number = Math.random): string {
   const i = Math.floor(rand() * MEMBER_KEYS.length) % MEMBER_KEYS.length;
