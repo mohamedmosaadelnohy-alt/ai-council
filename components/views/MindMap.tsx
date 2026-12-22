@@ -210,7 +210,9 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                               onClick={() => setOpen({ title: m.name, body: pt.text, note: pt.kind === 'agree' ? 'اتفاق' : pt.kind === 'clash' ? 'خلاف' : 'خطوة', member: m.key })} />
                     );
                   })}
-                  <button type="button" className="tree-badge" style={{ left: `${tip.x}%`, top: `${tip.y}%`, ['--mc' as any]: m.color }}
+                  <button type="button" className="tree-badge"
+                          style={{ left: `${tip.x}%`, top: `${tip.y}%`, ['--mc' as any]: m.color,
+                                   transform: `translate(calc(-50% + ${tip.x < 22 ? 28 : tip.x > 78 ? -28 : 0}px), -140%)` }}
                           onClick={() => setOpen({ title: m.name, body: m.points.map((pt) => `• ${pt.text}`).join('\n\n'), note: 'ملخص نقاطه', member: m.key })}>
                     <span className="tree-badge-av"><MemberLogo k={m.key} size={14} /></span>
                     <span className="tree-badge-n">{m.name}</span>
