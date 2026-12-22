@@ -5,7 +5,10 @@
    - مفيش أي مفتاح هنا؛ المفتاح سيرفر فقط. */
 import { supabase } from './supabase';
 
-const DB = 'ai-council-audio';
+const DB = 'ai-council-audio-v2';   // نسخة جديدة: أي كاش قديم (Kore/Orus) ميتقرأش خلاص
+export const DEFAULT_VOICE = 'Charon';
+export const VOICES = ['Charon', 'Orus'] as const;
+export type Voice = typeof VOICES[number];
 const STORE = 'tts';
 const VERSION = 1;
 
@@ -56,15 +59,17 @@ function b64ToBlob(b64: string, mime: string): Blob {
 }
 
 /** صوت لنص واحد: كاش أولًا، وبعدين دالة tts. بيرجّع URL للـBlob أو سبب الفشل. */
-export async function ttsFor(sessionId: string, text: string, opts: { demo?: boolean } = {}): Promise<TtsResult> {
+export async function ttsFor(sessionId: string, text: string, opts: { demo?: boolean; voice?: string } = {}): Promise<TtsResult> {
   const clean = (text || '').replace(/\s+/g, ' ').trim();
   if (clean.length < 2) return { url: null, cached: false, error: 'empty' };
-  const key = `${sessionId}:${hashText(clean)}`;
+  const voice = opts.voice ?? DEFAULT_VOICE;
+  // الكاش مربوط بالنص والصوت مع بعض: ملف بصوت تاني ميتقرأش بالغلط
+  const key = `${sessionId}:${voice}:${hashText(clean)}`;
   const hit = await cacheGet(key);
   if (hit) return { url: URL.createObjectURL(hit), cached: true };
   if (opts.demo || !supabase) return { url: null, cached: false, error: 'demo' };
   try {
-    const { data, error } = await supabase.functions.invoke('tts', { body: { session_id: sessionId, text: clean } });
+    const { data, error } = await supabase.functions.invoke('tts', { body: { session_id: sessionId, text: clean, voice } });
     const payload = data as any;
     if (error) {
       const status = (error as any)?.context?.status ?? 0;

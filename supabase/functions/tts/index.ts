@@ -13,7 +13,7 @@ const json = (body: unknown, status = 200) =>
 
 const KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 const MODEL = Deno.env.get('TTS_MODEL') ?? 'gemini-3.8-flash-lite-tts';
-const VOICE = Deno.env.get('TTS_VOICE') ?? 'Orus';   // صوت رجالي رزين (بدل Kore النسائي)
+const VOICE = Deno.env.get('TTS_VOICE') ?? 'Charon';   // صوت رجالي رزين (محمد اختاره)
 const ALLOWED_VOICES = new Set(['Orus', 'Charon', 'Puck', 'Fenrir', 'Enceladus', 'Iapetus', 'Kore', 'Aoede', 'Leda', 'Zephyr']);
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';

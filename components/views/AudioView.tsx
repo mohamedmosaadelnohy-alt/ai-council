@@ -10,7 +10,7 @@ import { plainText, summaryText } from '@/lib/views';
 import { digestAudio } from '@/lib/digest';
 import type { Digest } from '@/lib/digest';
 import type { Answer } from '@/lib/views';
-import { ttsFor, clearTtsCache, TTS_REASON } from '@/lib/tts';
+import { ttsFor, clearTtsCache, TTS_REASON, DEFAULT_VOICE, VOICES } from '@/lib/tts';
 
 type Chunk = { member: string; text: string };
 type Chapter = 'replies' | 'clash' | 'verdict';
@@ -53,6 +53,7 @@ export function AudioView({ answers, verdict, digest, sessionId }: {
   const [idx, setIdx] = useState(0);
   const [prog, setProg] = useState(0);
   const [rate, setRate] = useState(1);
+  const [voice, setVoice] = useState<string>(DEFAULT_VOICE);
   const [reason, setReason] = useState<string | null>(null);
   const [usingGemini, setUsingGemini] = useState(false);
   const abort = useRef(false);
@@ -137,7 +138,7 @@ export function AudioView({ answers, verdict, digest, sessionId }: {
       const chunk = chunks[i];
       let started = false;
       if (sessionId) {
-        const r = await ttsFor(sessionId, chunk.text);
+        const r = await ttsFor(sessionId, chunk.text, { voice });
         if (abort.current) return;
         if (r.url) {
           started = true;
@@ -154,7 +155,7 @@ export function AudioView({ answers, verdict, digest, sessionId }: {
       if (!started) await speakDevice(chunk.text, (p) => { if (!abort.current) setProg(p); }, rate);
     }
     if (!abort.current) { setPlaying(false); setIdx(total - 1); setProg(1); }
-  }, [chunks, total, rate, sessionId, playAudio, speakDevice]);
+  }, [chunks, total, rate, sessionId, voice, playAudio, speakDevice]);
 
   function stop() {
     abort.current = true;
@@ -246,6 +247,11 @@ export function AudioView({ answers, verdict, digest, sessionId }: {
         {RATES.map((r) => (
           <button key={r} className={rate === r ? 'on' : ''} onClick={() => setSpeed(r)}><span className="num" dir="ltr">{r}×</span></button>
         ))}
+        {sessionId && <span className="aud-voice">الصوت
+          {VOICES.map((v) => (
+            <button key={v} className={voice === v ? 'on' : ''} onClick={() => { stop(); setVoice(v); }}><span dir="ltr">{v}</span></button>
+          ))}
+        </span>}
         {sessionId && <button className="aud-clear" onClick={() => { void clearTtsCache(); setReason('اتمسح الصوت المحفوظ — هيتولد من جديد عند التشغيل.'); }}>امسح الصوت المحفوظ</button>}
       </div>
 
