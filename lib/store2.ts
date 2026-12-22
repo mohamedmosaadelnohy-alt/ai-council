@@ -195,17 +195,96 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
   }
 }
 
-export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
+export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}, members?: string[]): Promise<string> {
   if (isDemo()) { const st = demoState(session.id); st.rounds.push({ id: 'r' + idx, session_id: session.id, idx, kind: 'debate', started_at: now(), closed_at: null }); demoWrite(session.id, st); return 'r' + idx; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
   const { data, error } = await supabase.from('rounds').insert({ session_id: session.id, idx, kind: 'debate', started_at: now() }).select('id').single();
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
   const prompt = buildPrompt(session, 'debate', prior, opts);
+  // الشات بيوجّه الجولة لنفس الأعضاء المطلوبين بس (العضو لوحده أو المجلس كله)
+  const audience = members && members.length ? session.member_keys.filter((k) => members.includes(k)) : session.member_keys;
   await insertJobs(
-    session.member_keys.map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
+    (audience.length ? audience : session.member_keys).map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
   );
   return data.id;
+}
+
+/* ---------- رسائل شات المجلس المحفوظة على السيرفر ----------
+   اختيارية بالكامل: لو الجدول مش موجود أو الطلب فشل، بترجع null/false
+   والواجهة بتكمل بالنسخة المحلية على الجهاز. */
+export type ChatRow = {
+  id: string; session_id: string; round_id: string | null; body: string;
+  quote_id: string | null; quote_member: string | null; quote_text: string | null;
+  targets: string[]; edited_at: string | null; deleted_at: string | null; created_at: string;
+};
+
+export async function listChat(sessionId: string): Promise<ChatRow[] | null> {
+  if (isDemo() || !supabase) return null;
+  try {
+    const { data, error } = await supabase.from('chat_messages')
+      .select('id,session_id,round_id,body,quote_id,quote_member,quote_text,targets,edited_at,deleted_at,created_at')
+      .eq('session_id', sessionId).is('deleted_at', null)
+      .order('created_at', { ascending: true }).limit(200);
+    if (error) return null;
+    return (data ?? []) as ChatRow[];
+  } catch { return null; }
+}
+
+export async function addChat(sessionId: string, input: {
+  body: string; roundId?: string | null; targets?: string[];
+  quote?: { id: string; member: string; text: string } | null;
+}): Promise<ChatRow | null> {
+  if (isDemo() || !supabase) return null;
+  try {
+    const row = {
+      session_id: sessionId, round_id: input.roundId ?? null, body: input.body,
+      targets: input.targets ?? [], quote_id: input.quote?.id ?? null,
+      quote_member: input.quote?.member ?? null, quote_text: input.quote?.text ?? null
+    };
+    const { data, error } = await supabase.from('chat_messages').insert(row).select('*').single();
+    if (error) return null;
+    return data as ChatRow;
+  } catch { return null; }
+}
+
+export async function editChat(id: string, body: string): Promise<boolean> {
+  if (isDemo() || !supabase) return false;
+  try {
+    const { error } = await supabase.from('chat_messages').update({ body, edited_at: now() }).eq('id', id);
+    return !error;
+  } catch { return false; }
+}
+
+/** حذف ناعم: الرسالة تختفي من الشات ومفيش مسح بيانات فعلي */
+export async function deleteChat(id: string): Promise<boolean> {
+  if (isDemo() || !supabase) return false;
+  try {
+    const { error } = await supabase.from('chat_messages').update({ deleted_at: now() }).eq('id', id);
+    return !error;
+  } catch { return false; }
+}
+
+/* ---------- تراجع عن توجيه من الشات ---------- */
+/** يلغي مهام الجولة ويشيلها — بشرط إن مفيش ردود وصلت */
+export async function undoRound(sessionId: string, roundId: string): Promise<'ok' | 'answered'> {
+  if (isDemo()) {
+    const st = demoState(sessionId);
+    if (st.messages.some((m) => m.round_id === roundId)) return 'answered';
+    st.rounds = st.rounds.filter((r) => r.id !== roundId);
+    demoWrite(sessionId, st);
+    return 'ok';
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { data: ans } = await supabase.from('messages').select('id').eq('session_id', sessionId).eq('round_id', roundId).limit(1);
+  if (ans && ans.length) return 'answered';
+  await supabase.from('jobs').update({ status: 'cancelled', finished_at: now() })
+    .eq('session_id', sessionId).eq('round_id', roundId).in('status', ['queued', 'running']);
+  await supabase.from('rounds').delete().eq('id', roundId).eq('session_id', sessionId);
+  const { data: last } = await supabase.from('rounds').select('idx').eq('session_id', sessionId)
+    .neq('kind', 'final').order('idx', { ascending: false }).limit(1);
+  await supabase.from('sessions').update({ current_round: last?.[0]?.idx ?? 0 }).eq('id', sessionId);
+  return 'ok';
 }
 
 /* ---------- حسم الرئيس ---------- */

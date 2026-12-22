@@ -21,9 +21,12 @@ import { PasswordBox } from '@/components/PasswordBox';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
+import { TelegramChat } from '@/components/views/TelegramChat';
+import { msgCode } from '@/lib/prompt';
+import { cut } from '@/lib/chattext';
 
 type Honesty = 'balanced' | 'strict';
-type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
+type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table' | 'chat';
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
@@ -47,7 +50,8 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'thread', label: 'نقاش متسلسل' },
   { key: 'vs', label: 'مواجهة الحسم VS' },
   { key: 'consensus', label: 'قائمة التوافق' },
-  { key: 'table', label: 'طاولة المجلس' }
+  { key: 'table', label: 'طاولة المجلس' },
+  { key: 'chat', label: 'شات تليجرام' }
 ];
 const VIEW_LABEL: Record<View, string> = VIEWS.reduce((acc, v) => ({ ...acc, [v.key]: v.label }), {} as Record<View, string>);
 
@@ -790,7 +794,17 @@ export default function SessionPage() {
     return () => window.clearInterval(t);
   }, [id, demo, finalRound, verdict, load]);
 
+  /* الشات واجهة مقفولة على الشاشة: بنفكّها وبنرجّع الواجهة اللي قبله */
+  const prevView = useRef<View>('compare');
+  useEffect(() => {
+    const root = document.documentElement;
+    if (view === 'chat') root.classList.add('chat-lock');
+    else root.classList.remove('chat-lock');
+    return () => root.classList.remove('chat-lock');
+  }, [view]);
+
   function switchView(next: View) {
+    if (next === 'chat' && view !== 'chat') prevView.current = view;
     setView(next);
     if (id) localStorage.setItem('ai-council-view-' + id, next);
   }
@@ -816,6 +830,24 @@ export default function SessionPage() {
       await load(session.id);
       say(guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الانتقال', 'err'); } finally { setBusy(false); }
+  }
+
+  /* ---------- شات المجلس: الرسالة بتتحوّل جولة موجّهة لنفس الأعضاء ---------- */
+  async function sendChat(text: string, targets: string[] | undefined,
+                          reply: { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' } | null) {
+    if (!session) return;
+    if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
+    const audience = targets && targets.length ? targets.filter((k) => session.member_keys.includes(k)) : session.member_keys;
+    const code = reply ? msgCode(reply.id) : '';
+    const quote = reply
+      ? `محمد بيرد على رسالة ${reply.name} [#${code}]: «${cut(reply.text, 140)}»\nابدأ ردك بـ ↩#${code} عشان يبان إنك بترد على ${reply.name}.\n`
+      : '';
+    const guidance = `${quote}رسالة محمد في شات الجروب: «${text}»\nردّ زي ما بترد في جروب صحاب: كلام طبيعي مباشر، ٥ جمل أو ٧٠ كلمة كحد أقصى، بلا عناوين ولا قوالب ولا فواصل جولات وبلا مقدمات.`;
+    setBusy(true);
+    try {
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags }, audience);
+      await load(session.id);
+    } catch (e: any) { say(e?.message ?? 'تعذر إرسال الرسالة', 'err'); } finally { setBusy(false); }
   }
 
   async function confirmFinal() {
@@ -987,7 +1019,22 @@ export default function SessionPage() {
 
   return (
     <>
-      <header className="topbar no-print">
+      {view === 'chat' && (
+        <header className="chathead no-print">
+          <button type="button" className="chathead-back" onClick={() => switchView(prevView.current)}
+                  aria-label="رجوع لباقي الواجهات والإعدادات">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
+                 strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+            <span>الواجهات والإعدادات</span>
+          </button>
+          <div className="chathead-t">
+            <b>{title}</b>
+            <span className="chathead-n">{ar(session.member_keys.length)} أعضاء · شات المجلس</span>
+          </div>
+        </header>
+      )}
+
+      {view !== 'chat' && (<header className="topbar no-print">
         <div className="wrap topbar-in">
           <div className="brand"><div className="crest">م</div>{demo && <span className="demo-badge">معاينة محلية</span>}</div>
           <Link className="btn small ghost" href="/">رجوع</Link>
@@ -996,9 +1043,28 @@ export default function SessionPage() {
             await supabase?.auth.signOut(); window.location.href = '/';
           }} />
         </div>
-      </header>
+      </header>)}
 
-      <main className="wrap" style={{ paddingBottom: 150 }}>
+      <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 0 : 150 }}>
+        {view === 'chat' ? (
+          !rounds.length ? (
+            <div className="card" style={{ marginTop: 12 }}>
+              <h3>لم تبدأ الجلسة بعد</h3>
+              <p className="hint">الشات بيفتح بعد ما الجلسة تبدأ، عشان الأعضاء يبقى ليهم حاجة يردّوا عليها.</p>
+              <button className="btn primary" onClick={start} disabled={starting || offlineMode}>
+                {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
+              </button>
+            </div>
+          ) : (
+            <TelegramChat msgs={msgs} taskText={session.task_text} memberKeys={session.member_keys}
+                          jobs={jobs} sessionId={session.id} initialChat={null}
+                          busy={busy} offline={offlineMode}
+                          onSend={sendChat}
+                          onUndo={async (rid) => (rid ? store2.undoRound(session.id, rid) : 'none')}
+                          onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
+          )
+        ) : (
+        <>
         {offlineMode && (
           <div className="offlinebar" role="status" aria-live="polite">
             <span className="ob-dot" aria-hidden />
@@ -1198,6 +1264,8 @@ export default function SessionPage() {
             </div>
             <pre className="report-body">{report}</pre>
           </section>
+        )}
+        </>
         )}
       </main>
 

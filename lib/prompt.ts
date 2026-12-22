@@ -3,6 +3,14 @@
 import type { Msg } from './types2';
 import type { SessionRow } from './types';
 
+/** كود ثابت من ٦ حروف لأي معرّف — أساس الاقتباس في شات المجلس (↩#كود) */
+export function msgCode(id: string): string {
+  const s = String(id ?? '');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36).padStart(6, '0').slice(0, 6);
+}
+
 const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
 
 /* حدّ حجم رد الجولة الأولى: يقلّل التوكنز وزمن الرد واستهلاك الحصة المجانية */
