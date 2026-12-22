@@ -1841,3 +1841,13 @@ body{background-image:
 .cmp-b.open .cmp-t{-webkit-line-clamp:unset;display:block}
 .cmp-more{display:block;margin-top:4px;font-style:normal;font-size:10px;color:var(--gold)}
 .cmp-empty{font-size:11px;color:var(--faint);border:1px dashed var(--line2);border-radius:12px;padding:10px 8px;text-align:center;margin:0}
+
+/* ---------- حركة قائمة الإعدادات: transform/opacity فقط، 220ms فتح و180ms قفل ---------- */
+.settings-body{animation:setIn 220ms cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity;backdrop-filter:none!important}
+.settings-body.closing{animation:setOut 180ms cubic-bezier(.22,1,.36,1) both}
+@keyframes setIn{from{opacity:0;transform:translate3d(0,-10px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes setOut{from{opacity:1;transform:translate3d(0,0,0)}to{opacity:0;transform:translate3d(0,-8px,0)}}
+.settings-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.settings-top b{font-size:13px}
+.settings-top button{margin-inline-start:auto}
+@media(prefers-reduced-motion:reduce){.settings-body,.settings-body.closing{animation:none!important}}

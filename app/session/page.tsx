@@ -466,6 +466,7 @@ export default function SessionPage() {
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
   const [guideText, setGuideText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsClosing, setSettingsClosing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleBusy, setTitleBusy] = useState(false);
   const [netOffline, setNetOffline] = useState(false);
@@ -947,7 +948,13 @@ export default function SessionPage() {
     </div>
   );
 
+  const closeSettings = () => {
+    setSettingsClosing(true);
+    window.setTimeout(() => { setSettingsOpen(false); setSettingsClosing(false); }, 180);
+  };
+
   const openSettings = () => {
+    setSettingsClosing(false);
     setSettingsOpen(true); setAttOpen(true);
     window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
   };
@@ -1132,7 +1139,11 @@ export default function SessionPage() {
         )}
 
         {settingsOpen && (
-          <section className="settings-body card" style={{ marginTop: 14 }}>
+          <section className={`settings-body card${settingsClosing ? ' closing' : ''}`} style={{ marginTop: 14 }}>
+            <div className="settings-top">
+              <b>إعدادات الجلسة</b>
+              <button className="btn small ghost" onClick={closeSettings} aria-label="إغلاق الإعدادات">إغلاق</button>
+            </div>
             <PushToggle compact />
             <label className="field" style={{ marginTop: 12 }}>
               <span className="lbl">عنوان الجلسة</span>
