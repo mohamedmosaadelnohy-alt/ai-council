@@ -1662,6 +1662,7 @@ body{background-image:
 .tree-anchor{position:absolute;z-index:5;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;
   animation:leafSway 6.5s ease-in-out infinite alternate;will-change:transform}
 @keyframes leafSway{0%{transform:translate(-50%,-50%) rotate(-1.1deg)}100%{transform:translate(-50%,-50%) rotate(1.3deg)}}
+.tree-chipwrap{display:block;line-height:0}
 .tree-anchor-name{font-size:10.5px;font-weight:800;white-space:nowrap;text-shadow:0 1px 5px #000,0 0 10px rgba(0,0,0,.9);
   background:rgba(8,7,5,.34);border:1px solid rgba(226,181,103,.34);border-radius:999px;padding:0 7px;line-height:1.6;
   transform:translateY(-5px)}
