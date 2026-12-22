@@ -55,6 +55,9 @@ export function MindMap({ taskText, answers, verdict, digest }: {
   const [reduce, setReduce] = useState(false);
   const [tf, setTf] = useState({ x: 0, y: 0, k: 1 });
   const [full, setFull] = useState(false);
+  const [birdsOn, setBirdsOn] = useState(false);
+  const [birdsIn, setBirdsIn] = useState(false);
+  const birdTimer = useRef<number | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
@@ -115,6 +118,18 @@ export function MindMap({ taskText, answers, verdict, digest }: {
   const onUp = () => { drag.current = null; };
   const zoom = useCallback((d: number) => setTf((s) => ({ ...s, k: clamp(+(s.k + d).toFixed(2), 1, 2.6) })), []);
   const reset = useCallback(() => setTf({ x: 0, y: 0, k: 1 }), []);
+  /* تبديل واحد بس: يظهر الطير واقف بـfade-in، ويختفي بنفس النعومة — مفيش طيران */
+  const toggleBirds = useCallback(() => {
+    if (birdTimer.current) { window.clearTimeout(birdTimer.current); birdTimer.current = null; }
+    if (birdsIn) {
+      setBirdsIn(false);
+      birdTimer.current = window.setTimeout(() => setBirdsOn(false), 280);
+    } else {
+      setBirdsOn(true);
+      birdTimer.current = window.setTimeout(() => setBirdsIn(true), 20);
+    }
+  }, [birdsIn]);
+  useEffect(() => () => { if (birdTimer.current) window.clearTimeout(birdTimer.current); }, []);
 
   const toggleFull = async () => {
     const el = stageRef.current?.parentElement as HTMLElement | null;
@@ -134,6 +149,8 @@ export function MindMap({ taskText, answers, verdict, digest }: {
         <button onClick={() => zoom(0.25)} aria-label="تكبير">+</button>
         <button onClick={() => zoom(-0.25)} aria-label="تصغير">−</button>
         <button onClick={reset}>إعادة توسيط</button>
+        <button className={`tree-birds-btn${birdsOn ? ' on' : ''}`} onClick={toggleBirds}
+                aria-pressed={birdsOn}>{birdsOn ? 'إخفاء الطيور' : 'استدعاء الطيور'}</button>
         <button onClick={toggleFull} aria-label="ملء الشاشة">⛶</button>
       </div>
 
@@ -179,18 +196,18 @@ export function MindMap({ taskText, answers, verdict, digest }: {
             })}
 
             {/* الطيور: واقفة جاهزة على الغصن — fade-in + تنفّس خفيف، بدون طيران */}
-            {birds.map((b, i) => {
+            {birdsOn && birds.map((b, i) => {
               const anchor = BRANCH_ANCHORS[b.branch ?? 2];
               const pos = { x: anchor.x + (50 - anchor.x) * 0.66, y: anchor.y + (58 - anchor.y) * 0.66 - 3 };
               const dir = pos.x < 50 ? -1 : 1;
               return (
-                <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
+                <button key={b.title + i} className={`tree-bird2${birdsIn ? ' on' : ''}`} aria-label={`رسالة مهمة: ${b.title}`}
                         style={{ left: `calc(${pos.x}% + ${BIRD_SHIFT.dx}px)`, top: `calc(${pos.y}% + ${BIRD_SHIFT.dy}px)`, transform: `translate(-50%,-50%) scaleX(${dir})` }}
                         onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
                   <span className="tree-bird-hold" style={{ transform: `translate(${PERCH.tx}%,${PERCH.ty}%) scale(${PERCH.s})` }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img className="tree-frame tree-stand" src={PERCH.src} alt="" draggable={false}
-                         style={{ animationDelay: `${(i * 0.28).toFixed(2)}s, ${(i * 0.9).toFixed(2)}s` }} />
+                         style={{ transitionDelay: `${(i * 0.08).toFixed(2)}s` }} />
                     {/* الشارة جوه صندوق صورة الطير نفسه، فتفضل على الكتف في أي اتجاه */}
                     <span className="tree-bird-av" style={{ transform: `scaleX(${dir < 0 ? -1 : 1})` }}><BirdMark k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>
                   </span>
