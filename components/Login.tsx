@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { supabase, ALLOWED_EMAIL, hasConfig } from '@/lib/supabase';
-import { MIN_PW, pwError, sendResetLink, signInWithPassword } from '@/lib/auth';
+import { MIN_PW_LABEL, pwError, sendResetLink, signInWithPassword } from '@/lib/auth';
 
 export function Login() {
   const [email, setEmail] = useState(ALLOWED_EMAIL);
@@ -84,7 +84,7 @@ export function Login() {
               <span className="lbl">كلمة المرور</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input className="input" type={show ? 'text' : 'password'} dir="ltr" value={pw} autoComplete="current-password"
-                       onChange={(e) => setPw(e.target.value)} placeholder={`${MIN_PW} حروف على الأقل`}
+                       onChange={(e) => setPw(e.target.value)} placeholder={`${MIN_PW_LABEL} حروف على الأقل`}
                        onKeyDown={(e) => { if (e.key === 'Enter') void withPassword(); }} />
                 <button className="btn small ghost" type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}>
                   {show ? 'إخفاء' : 'إظهار'}

@@ -4,11 +4,13 @@
 import { supabase } from '@/lib/supabase';
 
 export const MIN_PW = 8;
+/** نفس الرقم بأرقام عربية للعرض: «٨ حروف على الأقل» */
+export const MIN_PW_LABEL = String(MIN_PW).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 export const RECOVERY_FLAG = 'ai-council-recovery';
 
 /** رسالة الخطأ أو null لو كلمة المرور مقبولة */
 export function pwError(pw: string, confirm?: string): string | null {
-  if (pw.trim().length < MIN_PW) return `كلمة المرور لازم ${MIN_PW} حروف على الأقل.`;
+  if (pw.trim().length < MIN_PW) return `كلمة المرور لازم ${MIN_PW_LABEL} حروف على الأقل.`;
   if (confirm !== undefined && pw !== confirm) return 'الكلمتين مش متطابقتين.';
   return null;
 }

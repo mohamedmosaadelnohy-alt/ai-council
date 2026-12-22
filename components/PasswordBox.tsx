@@ -1,7 +1,7 @@
 'use client';
 /* تعيين/تغيير كلمة المرور من الإعدادات — الدخول بالرابط يفضل شغال كخطة بديلة */
 import { useState } from 'react';
-import { MIN_PW, pwError, setNewPassword } from '@/lib/auth';
+import { MIN_PW_LABEL, pwError, setNewPassword } from '@/lib/auth';
 
 export function PasswordBox() {
   const [open, setOpen] = useState(false);
@@ -38,7 +38,7 @@ export function PasswordBox() {
             <span className="lbl">كلمة المرور الجديدة</span>
             <div style={{ display: 'flex', gap: 6 }}>
               <input className="input" type={show ? 'text' : 'password'} dir="ltr" value={pw} autoComplete="new-password"
-                     onChange={(e) => setPw(e.target.value)} placeholder={`${MIN_PW} حروف على الأقل`} />
+                     onChange={(e) => setPw(e.target.value)} placeholder={`${MIN_PW_LABEL} حروف على الأقل`} />
               <button className="btn small ghost" type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'إخفاء' : 'إظهار'}>
                 {show ? 'إخفاء' : 'إظهار'}
               </button>

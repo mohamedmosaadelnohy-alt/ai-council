@@ -2,7 +2,7 @@
 /* شاشة كلمة مرور جديدة: بتظهر لما نرجع من رابط الاستعادة (?type=recovery) */
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { MIN_PW, pwError, setNewPassword, cameFromRecovery, clearRecoveryMark } from '@/lib/auth';
+import { MIN_PW_LABEL, pwError, setNewPassword, cameFromRecovery, clearRecoveryMark } from '@/lib/auth';
 
 export function RecoveryGate() {
   const [open, setOpen] = useState(false);
@@ -55,12 +55,12 @@ export function RecoveryGate() {
           <div className="okmsg">تم. كلمة المرور اتغيّرت — تقدر تدخل بيها من دلوقتي.</div>
         ) : (
           <>
-            <p className="hint" style={{ marginTop: 2 }}>اختر كلمة مرور {MIN_PW} حروف على الأقل.</p>
+            <p className="hint" style={{ marginTop: 2 }}>اختر كلمة مرور {MIN_PW_LABEL} حروف على الأقل.</p>
             <label className="field">
               <span className="lbl">كلمة المرور</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input className="input" type={show ? 'text' : 'password'} dir="ltr" value={pw} autoComplete="new-password"
-                       onChange={(e) => setPw(e.target.value)} placeholder={`${MIN_PW} حروف على الأقل`} />
+                       onChange={(e) => setPw(e.target.value)} placeholder={`${MIN_PW_LABEL} حروف على الأقل`} />
                 <button className="btn small ghost" type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'إخفاء' : 'إظهار'}>
                   {show ? 'إخفاء' : 'إظهار'}
                 </button>
