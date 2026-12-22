@@ -24,6 +24,7 @@ import { MergedView } from '@/components/views/MergedView';
 import { TelegramChat } from '@/components/views/TelegramChat';
 import { ViewBoundary } from '@/components/ViewBoundary';
 import { CompareView } from '@/components/views/CompareView';
+import { buildBackup, downloadBackup } from '@/lib/backup';
 import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
 import { CardsView } from '@/components/views/CardsView';
@@ -1142,6 +1143,10 @@ export default function SessionPage() {
           <section className={`settings-body card${settingsClosing ? ' closing' : ''}`} style={{ marginTop: 14 }}>
             <div className="settings-top">
               <b>إعدادات الجلسة</b>
+              <button className="btn small ghost" onClick={() => {
+                try { downloadBackup(buildBackup(session, rounds, msgs, atts)); say('نزّلنا نسخة JSON للجلسة.', 'ok'); }
+                catch { say('تعذر تصدير النسخة.', 'err'); }
+              }}>نسخة JSON</button>
               <button className="btn small ghost" onClick={closeSettings} aria-label="إغلاق الإعدادات">إغلاق</button>
             </div>
             <PushToggle compact />
