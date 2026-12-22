@@ -13,3 +13,17 @@ export function MemberLogo({ k, size = 18 }: { k: string; size?: number }) {
   // Instinct: الشعار الرسمي (دايرة بيضا بحواف ناعمة)
   return <img className="mlogo" src="/logos/instinct.png" style={st} alt="" aria-hidden />;
 }
+
+/** علامة صغيرة للطيور: الذهبي بدل القرص الأبيض، بدون أي دايرة أو مربع خلفها */
+export function BirdMark({ k, size = 12 }: { k: string; size?: number }) {
+  if (k === 'instinct') {
+    return (
+      <svg className="bird-mark" viewBox="0 0 24 24" width={size} height={size} fill="none"
+           stroke="#F0CE84" strokeWidth={2.3} strokeLinecap="round" aria-hidden>
+        <circle cx="12" cy="5" r="2.5" />
+        <path d="M12 7.8V15M12 10.4 7.4 13.2M12 10.4 16.6 13.2M12 15l-3.3 5.7M12 15l3.3 5.7" />
+      </svg>
+    );
+  }
+  return <MemberLogo k={k} size={size} />;
+}

@@ -6,7 +6,7 @@
    pan/zoom + إعادة توسيط + ملء الشاشة، والضغط على وريقة/طائر يفتح شيت بالنص الكامل.
    الحركة كلها CSS/rAF خفيفة ومحترمة لـprefers-reduced-motion. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MemberLogo } from '@/components/MemberLogo';
+import { MemberLogo, BirdMark } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { digestToAnalysis } from '@/lib/digest';
 import type { Digest } from '@/lib/digest';
@@ -230,7 +230,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                 <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
                         style={{ left: `${st.pos.x}%`, top: `${st.pos.y}%`, transform: `translate(-50%,-50%) scaleX(${st.dir < 0 ? -1 : 1})` }}
                         onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
-                  {st.arrived && <span className="tree-bird-av" style={{ transform: `scaleX(${st.dir < 0 ? -1 : 1})` }}><MemberLogo k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>}
+                  {st.arrived && <span className="tree-bird-av" style={{ transform: `scaleX(${st.dir < 0 ? -1 : 1})` }}><BirdMark k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>}
                   {FRAMES.map((fr, f) => (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img key={fr.src} src={fr.src} alt="" draggable={false} className="tree-frame"

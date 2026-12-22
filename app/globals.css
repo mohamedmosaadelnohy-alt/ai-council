@@ -1787,17 +1787,16 @@ body{background-image:
   box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 8px rgba(226,181,103,.9),0 0 18px rgba(226,181,103,.4)}
 .tree-dot:active{transform:translate(-50%,-50%) scale(1.25)}
 @keyframes dotGlow{0%,100%{opacity:.85}50%{opacity:1;box-shadow:0 0 12px rgba(226,181,103,.9),0 0 24px rgba(226,181,103,.45)}}
-.tree-bird-av{position:absolute;left:48%;top:50%;width:15px;height:15px;border-radius:50%;z-index:3;
-  display:grid;place-items:center;border:0;box-shadow:none;
-  /* شارة مدموجة: هالة غامقة بتتلاشى من غير أي حافة أو مربع */
-  background:radial-gradient(circle at 50% 50%, rgba(6,5,4,.92) 40%, rgba(6,5,4,.55) 64%, rgba(6,5,4,0) 80%);
-  -webkit-mask-image:radial-gradient(circle,#000 66%,rgba(0,0,0,.9) 82%,transparent 100%);
-  mask-image:radial-gradient(circle,#000 66%,rgba(0,0,0,.9) 82%,transparent 100%);
-  animation:avSoft 3s ease-in-out infinite;pointer-events:none}
-.tree-bird-av .mlogo,.tree-bird-av img{width:12px;height:12px;border-radius:50%;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.6));
-  /* حواف الشعار بتدوب في الهالة — مفيش حد قاطع ولا مربع */
-  -webkit-mask-image:radial-gradient(circle,#000 60%,rgba(0,0,0,.7) 80%,transparent 98%);
-  mask-image:radial-gradient(circle,#000 60%,rgba(0,0,0,.7) 80%,transparent 98%)}
+.tree-bird-av{position:absolute;left:49%;top:46%;width:12px;height:12px;border-radius:0;z-index:3;
+  display:grid;place-items:center;border:0;box-shadow:none;background:none;
+  /* الشارة على حد الكتف/الظهر، بره الصدر ومش لامسة كورة المنقار */
+  pointer-events:none;animation:avSoft 3s ease-in-out infinite}
+.tree-bird-av::before{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;
+  background:radial-gradient(circle at 50% 50%, rgba(6,5,4,.72) 26%, rgba(6,5,4,.40) 56%, rgba(6,5,4,0) 76%)}
+.tree-bird-av .bird-mark{width:12px;height:12px;display:block;
+  filter:drop-shadow(0 0 2.5px rgba(240,206,132,.5)) drop-shadow(0 1px 1px rgba(0,0,0,.95))}
+.tree-bird-av .mlogo,.tree-bird-av img{width:12px;height:12px;display:block;
+  filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.7))}
 @keyframes avSoft{0%,100%{opacity:.9}50%{opacity:1}}
 .tree-frame{filter:brightness(1.42) contrast(1.18) saturate(1.08) drop-shadow(0 0 14px rgba(255,214,130,.95)) drop-shadow(0 0 34px rgba(226,181,103,.55)) drop-shadow(0 3px 7px rgba(0,0,0,.65))}
 .tree-bird2{width:100px;height:100px}
