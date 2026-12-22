@@ -8,7 +8,7 @@ import { MEMBERS, memberByKey } from './types';
 import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
-import { buildPrompt, buildFinalPrompt, type PromptOpts } from './prompt';
+import { buildPrompt, buildFinalPrompt, type PromptOpts, type ChatLine } from './prompt';
 import { buildReportMarkdown } from './report';
 export { buildReportMarkdown } from './report';
 
@@ -196,18 +196,22 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
   }
 }
 
-/** سجل الشات الأخير بأسماء أصحابه (رسائلي + ردود الأعضاء) — أساس وضع الشات */
-export async function recentChatLog(sessionId: string, memberKeys: string[]): Promise<{ at: string; name: string; text: string; mine?: boolean }[]> {
+/** سجل الشات الأخير بأسماء أصحابه وأكواد رسائله — أساس وضع الشات والاقتباس الحقيقي */
+export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
   if (isDemo() || !supabase) return [];
   const [{ data: chat }, { data: ans }] = await Promise.all([
-    supabase.from('chat_messages').select('body,created_at,deleted_at').eq('session_id', sessionId).is('deleted_at', null).order('created_at', { ascending: false }).limit(15),
-    supabase.from('messages').select('member_key,content,captured_at').eq('session_id', sessionId).eq('role', 'answer').order('captured_at', { ascending: false }).limit(15)
+    supabase.from('chat_messages').select('id,body,created_at,deleted_at').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(18),
+    supabase.from('messages').select('id,member_key,content,captured_at').eq('session_id', session.id).eq('role', 'answer').order('captured_at', { ascending: false }).limit(18)
   ]);
-  const lines = [
-    ...((chat ?? []) as { body: string; created_at: string }[]).map((r) => ({ at: r.created_at, name: 'محمد', text: r.body, mine: true })),
-    ...((ans ?? []) as { member_key: string; content: string; captured_at: string }[]).map((r) => ({ at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content }))
+  const lines: ChatLine[] = [
+    // سؤال محمد اللي فتح الجلسة: معرّفه هو نصه، فالكود ثابت ومطابق للبرومبت
+    { at: session.created_at, name: 'محمد', text: session.task_text, mine: true, id: session.task_text },
+    ...((chat ?? []) as { id: string; body: string; created_at: string }[]).map((r) => ({ at: r.created_at, name: 'محمد', text: r.body, mine: true, id: r.id })),
+    ...((ans ?? []) as { id: string; member_key: string; content: string; captured_at: string }[]).map((r) => ({
+      at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content, id: r.id, member: r.member_key
+    }))
   ];
-  return lines.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-15);
+  return lines.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-18);
 }
 
 export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
@@ -216,12 +220,15 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const { data, error } = await supabase.from('rounds').insert({ session_id: session.id, idx, kind: 'debate', started_at: now() }).select('id').single();
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
-  // التوجيه الذكي: لو التوجيه بيذكر أعضاء بعينهم، المهام تتبعت لهم بس
-  const audience = opts.targets?.length
-    ? session.member_keys.filter((k) => opts.targets!.includes(k))
-    : session.member_keys;
-  const chatLog = opts.chatLog ?? await recentChatLog(session.id, session.member_keys).catch(() => []);
-  const prompt = buildPrompt(session, 'debate', prior, { ...opts, chatLog, targets: audience.length < session.member_keys.length ? audience : undefined });
+  // التوجيه: رد على رسالة عضو = العضو ده لوحده يرد؛ «+ المجلس» = الكل يبني على المقتبس
+  const reply = opts.replyTo;
+  const audience = reply?.scope === 'member' && reply.member
+    ? session.member_keys.filter((k) => k === reply.member)
+    : opts.targets?.length
+      ? session.member_keys.filter((k) => opts.targets!.includes(k))
+      : session.member_keys;
+  const chatLog = opts.chatLog ?? await recentChatLog(session).catch(() => []);
+  const prompt = buildPrompt(session, 'debate', prior, { ...opts, chatLog, replyTo: reply, targets: audience.length < session.member_keys.length ? audience : undefined });
   await insertJobs(
     (audience.length ? audience : session.member_keys).map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
   );

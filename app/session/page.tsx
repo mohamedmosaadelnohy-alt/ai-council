@@ -38,6 +38,7 @@ import { SessionStrip } from '@/components/SessionStrip';
 import type { Digest } from '@/lib/digest';
 import { readUsage, bumpUsage, viewMeta, VIEW_META } from '@/lib/views';
 import type { ViewKey, Answer } from '@/lib/views';
+import type { ReplyRef } from '@/lib/prompt';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
 
@@ -471,6 +472,8 @@ export default function SessionPage() {
   const [guideText, setGuideText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsClosing, setSettingsClosing] = useState(false);
+  const [suggestOn, setSuggestOn] = useState(true);
+  const [chatCache, setChatCache] = useState<store2.ChatRow[] | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleBusy, setTitleBusy] = useState(false);
@@ -508,6 +511,7 @@ export default function SessionPage() {
     }
     if (q) setPriv(vault.getPriv(q));
     setSoundOn(soundEnabled());
+    try { setSuggestOn(localStorage.getItem('ai-council-gemini-suggest') !== '0'); } catch { /* ignore */ }
     setTheme((localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark');
     setZoom((localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md');
     // وصول من مشاركة أندرويد: نظّف الـquery، والنص يتطبق بعد ما الجلسة تتحمّل
@@ -594,7 +598,9 @@ export default function SessionPage() {
     setLoading(false);
     setFromCache(false);
     // نسخة محلية للقراءة أوفلاين (IndexedDB)
-    void offline.saveBundle(sid, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j });
+    const chat = await store2.listChat(sid).catch(() => null);
+    if (chat) setChatCache(chat);
+    void offline.saveBundle(sid, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j, chat: chat ?? [] });
     setSavedAt(new Date().toISOString());
     applyPendingShare();
   }, [applyPendingShare]);
@@ -605,6 +611,7 @@ export default function SessionPage() {
     if (!saved) return false;
     setSession(saved.session); setRounds(saved.rounds ?? []); setMsgs(saved.messages ?? []);
     setAtts(saved.attachments ?? []); setReport(saved.report ?? null); setJobs(saved.jobs ?? []);
+    setChatCache((saved.chat ?? null) as store2.ChatRow[] | null);
     setFromCache(true); setSavedAt(saved.saved_at); setErr(null); setLoading(false);
     return true;
   }, []);
@@ -796,16 +803,21 @@ export default function SessionPage() {
     catch (e: any) { say(e?.message ?? 'تعذر البدء', 'err'); } finally { setStarting(false); }
   }
 
-  async function nextRound(guidance?: string, targets?: string[]) {
+  async function nextRound(guidance?: string, targets?: string[], replyTo?: ReplyRef) {
     if (!session) return;
     if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setBusy(true);
     try {
-      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets });
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets, replyTo });
       await load(session.id);
-      say(targets?.length
-        ? `بدأت جولة موجّهة إلى ${targets.length === 1 ? 'عضو واحد' : targets.length + ' أعضاء'}.`
-        : guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
+      const who = replyTo?.scope === 'member' && replyTo.member ? (memberByKey(replyTo.member)?.name ?? replyTo.name) : null;
+      say(who
+        ? `الرد رايح لـ${who} لوحده.`
+        : targets?.length
+          ? `بدأت جولة موجّهة إلى ${targets.length === 1 ? 'عضو واحد' : targets.length + ' أعضاء'}.`
+          : replyTo
+            ? 'المجلس كله هيبني على الرسالة المقتبسة.'
+            : guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الانتقال', 'err'); } finally { setBusy(false); }
   }
 
@@ -956,13 +968,12 @@ export default function SessionPage() {
 
   const closeSettings = () => {
     setSettingsClosing(true);
-    window.setTimeout(() => { setSettingsOpen(false); setSettingsClosing(false); }, 180);
+    window.setTimeout(() => { setSettingsOpen(false); setSettingsClosing(false); }, 200);
   };
 
   const openSettings = () => {
     setSettingsClosing(false);
-    setSettingsOpen(true); setAttOpen(true);
-    window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    setSettingsOpen(true);
   };
 
   const title = isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان');
@@ -998,12 +1009,9 @@ export default function SessionPage() {
 
       <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
         {offlineMode && (
-          <div className="offlinebar" role="status" aria-live="polite">
-            <span className="ob-dot" aria-hidden />
-            <b>أوفلاين — وضع القراءة</b>
-            {savedAt && <span className="ob-sub">آخر تحديث {offline.savedAgo(savedAt)}</span>}
-            <span style={{ flex: 1 }} />
-            <span className="ob-sub">الإرسال متوقف</span>
+          <div className="offchip" role="status" aria-live="polite" title={savedAt ? `آخر تحديث ${offline.savedAgo(savedAt)}` : 'وضع عدم الاتصال'}>
+            <span className="oc-dot" aria-hidden />وضع عدم الاتصال
+            {savedAt && <span className="oc-sub">· {offline.savedAgo(savedAt)}</span>}
           </div>
         )}
         {view !== 'chat' && (<section className="statusbar">
@@ -1044,7 +1052,16 @@ export default function SessionPage() {
 
         {view !== 'chat' && <ViewSwitcher view={view} onChange={switchView} usage={usage} />}
 
-        {!!viewAnswers.length && (
+        {view !== 'chat' && suggestOn && suggestion !== view && (
+          <div className="sugstrip">
+            <span className="sug-ic" aria-hidden>✦</span>
+            <span>Gemini يقترح <b>{viewMeta(suggestion).label}</b> لشكل المهمة دي</span>
+            <span style={{ flex: 1 }} />
+            <button className="btn small" onClick={() => switchView(suggestion)}>جرّبها</button>
+          </div>
+        )}
+
+        {!!viewAnswers.length && view !== 'chat' && (
           <div className="hsmbar">
             <span className={`hsm-dot${digest ? ' on' : ''}`} aria-hidden />
             <b>حسم</b>
@@ -1077,10 +1094,11 @@ export default function SessionPage() {
             <CompareView rounds={debateRounds} msgs={msgs} memberKeys={session.member_keys} />
           </ViewBoundary>
         ) : view === 'chat' ? (
-          <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} title={title}
+          <TelegramChat msgs={msgs} taskText={session?.task_text ?? ''}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
+                        initialChat={chatCache}
                         busy={busy} offline={offlineMode}
-                        onSend={async (text, targets) => { await nextRound(text, targets); }}
+                        onSend={async (text, targets, reply) => { await nextRound(text, targets, reply ?? undefined); }}
                         onUndo={async (roundId) => {
                           if (!session || !roundId) return 'none';
                           const res = await store2.undoRound(session.id, roundId);
@@ -1145,9 +1163,13 @@ export default function SessionPage() {
         )}
 
         {settingsOpen && (
-          <section className={`settings-body card${settingsClosing ? ' closing' : ''}`} style={{ marginTop: 14 }}>
+          <div className={`ssheet-wrap${settingsClosing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="إعدادات الجلسة"
+               onClick={(e) => { if (e.target === e.currentTarget) closeSettings(); }}>
+          <section className="ssheet">
+            <span className="ssheet-grab" aria-hidden />
             <div className="settings-top">
-              <b>إعدادات الجلسة</b>
+              <b className="st-title">إعدادات الجلسة</b>
+              <div className="st-btns">
               <button className="btn small" aria-pressed={soundOn}
                       onClick={() => { const v = !soundOn; setSoundOn(v); setSoundEnabled(v); if (v) playReplyChime(); }}>
                 صوت الردود: {soundOn ? 'مفعّل' : 'مقفول'}
@@ -1157,7 +1179,41 @@ export default function SessionPage() {
                 catch { say('تعذر تصدير النسخة.', 'err'); }
               }}>نسخة JSON</button>
               <button className="btn small ghost" onClick={closeSettings} aria-label="إغلاق الإعدادات">إغلاق</button>
+              </div>
             </div>
+            {/* واجهات المجلس: تبديل مباشر من جوه الإعدادات */}
+            <div className="sset">
+              <div className="sset-h"><b>واجهات المجلس</b><span className="chip">{VIEW_META.filter((v) => v.ready).length}</span></div>
+              <div className="sset-views">
+                {VIEW_META.filter((v) => v.ready).map((v) => (
+                  <button key={v.key} className={`sset-v${v.key === view ? ' on' : ''}`} aria-pressed={v.key === view}
+                          onClick={() => { switchView(v.key); closeSettings(); }}>{v.label}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* اقتراحات Gemini: تختار أفضل واجهة لشكل المهمة */}
+            <div className="sset">
+              <div className="sset-h">
+                <b>اقتراحات Gemini لأفضل واجهة</b>
+                <span style={{ flex: 1 }} />
+                <button className={`btn small${suggestOn ? ' primary' : ''}`} aria-pressed={suggestOn}
+                        onClick={() => {
+                          const next = !suggestOn;
+                          setSuggestOn(next);
+                          try { localStorage.setItem('ai-council-gemini-suggest', next ? '1' : '0'); } catch { /* ignore */ }
+                          say(next ? 'اقتراحات Gemini اتفعّلت.' : 'اقتراحات Gemini اتقفلت.', 'ok');
+                        }}>{suggestOn ? 'مفعّلة' : 'مقفولة'}</button>
+              </div>
+              <p className="hint" style={{ marginTop: 4 }}>لما تفتح، بيظهر سطر صغير فوق الشاشة يقترح الواجهة الأنسب لشكل المهمة (مقارنة/شات) بضغطة واحدة.</p>
+              {suggestOn && (
+                <div className="sset-sug">
+                  <span>اقتراح دلوقتي: <b>{viewMeta(suggestion).label}</b></span>
+                  <button className="btn small" onClick={() => { switchView(suggestion); closeSettings(); }}>استخدمها</button>
+                </div>
+              )}
+            </div>
+
             <PushToggle compact />
             <label className="field" style={{ marginTop: 12 }}>
               <span className="lbl">عنوان الجلسة</span>
@@ -1215,6 +1271,7 @@ export default function SessionPage() {
               })}
             </div>
           </section>
+          </div>
         )}
 
         {view !== 'chat' && (

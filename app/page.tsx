@@ -42,7 +42,7 @@ export default function Page() {
   const [confirm, setConfirm] = useState<{ text: string; run: () => Promise<void> } | null>(null);
   const [toast, setToast] = useState<{ msg: string; kind?: 'ok' | 'err' } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [rowMenu, setRowMenu] = useState<SessionRow | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
   const [vaultItems, setVaultItems] = useState<vault.VaultRecord[]>([]);
   const [drawer, setDrawer] = useState(false);
@@ -111,6 +111,22 @@ export default function Page() {
     window.setTimeout(() => setToast(null), 3800);
   }, []);
 
+  /** تنزيل نسخة كاملة من كل جلسة قديمة (جولات + ردود + شات) عشان تتفتح أوفلاين */
+  const prefetch = useCallback(async (list: SessionRow[]) => {
+    for (const s of list.slice(0, 40)) {
+      if (await offline.hasBundle(s.id)) continue;
+      try {
+        const snap = await store2.snapshot(s.id);
+        if (!snap) continue;
+        const chat = await store2.listChat(s.id).catch(() => null);
+        await offline.saveBundle(s.id, {
+          session: snap.session, rounds: snap.rounds, messages: snap.messages,
+          attachments: snap.attachments ?? [], report: snap.report ?? null, chat: chat ?? []
+        });
+      } catch { /* جلسة واحدة فشلت: نكمّل الباقي */ }
+    }
+  }, []);
+
   const reload = useCallback(async () => {
     const [f, s, p, o] = await Promise.all([
       store.listFolders(),
@@ -125,7 +141,8 @@ export default function Page() {
     // نسخة محلية للقراءة أوفلاين
     void offline.saveList({ sessions: s, folders: f, overview: Object.fromEntries(o.map((r) => [r.id, r])) });
     setSavedAt(new Date().toISOString());
-  }, []);
+    void prefetch(s);
+  }, [prefetch]);
 
   /** فشل الشبكة: القائمة من النسخة المحلية + وضع القراءة */
   const loadFromCache = useCallback(async () => {
@@ -362,10 +379,8 @@ export default function Page() {
                 ) : (
                   <a className="btn small primary" href={`/session/?id=${s.id}${demo ? '&demo=1' : ''}`}>فتح</a>
                 )}
-                <button className="srow-del" aria-label="حذف الجلسة" onClick={() => setConfirm({
-                  text: `حذف جلسة «${s.title || 'بدون عنوان'}» نهائيًا؟ لا يمكن التراجع.`,
-                  run: async () => { await store.deleteSession(s.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
-                })}>✕</button>
+                <button className="srow-more" aria-label="خيارات الجلسة" aria-haspopup="dialog"
+                        onClick={() => setRowMenu(s)}>⋯</button>
               </div>
             </article>
           ))}
@@ -390,12 +405,9 @@ export default function Page() {
 
       <main className="wrap home" style={{ paddingBottom: 24 }}>
         {offlineMode && (
-          <div className="offlinebar" role="status" aria-live="polite">
-            <span className="ob-dot" aria-hidden />
-            <b>أوفلاين — وضع القراءة</b>
-            {savedAt && <span className="ob-sub">آخر تحديث {offline.savedAgo(savedAt)}</span>}
-            <span style={{ flex: 1 }} />
-            <span className="ob-sub">الإنشاء والإرسال متوقفين</span>
+          <div className="offchip" role="status" aria-live="polite" title={savedAt ? `آخر تحديث ${offline.savedAgo(savedAt)}` : 'وضع عدم الاتصال'}>
+            <span className="oc-dot" aria-hidden />وضع عدم الاتصال
+            {savedAt && <span className="oc-sub">· {offline.savedAgo(savedAt)}</span>}
           </div>
         )}
 
@@ -508,6 +520,24 @@ export default function Page() {
               <p className="hint" style={{ marginTop: 6 }}>المحتوى مشفّر ومحفوظ على جهازك فقط. افتح القفل لعرض الجلسات الخاصة.</p>
             )}
           </div>
+        </Sheet>
+      )}
+
+      {rowMenu && (
+        <Sheet title="خيارات الجلسة" onClose={() => setRowMenu(null)}>
+          <p className="hint" style={{ marginTop: 0 }}>{rowMenu.title || 'بدون عنوان'}</p>
+          <div className="actionlist">
+            <a className="btn" href={`/session/?id=${rowMenu.id}${demo ? '&demo=1' : ''}`}>فتح الجلسة</a>
+            <button className="btn danger" onClick={() => {
+              const target = rowMenu;
+              setRowMenu(null);
+              setConfirm({
+                text: `حذف جلسة «${target.title || 'بدون عنوان'}» نهائيًا؟ لا يمكن التراجع.`,
+                run: async () => { await store.deleteSession(target.id); await reload(); say('حُذفت الجلسة.', 'ok'); }
+              });
+            }}>حذف الجلسة</button>
+          </div>
+          <p className="hint" style={{ marginTop: 8 }}>الحذف من هنا بس، وبعد تأكيد صريح.</p>
         </Sheet>
       )}
 

@@ -1869,3 +1869,83 @@ body{background-image:
 .rec-layer{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:16px;background:rgba(4,4,6,.72);backdrop-filter:blur(3px)}
 .rec-card{width:100%;max-width:360px;background:var(--card,#101116);border:1px solid rgba(226,181,103,.35);border-radius:16px;padding:16px 14px 14px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .rec-t{display:block;font-size:14px;margin-bottom:8px}
+
+/* ================= دفعة «جروب صحاب»: اقتباس + كبسولة + إعدادات Bottom Sheet + أوفلاين ================= */
+
+/* سؤال محمد اللي فتح الجلسة */
+.tg-open{margin:2px 0 10px}
+.tg-open .tg-me-b{max-width:92%}
+
+/* شريط الاقتباس فوق خانة الكتابة + كبسولة التبديل */
+.tg-qbar{display:flex;align-items:center;gap:7px;padding:5px 8px;margin-bottom:6px;border-radius:10px;
+  border-inline-start:3px solid var(--gold);background:var(--goldbg)}
+.tg-qbar-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.tg-qbar-t b{font-size:10.5px;color:var(--gold);line-height:1.4}
+.tg-qbar-t span{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg-cap{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 9px;border-radius:999px;
+  font:inherit;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;
+  border:1px solid rgba(226,181,103,.55);background:rgba(226,181,103,.14);color:var(--gold);
+  transition:background .16s,color .16s,border-color .16s}
+.tg-cap.all{background:var(--gold);color:#171006;border-color:var(--gold)}
+.tg-cap:active{transform:scale(.97)}
+.tg-qx{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:1px solid var(--line2);background:transparent;
+  color:var(--muted);font-size:11px;line-height:1;cursor:pointer;padding:0}
+
+/* حالة الاستعداد للسحب */
+.tg-msg.armed .tg-swipe-ico{opacity:1;transform:translateY(-50%) scale(1)}
+.tg-msg.dragging .tg-bubble{transition:none;will-change:transform}
+
+/* إعدادات الجلسة: Bottom Sheet بحركة transform/opacity بس */
+.ssheet-wrap{position:fixed;inset:0;z-index:78;display:flex;align-items:flex-end;background:rgba(4,4,6,.5);
+  animation:ssFade 200ms ease both}
+.ssheet-wrap.closing{animation:ssFadeOut 190ms ease both}
+.ssheet{width:100%;max-height:88dvh;overflow:auto;-webkit-overflow-scrolling:touch;
+  background:var(--panel);border:1px solid var(--line2);border-bottom:0;border-radius:18px 18px 0 0;
+  padding:8px 12px calc(18px + env(safe-area-inset-bottom));
+  animation:ssUp 240ms cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity}
+.ssheet-wrap.closing .ssheet{animation:ssDown 190ms cubic-bezier(.4,0,1,1) both}
+.ssheet-grab{display:block;width:44px;height:4px;border-radius:99px;background:rgba(226,181,103,.5);margin:2px auto 8px}
+@keyframes ssUp{from{transform:translate3d(0,100%,0);opacity:.6}to{transform:translate3d(0,0,0);opacity:1}}
+@keyframes ssDown{from{transform:translate3d(0,0,0);opacity:1}to{transform:translate3d(0,100%,0);opacity:.6}}
+@keyframes ssFade{from{opacity:0}to{opacity:1}}
+@keyframes ssFadeOut{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.ssheet,.ssheet-wrap,.ssheet-wrap.closing,.ssheet-wrap.closing .ssheet{animation:none!important}}
+
+/* أقسام الإعدادات الجديدة */
+.sset{margin:12px 0 4px;border:1px solid var(--line);border-radius:12px;padding:9px 10px;background:var(--panel2)}
+.sset-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sset-h b{font-size:12.5px}
+.sset-views{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sset-v{font:inherit;font-size:11px;padding:5px 9px;border-radius:9px;cursor:pointer;
+  border:1px solid var(--line2);background:transparent;color:var(--text)}
+.sset-v.on{border-color:var(--gold);background:rgba(226,181,103,.16);color:var(--gold);font-weight:700}
+.sset-sug{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11.5px;color:var(--muted)}
+.sset-sug b{color:var(--gold)}
+
+/* سطر اقتراح الواجهة */
+.sugstrip{display:flex;align-items:center;gap:7px;margin:8px 0 2px;padding:6px 9px;border-radius:11px;
+  border:1px dashed rgba(226,181,103,.45);background:rgba(226,181,103,.07);font-size:11px;color:var(--muted)}
+.sugstrip b{color:var(--gold)}
+.sug-ic{color:var(--gold);font-size:12px}
+
+/* شارة الأوفلاين الخفيفة */
+.offchip{display:inline-flex;align-items:center;gap:5px;margin:8px 0 2px;padding:3px 9px;border-radius:999px;
+  border:1px solid var(--line2);background:var(--panel2);font-size:10.5px;color:var(--muted)}
+.offchip .oc-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px rgba(226,181,103,.7)}
+.offchip .oc-sub{color:var(--faint);font-size:10px}
+
+/* زر خيارات الجلسة في القائمة */
+.srow-more{width:26px;height:26px;border-radius:8px;border:1px solid var(--line2);background:transparent;
+  color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 0 4px}
+.srow-more:hover{color:var(--gold);border-color:rgba(226,181,103,.45)}
+
+/* تانِي: شريط اقتباس أنضف + خلفية الشيت معتمة + هيدر الإعدادات */
+.tg-qbar{flex-wrap:nowrap}
+.tg-qbar-t{flex:1 1 auto;min-width:0}
+.tg-qbar-t span{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg-cap{width:auto;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;justify-content:center}
+.ssheet{background:#12151d}
+[data-theme="warm"] .ssheet{background:#FFFDF8}
+.settings-top{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.settings-top .st-title{font-size:14px}
+.settings-top .st-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}

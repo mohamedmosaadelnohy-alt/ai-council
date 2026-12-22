@@ -20,6 +20,8 @@ export type SavedBundle = {
   attachments: any[];
   report: string | null;
   jobs?: any[];
+  /** رسائلي في الشات — عشان الجلسة القديمة تتقري كاملة أوفلاين */
+  chat?: any[];
   saved_at: string;
 };
 
@@ -92,6 +94,11 @@ export async function readBundle(id: string): Promise<SavedBundle | null> {
 
 export async function listBundles(): Promise<string[]> {
   try { return await keys(BUNDLES); } catch { return []; }
+}
+
+/** الجلسات المحفوظة محليًا (لعرضها أوفلاين حتى لو مفتوحتش قبل كده) */
+export async function hasBundle(id: string): Promise<boolean> {
+  try { return !!(await get<SavedBundle>(BUNDLES, id)); } catch { return false; }
 }
 
 /* ---------- الحالة ---------- */

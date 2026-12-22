@@ -1,16 +1,16 @@
 'use client';
-/* شات المجلس الحي: أقرب ما يكون لجروب تليجرام حقيقي.
-   - هيدر سطر واحد في وضع الشات (بيتعمل في صفحة الجلسة) وخانة كتابة sticky آخر الشاشة.
-   - فقاعة «يكتب الآن» حية أسفل الشات بدل شريط 0/5.
-   - الاقتباس بيتسحب من نفس صف الرسالة الأصلية (quote_id) — مفيش تخمين بالاسم.
-   - سحب للرد بـ60fps على الـDOM مباشرة بدون setState أثناء السحب.
-   - Enter: على اللمس ينزّل سطر، وعلى الكمبيوتر يرسل (Shift+Enter سطر جديد). */
+/* شات المجلس الحي: جروب تليجرام حقيقي — سؤال محمد فوق، والأعضاء بيردّوا عليه كلام عادي.
+   - مفيش فواصل جولات ولا قوالب: الرسالة بتوصل زي ما العضو كتبها.
+   - الاقتباس حقيقي: كل رسالة ليها كود، والعضو بيبدأ رده بـ ↩#كود، والواجهة بتحوّله لشريط اقتباس.
+   - كبسولة الاقتباس: [اسم العضو] = العضو ده لوحده يرد، أو «+ المجلس» = الكل يبني على المقتبس.
+   - السحب للرد: translate3d على الـDOM بس، من غير أي setState أثناء الحركة. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey, MEMBERS } from '@/lib/types';
 import { plainText, plainLines, cut } from '@/lib/views';
+import { msgCode } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
-import type { Job, Msg, Round } from '@/lib/types2';
+import type { Job, Msg } from '@/lib/types2';
 
 const time = (iso?: string | null) => {
   if (!iso) return '';
@@ -66,6 +66,14 @@ function isoMentions(t: string): string {
   return out;
 }
 
+/** كود الرسالة اللي العضو بيبدأ رده بيها: ↩#abc123 */
+const MARK = /^[\s\u200e\u200f\u2066-\u2069]*(?:↩\ufe0f?)?\s*#\s*([0-9a-z]{3,10})\b[\s\u200e\u200f\u2066-\u2069]*/i;
+function splitQuote(text: string): { code: string | null; body: string } {
+  const m = MARK.exec(text || '');
+  if (!m) return { code: null, body: text || '' };
+  return { code: m[1].toLowerCase(), body: (text || '').slice(m[0].length) };
+}
+
 type SentMsg = { id: string; sid?: string | null; roundId: string | null; text: string; at: string; quote?: string | null; quoteId?: string | null; quoteText?: string | null; targets?: string[]; edited?: boolean };
 
 /** صف السيرفر → شكل الواجهة */
@@ -76,17 +84,23 @@ function fromRow(r: store2.ChatRow): SentMsg {
   };
 }
 
+/** مرجع رسالة يتقتبس: رد على عضو، على رسالتي، أو على سؤال الجلسة */
+export type QuoteTarget = { id: string; name: string; member?: string; text: string; color: string };
+export type ReplyPayload = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
+
 const COARSE = () => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return true; } };
 
-export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, sessionId, onSend, onUndo, onFinal, busy, offline }: {
-  rounds: Round[];
+const SWIPE_MAX = 56;      // عتبة التفعيل بالبكسل
+const SWIPE_DEAD = 8;      // أقل حركة قبل ما نقرر الاتجاه
+
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, busy, offline }: {
   msgs: Msg[];
   taskText: string;
-  title?: string;
   memberKeys: string[];
   jobs: Job[];
   sessionId: string;
-  onSend: (text: string, targets?: string[]) => Promise<void> | void;
+  initialChat?: store2.ChatRow[] | null;
+  onSend: (text: string, targets: string[] | undefined, reply: ReplyPayload | null) => Promise<void> | void;
   onUndo?: (roundId: string | null) => Promise<'ok' | 'answered' | 'none'>;
   onFinal: () => void;
   busy: boolean;
@@ -94,19 +108,22 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
-  const [replyTo, setReplyTo] = useState<Msg | null>(null);
+  const [replyTo, setReplyTo] = useState<QuoteTarget | null>(null);
+  const [scope, setScope] = useState<'member' | 'council'>('member');
   const [sent, setSent] = useState<SentMsg[]>([]);
   const storeKey = `ai-council-chat-${sessionId}`;
+  const initialChatRef = useRef(initialChat);
+  initialChatRef.current = initialChat;
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [note, setNote] = useState('');
-  const [menu, setMenu] = useState<{ id: string; mine: boolean; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; mine: boolean } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [downFab, setDownFab] = useState(false);
 
   // السحب: كل الحركة على الـDOM مباشرة (مفيش setState أثناء touchmove)
-  const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean; el: HTMLElement | null; row: HTMLElement | null; armed: boolean } | null>(null);
+  const dragRef = useRef<{ id: string; el: HTMLElement | null; row: HTMLElement | null; x: number; y: number; dx: number; axis: 'h' | 'v' | null; armed: boolean; raf: number } | null>(null);
   const longRef = useRef<number | null>(null);
   const bubbleRefs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -118,10 +135,17 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
       if (rows && rows.length) {
         const mapped = rows.map(fromRow);
         setSent(mapped);
-        try { localStorage.setItem(storeKey, JSON.stringify(mapped.slice(-40))); } catch { /* ignore */ }
+        try { localStorage.setItem(storeKey, JSON.stringify(mapped.slice(-60))); } catch { /* ignore */ }
         return;
       }
       if (rows && !rows.length) { setSent([]); return; }
+      // أوفلاين أو فشل طلب: النسخة المحفوظة (IndexedDB ثم الجهاز)
+      const cached = initialChatRef.current;
+      if (cached && cached.length) {
+        setSent(cached.map(fromRow));
+        try { localStorage.setItem(storeKey, JSON.stringify(cached.map(fromRow).slice(-60))); } catch { /* ignore */ }
+        return;
+      }
       try {
         const raw = localStorage.getItem(storeKey);
         setSent(raw ? (JSON.parse(raw) as SentMsg[]) : []);
@@ -155,6 +179,24 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
       .slice(0, 5);
   }, [acMatch?.[1], memberKeys]);
 
+  /** كل رسالة مقتبسة ممكنة، بالكود اللي العضو بيكتبه */
+  const byCode = useMemo(() => {
+    const map: Record<string, QuoteTarget & { mine: boolean }> = {};
+    const q = msgCode(taskText);
+    map[q] = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)', mine: true };
+    for (const m of ordered) {
+      map[msgCode(m.id)] = {
+        id: m.id, name: memberByKey(m.member_key)?.name ?? m.member_key, member: m.member_key,
+        // النص من غير كود الاقتباس: الاقتباس بيترسم شريط، ما يتكررش جوه الكلام
+        text: plainText(splitQuote(m.content).body), color: memberByKey(m.member_key)?.color ?? 'var(--gold)', mine: false
+      };
+    }
+    for (const s of sent) {
+      map[msgCode(s.id)] = { id: s.id, name: 'محمد', text: s.text, color: 'var(--gold)', mine: true };
+    }
+    return map;
+  }, [ordered, sent, taskText]);
+
   const timeline = useMemo(() => {
     const items: ({ kind: 'msg'; at: string; m: Msg } | { kind: 'me'; at: string; s: SentMsg })[] = [
       ...ordered.map((m) => ({ kind: 'msg' as const, at: m.captured_at, m })),
@@ -163,26 +205,17 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
     return items.sort((a, b) => (a.at < b.at ? -1 : 1));
   }, [ordered, sent]);
 
-  /** فهرس الرسائل بالـid — مصدر واحد لاسم ونص أي اقتباس */
-  const byId = useMemo(() => {
-    const map: Record<string, { name: string; text: string; color: string; mine: boolean }> = {};
-    for (const m of ordered) {
-      map[m.id] = { name: memberByKey(m.member_key)?.name ?? m.member_key, text: plainText(m.content), color: memberByKey(m.member_key)?.color ?? 'var(--gold)', mine: false };
-    }
-    for (const s of sent) map[s.id] = { name: 'أنا', text: s.text, color: 'var(--gold)', mine: true };
-    return map;
-  }, [ordered, sent]);
-
-  const roundOf = (id: string | null) => rounds.find((r) => r.id === id) ?? null;
-  const roundLabel = (r: Round | null) => (r?.kind === 'round0' ? 'الطرح الأول' : r?.kind === 'final' ? 'قرار الحسم' : `الجولة ${(r?.idx ?? 0) + 1}`);
-
+  /** علامات القراءة: وصلها رد بعد وقتها؟ فيه مهمة شغالة عليها؟ */
   const ticksOf = (s: SentMsg) => {
-    if (!s.roundId) return '🕒';
-    const answered = ordered.some((m) => m.round_id === s.roundId);
+    const answered = ordered.some((m) => (s.roundId ? m.round_id === s.roundId : m.captured_at >= s.at));
     if (answered) return '✓✓';
-    const hasJob = jobs.some((j) => j.round_id === s.roundId);
-    return hasJob ? '✓' : '🕒';
+    const working = jobs.some((j) => (s.roundId ? j.round_id === s.roundId : true) && (j.status === 'queued' || j.status === 'running'));
+    return working ? '✓' : '🕒';
   };
+
+  function cancelLong() {
+    if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; }
+  }
 
   function haptic(ms = 8) {
     try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch { /* ignore */ }
@@ -196,23 +229,45 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
     window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 1400);
   }
 
-  function startReply(m: Msg) {
-    setReplyTo(m);
+  function startReply(t: QuoteTarget) {
+    setReplyTo(t);
+    setScope(t.member ? 'member' : 'council');
     setMenu(null);
     haptic();
     boxRef.current?.focus();
   }
 
-  /** السحب للرد — الحركة على الـDOM مباشرة، والزنبرك 220ms */
-  function onDown(e: React.PointerEvent, m: Msg) {
-    const el = bubbleRefs.current[m.id];
-    dragRef.current = { id: m.id, x: e.clientX, y: e.clientY, moved: false, el, row: el?.parentElement ?? null, armed: false };
+  /* ---------- السحب للرد: pointer + rAF + translate3d ---------- */
+  function onDown(e: React.PointerEvent, t: QuoteTarget) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = bubbleRefs.current[t.id];
+    const row = el?.closest('.tg-msg') as HTMLElement | null;
+    try { row?.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    dragRef.current = { id: t.id, el: el ?? null, row, x: e.clientX, y: e.clientY, dx: 0, axis: null, armed: false, raf: 0 };
     if (longRef.current) window.clearTimeout(longRef.current);
     longRef.current = window.setTimeout(() => {
+      longRef.current = null;
+      const d = dragRef.current;
+      if (d && d.axis === 'h') return;          // سحب جارٍ: مفيش قائمة
       dragRef.current = null;
-      setMenu({ id: m.id, mine: false, y: 0 });
+      setMenu({ id: t.id, mine: t.name === 'محمد' });
       haptic(14);
     }, 520);
+  }
+
+  function rubber(dx: number) {
+    const t = Math.abs(dx);
+    const pull = t <= SWIPE_MAX ? t * 0.92 : SWIPE_MAX * 0.92 + (1 - Math.exp(-(t - SWIPE_MAX) / 110)) * 24;
+    return Math.sign(dx) * pull;
+  }
+
+  function paint() {
+    const d = dragRef.current;
+    if (!d) return;
+    d.raf = 0;
+    if (!d.el) return;
+    d.el.style.transform = `translate3d(${rubber(d.dx).toFixed(2)}px,0,0)`;
+    d.row?.style.setProperty('--swipe', Math.min(1, Math.abs(d.dx) / SWIPE_MAX).toFixed(3));
   }
 
   function onMove(e: React.PointerEvent) {
@@ -220,70 +275,85 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
     if (!d) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    if (!d.moved) {
-      if (Math.abs(dy) > Math.abs(dx) * 1.5 && Math.abs(dy) > 10) { dragRef.current = null; cancelLong(); return; }
-      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
-      d.moved = true;
+    if (!d.axis) {
+      if (Math.abs(dx) < SWIPE_DEAD && Math.abs(dy) < SWIPE_DEAD) return;
+      d.axis = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'h' : 'v';
+      if (d.axis === 'v') {
+        // سكرول عادي: نسيب الحركة للمتصفح من غير أي تدخل
+        if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; }
+        dragRef.current = null;
+        return;
+      }
       if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; }
-      if (d.el) { d.el.style.transition = 'none'; d.row?.classList.add('dragging'); }
+      if (d.row) d.row.classList.add('dragging');
+      if (d.el) d.el.style.willChange = 'transform';
     }
-    const pull = Math.sign(dx) * Math.min(68, Math.pow(Math.abs(dx), 0.92));
-    if (d.el) {
-      d.el.style.transform = `translate3d(${pull}px,0,0)`;
-      d.row?.style.setProperty('--swipe', String(Math.min(1, Math.abs(pull) / 54)));
+    if (d.axis !== 'h') return;
+    d.dx = dx;
+    if (!d.raf) d.raf = window.requestAnimationFrame(paint);
+    const nowArmed = Math.abs(dx) >= SWIPE_MAX;
+    if (nowArmed !== d.armed) {
+      d.armed = nowArmed;
+      d.row?.classList.toggle('armed', nowArmed);
+      if (nowArmed) haptic(12);
     }
-    if (!d.armed && Math.abs(pull) >= 54) { d.armed = true; haptic(12); }
   }
 
-  function onUp(e: React.PointerEvent, m: Msg) {
+  function settle(d: { el: HTMLElement | null; row: HTMLElement | null }) {
+    if (d.el) {
+      d.el.style.transition = 'transform 220ms cubic-bezier(0.22,1,0.36,1)';
+      d.el.style.transform = 'translate3d(0,0,0)';
+      window.setTimeout(() => { if (d.el) { d.el.style.transition = ''; d.el.style.willChange = ''; } }, 240);
+    }
+    d.row?.classList.remove('dragging', 'armed');
+    d.row?.style.setProperty('--swipe', '0');
+  }
+
+  function onUp(e: React.PointerEvent, t: QuoteTarget) {
     const d = dragRef.current;
     dragRef.current = null;
     if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; }
     if (!d) return;
-    const el = d.el;
-    if (el) {
-      el.style.transition = 'transform 220ms cubic-bezier(0.22,1,0.36,1)';
-      el.style.transform = 'translate3d(0,0,0)';
-      el.parentElement?.classList.remove('dragging');
-      el.parentElement?.style.setProperty('--swipe', '0');
-      window.setTimeout(() => { el.style.transition = ''; }, 240);
-    }
-    const dx = e.clientX - d.x;
-    if (d.moved && Math.abs(dx) >= 54) startReply(m);
+    if (d.raf) { window.cancelAnimationFrame(d.raf); d.raf = 0; paint(); }
+    settle(d);
+    if (d.axis === 'h' && d.armed) startReply(t);
+    void e;
   }
-
-  function cancelLong() { if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; } }
 
   function persist(next: SentMsg[]) {
     setSent(next);
-    try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-40))); } catch { /* ignore */ }
+    try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-60))); } catch { /* ignore */ }
   }
 
   async function send() {
     const text = stripIso(draft).trim();
     if (!text || busy || offline) return;
-    const roundId = rounds.length ? rounds[rounds.length - 1].id : null;
-    const to = targets.length ? targets : undefined;
-    const quotedName = replyTo ? (memberByKey(replyTo.member_key)?.name ?? replyTo.member_key) : null;
-    const quotedText = replyTo ? cut(plainText(replyTo.content), 90) : null;
-    const payload = replyTo ? `ردًا على ${quotedName}: «${quotedText}»\n${text}` : text;
+    const roundId = null; // الجولة الحقيقية بتيجي من السيرفر بعد الإرسال
+    const ref = replyTo;
+    const scopeNow: 'member' | 'council' = ref?.member ? scope : 'council';
+    const to = ref && scopeNow === 'member' && ref.member ? [ref.member] : (targets.length ? targets : undefined);
+    const quotedName = ref ? (ref.member ? (memberByKey(ref.member)?.name ?? ref.name) : 'محمد') : null;
+    const quotedText = ref ? cut(ref.text, 90) : null;
     const entry: SentMsg = {
       id: 'me-' + Date.now(), roundId, text, at: new Date().toISOString(),
-      quote: quotedName, quoteId: replyTo?.id ?? null, quoteText: quotedText, targets: to
+      quote: quotedName, quoteId: ref?.id ?? null, quoteText: quotedText, targets: to
     };
     setDraft(''); setReplyTo(null); setNote('');
     if (boxRef.current) { boxRef.current.style.height = 'auto'; }
     persist([...sent, entry]);
     const saved = await store2.addChat(sessionId, {
       body: stripIso(text), roundId, targets: to ?? [],
-      quote: replyTo ? { id: replyTo.id, member: replyTo.member_key, text: cut(plainText(replyTo.content), 90) } : null
+      quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null
     });
     if (saved) {
       persist([...sent, { ...entry, id: saved.id, sid: saved.id, at: saved.created_at }]);
     } else {
       setNote('الرسالة محفوظة على الجهاز بس — مفيش اتصال بالسيرفر دلوقتي.');
     }
-    try { await onSend(payload, to); } catch { /* الرسالة محفوظة بالفعل */ }
+    const payload: ReplyPayload | null = ref
+      ? { id: ref.id, name: quotedName ?? 'محمد', member: ref.member, text: ref.text, scope: scopeNow }
+      : null;
+    try { await onSend(text, to, payload); } catch { /* الرسالة محفوظة بالفعل */ }
   }
 
   async function saveEdit(id: string) {
@@ -320,25 +390,32 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
     el.style.overflowY = el.scrollHeight > line * 5 + 14 ? 'auto' : 'hidden';
   }
 
-  if (!ordered.length && !sent.length) return <p className="hint" style={{ marginTop: 12 }}>لا ردود بعد — اكتب أول رسالة أو ابدأ الجولة.</p>;
-
-  const menuMsg = menu ? (menu.mine ? sent.find((x) => x.id === menu.id) ?? null : ordered.find((x) => x.id === menu.id) ?? null) : null;
+  const menuTarget = menu ? (menu.mine ? (sent.find((x) => x.id === menu.id) ?? null) : (ordered.find((x) => x.id === menu.id) ?? null)) : null;
+  const opening: QuoteTarget = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' };
 
   return (
     <div className="tg">
       <div className="tg-scroll">
+        {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد */}
+        <div className="tg-me tg-open" id={`tg-open`}>
+          <div className="tg-me-b">
+            <p className="tg-me-tx">{isoMentions(plainLines(taskText))}</p>
+          </div>
+        </div>
+
         {timeline.map((it, i) => {
           const prev = timeline[i - 1];
           if (it.kind === 'me') {
             const s = it.s;
-            const q = s.quoteId && byId[s.quoteId] ? byId[s.quoteId] : (s.quote ? { name: s.quote, text: s.quoteText ?? '', color: 'var(--gold)', mine: false } : null);
+            const q = s.quoteId ? byCode[msgCode(s.quoteId)] : null;
+            const qq = q ?? (s.quote ? { name: s.quote, text: s.quoteText ?? '', color: 'var(--gold)' } : null);
             return (
               <div key={s.id} id={`tg-${s.id}`} className={`tg-me${flash === s.id ? ' flash' : ''}`}>
                 <div className="tg-me-b">
-                  {q && (
-                    <button type="button" className="tg-q" style={{ ['--qc' as any]: q.color }}
-                            onClick={() => s.quoteId && jumpTo(s.quoteId)}>
-                      <b>{q.name}</b><span>{cut(q.text, 70)}</span>
+                  {qq && (
+                    <button type="button" className="tg-q" style={{ ['--qc' as any]: qq.color }}
+                            onClick={() => s.quoteId && jumpTo(s.quoteId === taskText ? 'open' : s.quoteId)}>
+                      <b>{qq.name}</b><span>{cut(qq.text, 70)}</span>
                     </button>
                   )}
                   <p className="tg-me-tx">{isoMentions(plainLines(s.text))}</p>
@@ -362,27 +439,28 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
           }
           const m = it.m;
           const mm = memberByKey(m.member_key);
-          const r = roundOf(m.round_id);
-          const newRound = !prev || (prev.kind === 'msg' ? prev.m.round_id : prev.s.roundId) !== m.round_id;
           const newRun = !prev || prev.kind !== 'msg' || prev.m.member_key !== m.member_key;
           const isOpen = !!open[m.id];
           const l = live[m.member_key] ?? 'online';
-          const lines = plainLines(m.content).split('\n').length;
-          const long = lines > 15 || plainText(m.content).length > 900;
+          const parsed = splitQuote(m.content);
+          const quoted = parsed.code ? byCode[parsed.code] : null;
+          const body = parsed.code && quoted ? parsed.body : m.content;
+          const lines = plainLines(body).split('\n').length;
+          const long = lines > 15 || plainText(body).length > 900;
+          const target: QuoteTarget = { id: m.id, name: mm?.name ?? m.member_key, member: m.member_key, text: plainText(body), color: mm?.color ?? 'var(--gold)' };
           return (
             <div key={m.id} id={`tg-${m.id}`} className={flash === m.id ? 'tg-flash' : undefined}>
-              {newRound && <div className="tg-sep"><span>{roundLabel(r)}</span></div>}
               <div className={`tg-msg${newRun ? ' run' : ''}`}
                    style={{ ['--mc' as any]: mm?.color ?? 'var(--gold)' }}
-                   onPointerDown={(e) => onDown(e, m)}
+                   onPointerDown={(e) => onDown(e, target)}
                    onPointerMove={onMove}
-                   onPointerUp={(e) => onUp(e, m)}
+                   onPointerUp={(e) => onUp(e, target)}
                    onPointerCancel={() => {
                      const d = dragRef.current; dragRef.current = null; cancelLong();
-                     if (d?.el) { d.el.style.transition = 'transform 220ms cubic-bezier(0.22,1,0.36,1)'; d.el.style.transform = 'translate3d(0,0,0)'; d.el.parentElement?.classList.remove('dragging'); }
+                     if (d) settle(d);
                    }}
-                   onDoubleClick={() => startReply(m)}
-                   onContextMenu={(e) => { e.preventDefault(); setMenu({ id: m.id, mine: false, y: 0 }); }}>
+                   onDoubleClick={() => startReply(target)}
+                   onContextMenu={(e) => { e.preventDefault(); setMenu({ id: m.id, mine: false }); }}>
                 <span className="tg-swipe-ico" aria-hidden>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
                        strokeLinecap="round" strokeLinejoin="round"><path d="M9 7L4 12l5 5" /><path d="M4 12h9a6 6 0 0 1 6 6v1" /></svg>
@@ -398,7 +476,13 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
                       {l === 'typing' || l === 'offline' ? <span className={`tg-conn ${l}`}>{LIVE_LABEL[l]}</span> : null}
                     </div>
                   )}
-                  <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}>{isoMentions(plainLines(m.content))}</p>
+                  {quoted && (
+                    <button type="button" className="tg-q" style={{ ['--qc' as any]: quoted.color }}
+                            onClick={() => jumpTo(quoted.id === taskText ? 'open' : quoted.id)}>
+                      <b>{quoted.name}</b><span>{cut(quoted.text, 64)}</span>
+                    </button>
+                  )}
+                  <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}>{isoMentions(plainLines(body))}</p>
                   <div className="tg-foot">
                     {long && (
                       <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>
@@ -435,20 +519,23 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
         </button>
       )}
 
-      {menu && menuMsg && (
+      {menu && menuTarget && (
         <div className="tg-menu-wrap" onClick={() => setMenu(null)}>
           <div className="tg-menu" onClick={(e) => e.stopPropagation()}>
             {menu.mine ? (
               <>
-                <button onClick={() => { setEditing(menu.id); setEditText((menuMsg as SentMsg).text); setMenu(null); }}>تعديل</button>
-                <button onClick={() => { void navigator.clipboard?.writeText((menuMsg as SentMsg).text); setMenu(null); }}>نسخ</button>
-                <button className="danger" onClick={() => void remove(menuMsg as SentMsg)}>حذف</button>
-                <button onClick={() => { const s = menuMsg as SentMsg; setMenu(null); void undo(s); }}>تراجع عن التوجيه</button>
+                <button onClick={() => { setEditing(menu.id); setEditText((menuTarget as SentMsg).text); setMenu(null); }}>تعديل</button>
+                <button onClick={() => { void navigator.clipboard?.writeText((menuTarget as SentMsg).text); setMenu(null); }}>نسخ</button>
+                <button className="danger" onClick={() => void remove(menuTarget as SentMsg)}>حذف</button>
+                <button onClick={() => { const s = menuTarget as SentMsg; setMenu(null); void undo(s); }}>تراجع عن التوجيه</button>
               </>
             ) : (
               <>
-                <button onClick={() => startReply(menuMsg as Msg)}>رد</button>
-                <button onClick={() => { void navigator.clipboard?.writeText(plainText((menuMsg as Msg).content)); setMenu(null); }}>نسخ</button>
+                <button onClick={() => {
+                  const mm = memberByKey((menuTarget as Msg).member_key);
+                  startReply({ id: (menuTarget as Msg).id, name: mm?.name ?? '', member: (menuTarget as Msg).member_key, text: plainText((menuTarget as Msg).content), color: mm?.color ?? 'var(--gold)' });
+                }}>رد</button>
+                <button onClick={() => { void navigator.clipboard?.writeText(plainText((menuTarget as Msg).content)); setMenu(null); }}>نسخ</button>
               </>
             )}
           </div>
@@ -458,8 +545,17 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
       <div className="tg-composer">
         {replyTo && (
           <div className="tg-qbar">
-            <span>رد على <b>{memberByKey(replyTo.member_key)?.name ?? replyTo.member_key}</b>: {cut(plainText(replyTo.content), 48)}</span>
-            <button aria-label="إلغاء الاقتباس" onClick={() => setReplyTo(null)}>✕</button>
+            <div className="tg-qbar-t">
+              <span>«{cut(replyTo.text, 46)}»</span>
+            </div>
+            {/* كبسولة التبديل: العضو لوحده ↔ + المجلس */}
+            <button type="button" className={`tg-cap${scope === 'member' ? ' one' : ' all'}`}
+                    aria-pressed={scope === 'council'}
+                    aria-label={scope === 'member' ? 'الرد للعضو ده لوحده — اضغط عشان المجلس كله' : 'المجلس كله بيرد — اضغط عشان العضو لوحده'}
+                    onClick={() => { setScope((s) => (s === 'member' ? 'council' : 'member')); haptic(6); }}>
+              {scope === 'member' ? <>{replyTo.member ? (memberByKey(replyTo.member)?.name ?? replyTo.name) : 'محمد'}</> : <>+ المجلس</>}
+            </button>
+            <button className="tg-qx" aria-label="إلغاء الاقتباس" onClick={() => setReplyTo(null)}>✕</button>
           </div>
         )}
         {acList.length ? (
