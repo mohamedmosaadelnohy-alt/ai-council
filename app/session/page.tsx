@@ -797,6 +797,14 @@ export default function SessionPage() {
   // أي شيت مفتوح: نخفي شريط الأسفل والزر العائم تحته (كانا يغطّون زر الإرسال)
   const sheetOpen = !!(settingsOpen || attOpen || paste || guide || finalOpen || actionsOpen);
 
+  // وضع الشات: نقفل الصفحة على ارتفاع الشاشة الفعلي، والسكرول يبقى جوه الرسائل بس
+  useEffect(() => {
+    const root = document.documentElement;
+    if (view === 'chat' && !inVault) root.classList.add('chat-lock');
+    else root.classList.remove('chat-lock');
+    return () => root.classList.remove('chat-lock');
+  }, [view, inVault]);
+
   // المرحلة الحقيقية: طرح -> مناظرة -> تعديل -> قرار
   const phase = !rounds.length ? 1 : decided ? 4 : (complete && currentRound && currentRound.idx >= (session?.rounds ?? 1) - 1) ? 3 : 2;
 
@@ -1068,7 +1076,7 @@ export default function SessionPage() {
         </div>
       </header>)}
 
-      <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
+      <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 0 : 150 }}>
         {offlineMode && (
           <div className="offchip" role="status" aria-live="polite" title={savedAt ? `آخر تحديث ${offline.savedAgo(savedAt)}` : 'وضع عدم الاتصال'}>
             <span className="oc-dot" aria-hidden />وضع عدم الاتصال

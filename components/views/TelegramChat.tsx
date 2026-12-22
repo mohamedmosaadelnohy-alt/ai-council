@@ -121,6 +121,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [menu, setMenu] = useState<{ id: string; mine: boolean } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [jump, setJump] = useState({ up: false, down: false });
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const boxOf = () => scrollRef.current;
 
   // السحب: كل الحركة على الـDOM مباشرة (مفيش setState أثناء touchmove)
   const dragRef = useRef<{ id: string; el: HTMLElement | null; row: HTMLElement | null; x: number; y: number; dx: number; axis: 'h' | 'v' | null; armed: boolean; raf: number } | null>(null);
@@ -154,6 +156,19 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return () => { alive = false; };
   }, [storeKey, sessionId]);
 
+  // ارتفاع الشاشة الفعلي (مع الكيبورد على أندرويد)
+  useEffect(() => {
+    const vv = (window as any).visualViewport as VisualViewport | undefined;
+    const root = document.documentElement;
+    const apply = () => { if (vv) root.style.setProperty('--vvh', Math.round(vv.height) + 'px'); };
+    apply();
+    if (vv) { vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply); }
+    return () => {
+      if (vv) { vv.removeEventListener('resize', apply); vv.removeEventListener('scroll', apply); }
+      root.style.removeProperty('--vvh');
+    };
+  }, []);
+
   // مكان القراءة: بنحفظ الموضع لكل جلسة، وبنرجعه أول ما الشات يفتح
   const posKey = `ai-council-chatpos-${sessionId}`;
   const restored = useRef(false);
@@ -163,15 +178,18 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     let raf = 0;
     const save = () => {
       raf = 0;
-      const y = window.scrollY || 0;
-      const h = document.documentElement.scrollHeight - window.innerHeight;
+      const box = boxOf();
+      const y = box ? box.scrollTop : 0;
+      const h = box ? box.scrollHeight - box.clientHeight : 0;
+      // لو إحنا في وضع «آخر الشات» والصفحة طالت (رسالة/خط/فقاعة جديدة): نلحق الآخر
+      if (wantBottom.current && h - y > 4) { if (boxOf()) boxOf()!.scrollTop = h; return; }
       const atBottom = y >= h - 80;
       let id: string | null = null;
       for (const n of Array.from(document.querySelectorAll<HTMLElement>('[id^="tg-"]'))) {
         const r = n.getBoundingClientRect();
         if (r.bottom > 70) { id = n.id.slice(3); break; }
       }
-      if (!atBottom) wantBottom.current = false;
+      if (!atBottom && !wantBottom.current) wantBottom.current = false;
       try { localStorage.setItem(posKey, JSON.stringify({ y: Math.round(y), atBottom, id, t: Date.now() })); } catch { /* ignore */ }
       setJump({ up: y > 200, down: h - y > 320 });
     };
@@ -241,10 +259,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     let saved: { y?: number; atBottom?: boolean; id?: string | null } | null = null;
     try { saved = JSON.parse(localStorage.getItem(posKey) || 'null'); } catch { saved = null; }
     const go = () => {
-      const h = document.documentElement.scrollHeight - window.innerHeight;
-      if (!saved || saved.atBottom) { wantBottom.current = true; window.scrollTo(0, h); return; }
+      const box = boxOf();
+      const h = box ? box.scrollHeight - box.clientHeight : 0;
+      if (!saved || saved.atBottom) { wantBottom.current = true; if (box) box.scrollTop = h; return; }
       wantBottom.current = false;
-      if (typeof saved.y === 'number') { window.scrollTo(0, Math.max(0, Math.min(saved.y, h))); return; }
+      if (typeof saved.y === 'number' && box) { box.scrollTop = Math.max(0, Math.min(saved.y, h)); return; }
       if (saved.id) {
         const el = document.getElementById(`tg-${saved.id}`);
         if (el) el.scrollIntoView({ block: 'center' });
@@ -252,9 +271,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     };
     window.requestAnimationFrame(() => window.requestAnimationFrame(go));
     // الصفحة بتطول بعد التحميل (خطوط/صور/فقاعة «يكتب الآن»): نثبّت على الآخر لو ده المطلوب
-    const pin = () => { if (wantBottom.current) window.scrollTo(0, document.documentElement.scrollHeight); };
+    const pin = () => { const box = boxOf(); if (wantBottom.current && box) box.scrollTop = box.scrollHeight; };
     [80, 250, 600, 1200].forEach((ms) => window.setTimeout(pin, ms));
-    const tgEl = document.querySelector('.tg');
+    const tgEl = scrollRef.current;
     let ro: ResizeObserver | null = null;
     if (tgEl && typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(pin);
@@ -410,6 +429,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     const payload: ReplyPayload | null = ref
       ? { id: ref.id, name: quotedName ?? 'محمد', member: ref.member, text: ref.text, scope: scopeNow }
       : null;
+    wantBottom.current = true;
+    const box = boxOf();
+    if (box) window.requestAnimationFrame(() => box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }));
     try { await onSend(text, to, payload); } catch { /* الرسالة محفوظة بالفعل */ }
   }
 
@@ -452,7 +474,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
 
   return (
     <div className="tg">
-      <div className="tg-scroll">
+      <div className="tg-scroll" ref={scrollRef}>
         {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد */}
         <div className="tg-me tg-open" id={`tg-open`}>
           <div className="tg-me-b">
@@ -574,13 +596,13 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         <div className="tg-jumps">
           {jump.up && (
             <button className="tg-jump" aria-label="طلوع لأول سؤال في الجلسة" title="أول الجلسة"
-                    onClick={() => { wantBottom.current = false; window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+                    onClick={() => { wantBottom.current = false; boxOf()?.scrollTo({ top: 0, behavior: 'smooth' }); }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5" /><path d="M6 11l6-6 6 6" /></svg>
             </button>
           )}
           {jump.down && (
             <button className="tg-jump" aria-label="نزول لآخر الشات" title="آخر الشات"
-                    onClick={() => { wantBottom.current = true; window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }); }}>
+                    onClick={() => { wantBottom.current = true; const box = boxOf(); box?.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
             </button>
           )}
