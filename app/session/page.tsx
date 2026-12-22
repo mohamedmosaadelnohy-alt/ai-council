@@ -811,13 +811,6 @@ export default function SessionPage() {
     if (id) localStorage.setItem('ai-council-view-' + id, next);
   }
 
-  /* شات تليجرام: الصفحة بتتقفل على الشاشة وقت ما الواجهة دي مفتوحة */
-  useEffect(() => {
-    const root = document.documentElement;
-    if (view === 'chat') root.classList.add('chat-lock');
-    else root.classList.remove('chat-lock');
-    return () => root.classList.remove('chat-lock');
-  }, [view]);
   function switchHonesty(next: Honesty) {
     setHonesty(next);
     if (id) localStorage.setItem('ai-council-honesty-' + id, next);
