@@ -42,5 +42,15 @@ export async function actionsFor(
       ]
     };
   }
-  return { url: base, actions: [] };
+  if (state === 'running') {
+    // جولة شغالة: زرّين بس (أندرويد ما يقصّهمش) — فتح الجلسة وكتم الإشعار
+    return {
+      url: base,
+      actions: [
+        { action: 'open', title: 'فتح الجلسة' },
+        { action: 'mute', title: 'كتم' }
+      ]
+    };
+  }
+  return { url: base, actions: [{ action: 'open', title: 'فتح الجلسة' }] };
 }

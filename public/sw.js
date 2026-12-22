@@ -84,10 +84,18 @@ self.addEventListener('push', (event) => {
   // أزرار الحالة (حد أقصى ٢ عشان تظهر دايماً على أندرويد كروم)
   const actions = Array.isArray(data.actions) ? data.actions.slice(0, 2).map((a) => ({ action: a.action, title: a.title })) : [];
 
-  event.waitUntil(self.registration.showNotification(title, {
+  event.waitUntil((async () => {
+  // المستخدم فاتح الجلسة قدامه؟ مفيش Push أصلاً — يكفي التنبيه جوه الصفحة
+  try {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.some((c) => c.visibilityState === 'visible')) return;
+  } catch (e) { /* لو الفحص فشل، نكمّل عادي */ }
+
+  await self.registration.showNotification(title, {
     body: body,
     tag: tag,
     renotify: true,
+    timestamp: Date.now(),
     icon: icon,              // أيقونة العضو (كبيرة)
     badge: '/badge-96.png',  // شارة أحادية اللون (كلمة «المجلس» بيضاء)
     dir: 'rtl',
@@ -101,7 +109,8 @@ self.addEventListener('push', (event) => {
       actions: Array.isArray(data.actions) ? data.actions : [],   // ومعاها التوكن الموقّع لكل أمر
       action_url: data.action_url || ''                            // فنكشن تنفيذ الأوامر
     }
-  }));
+  });
+  })());
 });
 
 /** رابط مطلق دايماً: https://<origin>/session/?id=… */
@@ -187,6 +196,12 @@ self.addEventListener('notificationclick', (event) => {
   const d = event.notification.data || {};
   const act = event.action || '';
   const spec = (d.actions || []).find((a) => a.action === act);
+
+  // زر «كتم»: يقفل الإشعار من غير ما يفتح أي حاجة
+  if (act === 'mute') {
+    event.waitUntil((async () => { try { await event.notification.close(); } catch (e) { /* ignore */ } })());
+    return;
+  }
 
   // أمر في الخلفية (جولة تالية / تقرير نهائي / جولة إضافية): يتنفّذ من غير فتح التطبيق
   if (act && spec && spec.token && d.action_url) {

@@ -211,6 +211,12 @@ Deno.serve(async (req: Request) => {
     roundSummary
   });
 
+  /* شرط صارم: مفيش أي إشعار تقدّم/ردود لو مفيش ولا رد في الجولة الجارية.
+     ولو الحالة «مستنية توجيه» أو «محتاجة تدخّل» أو «منتهية» الإشعار مسموح. */
+  if (state === 'running' && answered === 0) {
+    return json({ ok: true, skipped: 'no-answers-yet', state, members, answered });
+  }
+
   // رابط التطبيق: من السر APP_URL وإلا الدومين الرسمي
   const appUrl = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
   const { actions, url } = await actionsFor(state, sessionId, triggerSecret, Date.now(), appUrl);
@@ -226,6 +232,7 @@ Deno.serve(async (req: Request) => {
     url,                                     // وجهة الضغط: رابط كامل فيه معرّف الجلسة
     session_id: sessionId,                   // للـservice worker (توجيه النافذة المفتوحة)
     tag: sessionId,                          // إشعار واحد لكل جلسة
+    timestamp: Date.now(),                   // وقت العرض (ms) عشان الترتيب على أندرويد
     actions,                                 // أزرار الحالة (حد أقصى ٢)
     action_url: `${supabaseUrl}/functions/v1/push`
   });
