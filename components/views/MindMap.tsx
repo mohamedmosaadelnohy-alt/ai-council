@@ -120,7 +120,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
     const start = { x: 18 + i * 30, y: 7 + i * 3 };
     const a = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
-    const target = { x: Math.min(94, Math.max(6, a.x + (a.x < 50 ? -7 : 7))), y: a.y + 11 };
+    const target = { x: 50 + (a.x - 50) * 0.6, y: Math.min(88, a.y + 14) };
     const c = { x: (start.x + target.x) / 2, y: Math.max(2, Math.min(start.y, target.y) - 10) };
     const pos = quad(start, c, target, easeOut(p));
     const arrived = p >= 1;
@@ -180,10 +180,10 @@ export function MindMap({ taskText, answers, verdict, digest }: {
             {/* الأعضاء */}
             {members.map((m, i) => (
               <div key={m.key} className={`tree-anchor${reduce ? ' still' : ''}`} style={{ left: `${m.at.x}%`, top: `${m.at.y}%`, animationDelay: `${i * 0.6}s` }}>
-                <span className="tree-anchor-name" style={{ color: m.color, marginLeft: m.at.x < 50 ? 54 : 0, marginRight: m.at.x >= 50 ? 54 : 0 }}>{m.name}</span>
+                <span className="tree-anchor-name" style={{ color: m.color, marginLeft: m.at.x < 20 ? 64 : m.at.x < 50 ? 46 : 0, marginRight: m.at.x > 80 ? 64 : m.at.x >= 50 ? 46 : 0 }}>{m.name}</span>
                 <span className="tree-anchor-dot" style={{ background: m.color }} />
                 <button className={`tree-leafchip${reduce ? ' still' : ''}`}
-                        style={{ borderColor: KIND_COLOR[m.kind], animationDelay: `${i * 0.45}s`, marginLeft: m.at.x < 50 ? 54 : 0, marginRight: m.at.x >= 50 ? 54 : 0 }}
+                        style={{ borderColor: KIND_COLOR[m.kind], animationDelay: `${i * 0.45}s`, marginLeft: m.at.x < 20 ? 64 : m.at.x < 50 ? 46 : 0, marginRight: m.at.x > 80 ? 64 : m.at.x >= 50 ? 46 : 0 }}
                         onClick={() => setOpen({ title: m.name, body: m.text || '—', member: m.key, note: m.kind === 'agree' ? 'اتفاق' : m.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
                   {m.short || '—'}
                 </button>
@@ -202,7 +202,6 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                     <img key={fr.src} src={fr.src} alt="" draggable={false} className="tree-frame"
                          style={{ opacity: st.frame === f ? 1 : 0, transform: `translate(${fr.tx}%,${fr.ty}%) scale(${fr.s})` }} />
                   ))}
-                  {st.arrived && <span className="tree-bird-badge"><MemberLogo k={members[i % members.length]?.key ?? 'instinct'} size={13} /></span>}
                 </button>
               );
             })}
