@@ -1264,8 +1264,9 @@ export default function SessionPage() {
             <div style={{ height: 12 }} />
             <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
                          open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
+            <div style={{ marginTop: 12 }}><PasswordBox /></div>
             <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-              <button className="btn small ghost" onClick={() => { setChatSheet(false); openSettings(); }}>إعدادات الجلسة</button>
+              <button className="btn small ghost" onClick={() => { setChatSheet(false); switchView('compare'); openSettings(); }}>إعدادات الجلسة</button>
               <button className="btn small ghost" onClick={() => { setChatSheet(false); setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
             </div>
           </div>
