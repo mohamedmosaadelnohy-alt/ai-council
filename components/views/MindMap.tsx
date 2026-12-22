@@ -22,7 +22,7 @@ const KIND_DOT: Record<Kind, string> = { agree: '#3fae7f', clash: '#c25a4e', pla
 
 function shortOf(s: string, n = 3): string {
   const words = plainText(s).replace(/[«»"']/g, '').split(/\s+/).filter(Boolean);
-  return words.slice(0, n).join(' ');
+  return words.slice(0, n).join(' ').replace(/[:\u060C،.؛!?»]+$/g, '').trim();
 }
 function clamp(v: number, a: number, b: number) { return Math.max(a, Math.min(b, v)); }
 
@@ -56,7 +56,8 @@ export function MindMap({ taskText, answers, verdict, digest }: {
       const y = 150 - Math.sin(t * Math.PI) * 54;
       return { x, y };
     });
-    return answers.map((ans, i) => {
+    const usedShort = new Set<string>();
+    const list = answers.map((ans, i) => {
       const m = memberByKey(ans.member);
       const tip = tips[i];
       const c1 = { x: TRUNK_CX + (tip.x - TRUNK_CX) * 0.22, y: TRUNK_TOP - 46 };
@@ -92,13 +93,14 @@ export function MindMap({ taskText, answers, verdict, digest }: {
         const push = [34, 48, 30, 52, 40][i % 5];
         const lift = [-30, 16, -8, 26, -20][i % 5];
         return {
-          text: sn, short: shortOf(sn, 2), kind: isClash ? 'clash' : isAgree ? 'agree' : 'plain',
+          text: sn, short: (() => { const a2 = shortOf(sn, 2); const out = usedShort.has(a2) ? shortOf(sn, 3) : a2; usedShort.add(out); return out; })(), kind: isClash ? 'clash' : isAgree ? 'agree' : 'plain',
           x: clamp(x + side * push, 32, W - 32),
           y: clamp(y + lift, 50, GROUND - 100), rot: side * (10 + (i % 3) * 3)
         };
       });
       return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? '#e2b567', tip, d, leaves };
     });
+    return list;
   }, [answers, a]);
 
   const labelPos = useMemo(() => {
