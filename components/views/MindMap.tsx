@@ -2,7 +2,7 @@
 /* شجرة المجلس — صورة شجرة جاهزة + طبقة تفاعلية فوقها (مفيش رسم SVG للأغصان).
    صورة tree.png بتتمايل بـ«نسيم هادي» (GPU transforms، نقطة الارتكاز عند قاعدة الجذع)،
    فوقها نقاط الأعضاء الخمسة بإحداثيات نسبة مئوية، وريقات مضيئة لكل نقطة، كارت سؤال الجلسة عند القاعدة،
-   وطيور المرسال بأنيميشن فريمات (up → mid → down → mid) على مسار منحني لحد الغصن، وبعدها فريم الوقوف.
+   والطير واقف جاهز على الغصن بدخول ناعم fade-in وتنفّس خفيف جدًا (مفيش طيران ولا رفرفة ولا sprite، عشان الأداء).
    pan/zoom + إعادة توسيط + ملء الشاشة، والضغط على وريقة/طائر يفتح شيت بالنص الكامل.
    الحركة كلها CSS/rAF خفيفة ومحترمة لـprefers-reduced-motion. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,16 +21,8 @@ export const BRANCH_ANCHORS: Pt[] = [
   { x: 11, y: 46 }, { x: 19, y: 23 }, { x: 50, y: 9 }, { x: 80, y: 23 }, { x: 90, y: 47 }
 ];
 const TRUNK_BASE: Pt = { x: 50, y: 93 };
-const BIRD_START: Pt = { x: 50, y: 2 };
-/* فريمات الطائر — كل فريم متزحزح ومتحجّم عشان العين تفضل في نفس النقطة، فالجسم ما بيقفزش
-   والبسوط هي اللي بتتحرك. (tx/ty نسبة من صندوق الطائر، scale مع transform-origin: 0 0) */
-const FRAMES = [
-  { src: '/tree/bird_up.png', tx: 8.0, ty: -9.22, s: 1 },
-  { src: '/tree/bird_mid.png', tx: 7.78, ty: -0.67, s: 1 },
-  { src: '/tree/bird_down.png', tx: 9.56, ty: 14.22, s: 1 },
-  { src: '/tree/bird_perched.png', tx: 4.89, ty: 32.89, s: 0.92 }
-];
-const FLY_MS = 2600, FLAP_MS = 110;
+/* الطير واقف على الغصن: إزاحة وحجم فريم الوقوف بس (مفيش فريمات طيران) */
+const PERCH = { src: '/tree/bird_perched.png', tx: 4.89, ty: 32.89, s: 0.92 };
 
 const KIND_COLOR: Record<Kind, string> = { agree: '#3fae72', clash: '#e2604f', plain: '#e2b567' };
 
@@ -51,11 +43,6 @@ function cutWords(t: string, max: number): string {
   return (i > 0 ? cut.slice(0, i) : cut).trim();
 }
 function clamp(v: number, a: number, b: number) { return Math.max(a, Math.min(b, v)); }
-function easeOut(t: number) { return 1 - Math.pow(1 - t, 3); }
-function quad(p0: Pt, c: Pt, p1: Pt, t: number): Pt {
-  const u = 1 - t;
-  return { x: u * u * p0.x + 2 * u * t * c.x + t * t * p1.x, y: u * u * p0.y + 2 * u * t * c.y + t * t * p1.y };
-}
 
 type Bird = { title: string; body: string; note: string; branch: number };
 
@@ -66,8 +53,6 @@ export function MindMap({ taskText, answers, verdict, digest }: {
   const [reduce, setReduce] = useState(false);
   const [tf, setTf] = useState({ x: 0, y: 0, k: 1 });
   const [full, setFull] = useState(false);
-  const [callId, setCallId] = useState(0);
-  const [now, setNow] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
@@ -111,41 +96,10 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const dis = (digest?.disagreements ?? []).slice(0, 2).map((d, i) => ({
       title: shortOf(d.topic, 3), body: d.topic + '\n\n' + d.sides.map((s) => `${memberByKey(s.member)?.name ?? s.member}: ${s.stance}`).join('\n'), note: 'من تحليل «حسم»', branch: i === 0 ? 0 : 4
     }));
-    const list = [...pts, ...dis].slice(0, members.length >= 3 ? 3 : 1);
+    const list = [...pts, ...dis].slice(0, members.length >= 3 ? 2 : 1);
     if (list.length) return list;
     return members.slice(0, 1).map((m, i) => ({ title: m.short || m.name, body: m.text || plainText(taskText), note: `من ${m.name}`, branch: i * 2 }));
   }, [digest, members, taskText]);
-
-  /* ساعة الطيران */
-  useEffect(() => {
-    if (reduce) return;
-    let raf = 0; let stop = 0;
-    const tick = () => {
-      setNow(performance.now());
-      if (performance.now() - stop > 60) stop = performance.now();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [reduce]);
-
-  const startRef = useRef(0);
-  useEffect(() => { startRef.current = performance.now(); }, [callId]);
-
-  const birdState = (i: number) => {
-    const t0 = startRef.current + i * 700;
-    const el = now - t0;
-    const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
-    const start = { x: 30 + i * 20, y: 4 + i * 3 };
-    const a = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
-    const target = { x: a.x + (50 - a.x) * 0.66, y: a.y + (58 - a.y) * 0.66 - 3 };
-    const c = { x: (start.x + target.x) / 2, y: Math.max(2, Math.min(start.y, target.y) - 10) };
-    const pos = quad(start, c, target, easeOut(p));
-    const arrived = p >= 1;
-    const frame = arrived ? 3 : [0, 1, 2, 1][Math.floor(el / FLAP_MS) % 4];
-    const dir = target.x < start.x ? -1 : 1;
-    return { pos, arrived, frame, dir, progress: p };
-  };
 
   /* pan + zoom */
   const onDown = (e: React.PointerEvent) => {
@@ -178,7 +132,6 @@ export function MindMap({ taskText, answers, verdict, digest }: {
         <button onClick={() => zoom(0.25)} aria-label="تكبير">+</button>
         <button onClick={() => zoom(-0.25)} aria-label="تصغير">−</button>
         <button onClick={reset}>إعادة توسيط</button>
-        <button onClick={() => setCallId((c) => c + 1)}>استدعاء الطيور</button>
         <button onClick={toggleFull} aria-label="ملء الشاشة">⛶</button>
       </div>
 
@@ -223,19 +176,21 @@ export function MindMap({ taskText, answers, verdict, digest }: {
               );
             })}
 
-            {/* الطيور */}
+            {/* الطيور: واقفة جاهزة على الغصن — fade-in + تنفّس خفيف، بدون طيران */}
             {birds.map((b, i) => {
-              const st = birdState(i);
+              const anchor = BRANCH_ANCHORS[b.branch ?? 2];
+              const pos = { x: anchor.x + (50 - anchor.x) * 0.66, y: anchor.y + (58 - anchor.y) * 0.66 - 3 };
+              const dir = pos.x < 50 ? -1 : 1;
               return (
                 <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
-                        style={{ left: `${st.pos.x}%`, top: `${st.pos.y}%`, transform: `translate(-50%,-50%) scaleX(${st.dir < 0 ? -1 : 1})` }}
+                        style={{ left: `${pos.x}%`, top: `${pos.y}%`, transform: `translate(-50%,-50%) scaleX(${dir})` }}
                         onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
-                  {st.arrived && <span className="tree-bird-av" style={{ transform: `scaleX(${st.dir < 0 ? -1 : 1})` }}><BirdMark k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>}
-                  {FRAMES.map((fr, f) => (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img key={fr.src} src={fr.src} alt="" draggable={false} className="tree-frame"
-                         style={{ opacity: st.frame === f ? 1 : 0, transform: `translate(${fr.tx}%,${fr.ty}%) scale(${fr.s})` }} />
-                  ))}
+                  <span className="tree-bird-hold" style={{ transform: `translate(${PERCH.tx}%,${PERCH.ty}%) scale(${PERCH.s})` }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className="tree-frame tree-stand" src={PERCH.src} alt="" draggable={false}
+                         style={{ animationDelay: `${(i * 0.28).toFixed(2)}s, ${(i * 0.9).toFixed(2)}s` }} />
+                  </span>
+                  <span className="tree-bird-av" style={{ transform: `scaleX(${dir < 0 ? -1 : 1})` }}><BirdMark k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>
                 </button>
               );
             })}

@@ -1677,7 +1677,12 @@ body{background-image:
   background:rgba(10,9,7,.86);color:#efe6d2;font-size:10.5px;line-height:1.45;white-space:normal;text-align:center;overflow-wrap:normal;
   animation:leafSway2 5.8s ease-in-out infinite alternate;will-change:transform;position:relative}
 @keyframes leafSway2{0%{transform:rotate(-1.1deg)}100%{transform:rotate(1.3deg)}}
-.tree-bird2{position:absolute;width:50px;height:50px;border:0;background:none;padding:0;will-change:transform;z-index:2}
+.tree-bird2{position:absolute;width:50px;height:50px;border:0;background:none;padding:0;z-index:2}
+.tree-bird-hold{position:absolute;inset:0;transform-origin:0 0;display:block}
+/* دخول ناعم مرة واحدة + تنفّس خفيف جدًا — مفيش sprite ولا رفرفة */
+.tree-stand{animation:birdIn .85s ease-out both, birdBreath 8s ease-in-out infinite;transform-origin:50% 88%}
+@keyframes birdIn{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes birdBreath{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.4px) scale(1.006)}}
 .tree-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;transition:opacity .06s linear;
   filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
 .tree-bird-badge{position:absolute;inset-inline-start:-6px;top:-6px;width:20px;height:20px;border-radius:50%;
@@ -1699,6 +1704,7 @@ body{background-image:
 @media(prefers-reduced-motion:reduce){
   .tree-img.sway,.tree-anchor,.tree-leafchip,.tree-dust span{animation:none!important}
   .tree-frame{transition:none}
+  .tree-stand{animation:none}
 }
 
 /* ميدالية VS الزجاجية: توسيط فعلي + إضاءة مزدوجة بلون الطرفين */
