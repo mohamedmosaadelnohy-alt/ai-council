@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { Attachments } from '@/components/Attachments';
 import { Sheet } from '@/components/Sheet';
 import { memberByKey } from '@/lib/types';
@@ -26,6 +27,8 @@ import { msgCode } from '@/lib/prompt';
 import { cut } from '@/lib/chattext';
 
 type Honesty = 'balanced' | 'strict';
+/** رقم نسخة الـservice worker — بيتغيّر مع public/sw.js */
+const SW_VERSION = 'v47';
 type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table' | 'chat';
 
 const fmt = (iso?: string | null) => {
@@ -536,6 +539,8 @@ export default function SessionPage() {
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
   const [guideText, setGuideText] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatSheet, setChatSheet] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleBusy, setTitleBusy] = useState(false);
   const [netOffline, setNetOffline] = useState(false);
@@ -558,6 +563,8 @@ export default function SessionPage() {
   const flags: store2.JobFlags = { incognito: priv.incognito, neutral: priv.neutral };
 
   const say = (m: string, k?: 'ok' | 'err') => { setToast({ m, k }); window.setTimeout(() => setToast(null), 3600); };
+
+  useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
     setDemo(isDemo());
@@ -1020,19 +1027,25 @@ export default function SessionPage() {
 
   return (
     <>
-      {view === 'chat' && (
+      {mounted && view === 'chat' && createPortal(
         <div className="chatwrap">
           <header className="chathead no-print">
-            <button type="button" className="chathead-back" onClick={() => switchView(prevView.current)}
-                    aria-label="رجوع لباقي الواجهات والإعدادات">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
+            <Link className="chathead-back" href="/" aria-label="رجوع لقائمة الجلسات">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
                    strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
-              <span>الواجهات والإعدادات</span>
-            </button>
+            </Link>
             <div className="chathead-t">
               <b>{title}</b>
               <span className="chathead-n">{ar(session.member_keys.length)} أعضاء · شات المجلس</span>
             </div>
+            <button type="button" className="chathead-ic" onClick={() => setChatSheet(true)}
+                    aria-label="الواجهات والإعدادات" title="الواجهات والإعدادات">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
+                   strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 7h16M4 12h16M4 17h16" /><circle cx="9" cy="7" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="17" r="2" />
+              </svg>
+              <span>الواجهات والإعدادات</span>
+            </button>
           </header>
           {!rounds.length ? (
             <div className="chatstart">
@@ -1050,9 +1063,42 @@ export default function SessionPage() {
                           busy={busy} offline={offlineMode}
                           onSend={sendChat}
                           onUndo={async (rid) => (rid ? store2.undoRound(session.id, rid) : 'none')}
-                          onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
+                          onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}
+                          locked={inVault} onUnlock={() => void restoreFromVault()} />
           )}
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {chatSheet && (
+        <Sheet title="الواجهات والإعدادات" onClose={() => setChatSheet(false)}>
+          <div className="vsgrid" role="tablist" aria-label="شكل العرض">
+            {VIEWS.map((v) => (
+              <button key={v.key} role="tab" aria-selected={view === v.key} className={view === v.key ? 'on' : ''}
+                      onClick={() => { setChatSheet(false); switchView(v.key); }}>{v.label}</button>
+            ))}
+          </div>
+          <label className="field" style={{ marginTop: 14 }}>
+            <span className="lbl">عنوان الجلسة</span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="input" value={titleDraft} placeholder={session.title || 'عنوان الجلسة'}
+                     onChange={(e) => setTitleDraft(e.target.value)}
+                     onFocus={() => { if (!titleDraft) setTitleDraft(session.title || ''); }} />
+              <button className="btn small" disabled={titleBusy || !titleDraft.trim() || titleDraft.trim() === session.title}
+                      onClick={() => void saveTitle()}>حفظ</button>
+            </div>
+          </label>
+          <div style={{ marginTop: 12 }}><PasswordBox /></div>
+          <div style={{ marginTop: 12 }}><PushToggle compact /></div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 14 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
+            <div className="seg" style={{ maxWidth: 320 }}>
+              <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
+              <button aria-pressed={honesty === 'strict'} onClick={() => switchHonesty('strict')}>الحقيقة الصارمة</button>
+            </div>
+          </div>
+          <p className="hint swver">نسخة التطبيق: {SW_VERSION}</p>
+        </Sheet>
       )}
 
       {view !== 'chat' && (<header className="topbar no-print">

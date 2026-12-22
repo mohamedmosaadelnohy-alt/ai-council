@@ -93,7 +93,7 @@ const COARSE = () => { try { return window.matchMedia('(pointer: coarse)').match
 const SWIPE_MAX = 56;      // عتبة التفعيل بالبكسل
 const SWIPE_DEAD = 8;      // أقل حركة قبل ما نقرر الاتجاه
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, busy, offline }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, busy, offline, locked, onUnlock }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -105,6 +105,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   onFinal: () => void;
   busy: boolean;
   offline: boolean;
+  locked?: boolean;
+  onUnlock?: () => void;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
@@ -174,11 +176,21 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     const root = document.documentElement;
     const apply = () => {
       if (!vv) return;
-      const h = Math.round(Math.min(vv.height, window.innerHeight));
-      const top = Math.round(Math.max(0, Math.min(vv.offsetTop, Math.max(0, window.innerHeight - h))));
+      // بنلمس الارتفاع بس لما الكيبورد يفتح فعليًا. غير كده الغلاف بياخد inset:0 بالظبط.
+      const keyboardOpen = window.innerHeight - vv.height > 100;
+      if (!keyboardOpen) {
+        root.style.removeProperty('--vv-h');
+        root.style.removeProperty('--vv-top');
+        root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        return;
+      }
+      // body ممكن يكون عليه zoom (أزرار أ+/أ−)، فبنقسم عليه عشان المقاس يفضل مقاس الشاشة الحقيقي
+      const z = Number(getComputedStyle(document.body).zoom) || 1;
+      const h = Math.round(Math.min(vv.height, window.innerHeight) / z);
+      const top = Math.round(Math.max(0, Math.min(vv.offsetTop, Math.max(0, window.innerHeight - vv.height))) / z);
       root.style.setProperty('--vv-h', h + 'px');
       root.style.setProperty('--vv-top', top + 'px');
-      root.style.setProperty('--vvh', h + 'px');
+      root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
     };
     apply();
     if (vv) { vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply); }
@@ -668,6 +680,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         </div>
       )}
 
+      {locked ? (
+        <div className="tg-composer tg-locked">
+          <button type="button" className="tg-lockbar" onClick={onUnlock}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
+                 strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
+            </svg>
+            <span>الجلسة مقفولة — اضغط للفتح</span>
+          </button>
+        </div>
+      ) : (
       <div className="tg-composer">
         {replyTo && (
           <div className="tg-qbar">
@@ -727,6 +750,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }
