@@ -25,7 +25,7 @@ const BIRD_START: Pt = { x: 50, y: 2 };
 /* فريمات الطائر — كل فريم متزحزح ومتحجّم عشان العين تفضل في نفس النقطة، فالجسم ما بيقفزش
    والبسوط هي اللي بتتحرك. (tx/ty نسبة من صندوق الطائر، scale مع transform-origin: 0 0) */
 const FRAMES = [
-  { src: '/tree/bird_up.png', tx: 7.89, ty: -9.22, s: 1 },
+  { src: '/tree/bird_up.png', tx: 8.0, ty: -9.22, s: 1 },
   { src: '/tree/bird_mid.png', tx: 7.78, ty: -0.67, s: 1 },
   { src: '/tree/bird_down.png', tx: 9.56, ty: 14.22, s: 1 },
   { src: '/tree/bird_perched.png', tx: 4.89, ty: 32.89, s: 0.92 }

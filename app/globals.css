@@ -1701,7 +1701,7 @@ body{background-image:
   box-shadow:0 -8px 22px -6px color-mix(in srgb,var(--top) 70%,transparent),
              0 8px 22px -6px color-mix(in srgb,var(--bottom) 70%,transparent),
              inset 0 1px 1px rgba(255,255,255,.28);
-  color:#f4e6c4;text-align:center;justify-items:center;align-items:center;justify-self:center;align-self:center}
+  color:#fbf1d8;text-shadow:0 1px 2px rgba(0,0,0,.65);text-align:center;justify-items:center;align-items:center;justify-self:center;align-self:center}
 .arena-vs::before{content:'';position:absolute;inset:-7px;border-radius:50%;z-index:-1;
   background:radial-gradient(circle at 50% 0%,color-mix(in srgb,var(--top) 30%,transparent),transparent 60%),
              radial-gradient(circle at 50% 100%,color-mix(in srgb,var(--bottom) 30%,transparent),transparent 60%)}
