@@ -1964,3 +1964,7 @@ body{background-image:
 [data-theme="warm"] .tg-cap{background:rgba(255,253,248,.95);color:#8a5d1c;border-color:rgba(169,118,42,.75);
   box-shadow:0 1px 2px rgba(120,90,40,.18)}
 [data-theme="warm"] .tg-cap.all{background:#a9762a;color:#FFFDF8;border-color:#a9762a;box-shadow:none}
+
+/* تباين أعلى للكبسولة على الخلفية الذهبية في الدارك */
+.tg-cap{background:#0b0a07;color:#f7e2b4;border-color:rgba(240,206,132,.95);
+  box-shadow:0 0 0 1px rgba(0,0,0,.5) inset,0 1px 2px rgba(0,0,0,.45)}
