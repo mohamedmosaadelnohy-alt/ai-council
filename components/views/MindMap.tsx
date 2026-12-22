@@ -23,6 +23,8 @@ export const BRANCH_ANCHORS: Pt[] = [
 const TRUNK_BASE: Pt = { x: 50, y: 93 };
 /* الطير واقف على الغصن: إزاحة وحجم فريم الوقوف بس (مفيش فريمات طيران) */
 const PERCH = { src: '/tree/bird_perched.png', tx: 4.89, ty: 32.89, s: 0.92 };
+/* نزلة صغيرة للطير عشان المنقار يبقى فاضي تمامًا من الكورة الذهبية */
+const BIRD_SHIFT = { dx: 0, dy: 6 };
 
 const KIND_COLOR: Record<Kind, string> = { agree: '#3fae72', clash: '#e2604f', plain: '#e2b567' };
 
@@ -183,7 +185,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
               const dir = pos.x < 50 ? -1 : 1;
               return (
                 <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
-                        style={{ left: `${pos.x}%`, top: `${pos.y}%`, transform: `translate(-50%,-50%) scaleX(${dir})` }}
+                        style={{ left: `calc(${pos.x}% + ${BIRD_SHIFT.dx}px)`, top: `calc(${pos.y}% + ${BIRD_SHIFT.dy}px)`, transform: `translate(-50%,-50%) scaleX(${dir})` }}
                         onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
                   <span className="tree-bird-hold" style={{ transform: `translate(${PERCH.tx}%,${PERCH.ty}%) scale(${PERCH.s})` }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
