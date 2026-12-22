@@ -1263,7 +1263,7 @@ body{background-image:
 .arena{margin-top:12px;display:flex;flex-direction:column;gap:10px}
 .arena-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .arena-top h3{font-size:15px;margin:0}
-.arena-sides{position:relative;display:grid;grid-template-rows:auto auto auto;gap:8px}
+.arena-sides{position:relative;display:grid;grid-template-rows:auto auto auto;gap:0}
 .arena-sides>.arena-side:first-child{padding-bottom:26px}
 .arena-sides>.arena-side:last-child{padding-top:26px}
 @media(min-width:720px){.arena-sides{grid-template-rows:none;grid-template-columns:1fr auto 1fr;align-items:center;gap:9px}
