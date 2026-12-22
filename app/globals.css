@@ -144,7 +144,7 @@ a{color:var(--blue)}
 .input,.area{width:100%;background:color-mix(in srgb,var(--bg) 60%,var(--panel));border:1px solid var(--line2);border-radius:11px;
   padding:10px 12px;color:var(--text);outline:none;transition:.15s;font-size:13.5px}
 .area{resize:vertical;min-height:96px;line-height:1.75}
-.input:focus,.area:focus{border-color:rgba(226,181,103,.6);box-shadow:0 0 0 3px rgba(226,181,103,.12)}
+.input:focus-visible,.area:focus-visible{border-color:rgba(226,181,103,.6);box-shadow:0 0 0 3px rgba(226,181,103,.12)}
 .hint{font-size:11px;color:var(--faint);margin-top:5px}
 .err{font-size:12px;color:#ffb4ad;background:rgba(242,105,95,.1);border:1px solid rgba(242,105,95,.35);border-radius:10px;padding:8px 11px;margin-bottom:12px}
 .okmsg{font-size:12px;color:#c8ffe4;background:rgba(78,203,141,.1);border:1px solid rgba(78,203,141,.3);border-radius:10px;padding:8px 11px;margin-bottom:12px}
@@ -674,15 +674,20 @@ body{background-image:
 .more-btn{position:static;align-self:center;margin:6px auto 0;padding:2px 12px}
 .gcard:not(.expanded) .gcard-fade{height:40px}
 
-/* ===== البوابة ١٠: عجلة الطاولة — دوران على الـGPU بس، من غير blur وقت الحركة ===== */
+/* ===== v43: الطاولة — transform و opacity بس، ٢٠٠ms، من غير ظل متحرك ولا blur ===== */
 .rtable-ring{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform;
-  transition:transform .62s cubic-bezier(.22,.61,.36,1)}
-.seat{transition:transform .62s cubic-bezier(.22,.61,.36,1),box-shadow .22s ease,border-color .22s ease}
-.seat.on{box-shadow:0 0 0 1px var(--mc),0 0 26px -2px var(--mc),0 0 46px -12px var(--mc)}
-.seat.on::before{content:"";position:absolute;inset:-18px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,color-mix(in srgb,var(--mc) 34%,transparent) 0%,transparent 68%)}
-[data-theme="warm"] .seat.on::before{background:radial-gradient(circle,color-mix(in srgb,var(--mc) 24%,transparent) 0%,transparent 68%)}
-@media(prefers-reduced-motion:reduce){.rtable-ring,.seat{transition:none}}
+  backface-visibility:hidden;
+  transition:transform .2s cubic-bezier(.22,.61,.36,1)}
+.seat{will-change:transform;backface-visibility:hidden;
+  transition:transform .2s cubic-bezier(.22,.61,.36,1)}
+/* الإضاءة بقت طبقة شفافة بتظهر بالـopacity بدل box-shadow بيتحرك */
+.seat::before{content:"";position:absolute;inset:-14px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,color-mix(in srgb,var(--mc) 38%,transparent) 0%,transparent 70%);
+  will-change:opacity;transition:opacity .2s ease}
+.seat.on::before{opacity:1}
+[data-theme="warm"] .seat::before{background:radial-gradient(circle,color-mix(in srgb,var(--mc) 26%,transparent) 0%,transparent 70%)}
+.seat.on{box-shadow:none}
+@media(prefers-reduced-motion:reduce){.rtable-ring,.seat,.seat::before{transition:none}}
 /* اسم العضو المختار فوق الدايرة (برّه الطاولة) عشان يبان واضح على السطح الفاتح */
 .seat.on .seat-n{top:auto;bottom:100%;margin-top:0;margin-bottom:3px;color:var(--text);font-weight:700}
 
@@ -864,7 +869,7 @@ body{background-image:
   border:1px solid var(--line2);background:color-mix(in srgb,var(--bg) 55%,var(--panel2));color:var(--text);
   font-size:13px;line-height:1.55;font-family:inherit}
 .share-input::placeholder{color:var(--faint)}
-.share-input:focus{outline:none;border-color:rgba(226,181,103,.6);box-shadow:0 0 0 3px rgba(226,181,103,.12)}
+.share-input:focus-visible{outline:none;border-color:rgba(226,181,103,.6);box-shadow:0 0 0 3px rgba(226,181,103,.12)}
 
 /* ========== دفعة التلميع: أوفلاين، تنقّل الأعضاء، بحث، أحجام لمس ========== */
 
@@ -977,3 +982,10 @@ body{background-image:
 .sdrawer-tx span{font-size:11px;color:var(--faint);line-height:1.45}
 .sdrawer-caret{margin-inline-start:auto;color:var(--faint);font-size:16px}
 [data-theme="warm"] .sdrawer{background:var(--panel)}
+
+/* ===== v43: مفيش مربع أخضر عند اللمس + إطار الكيبورد بس ===== */
+html{-webkit-tap-highlight-color:transparent}
+button,a,[role="button"],input,select,textarea,label,summary,
+.tab,.chip,.btn,.seat,.mn-tab,.av,.av-ring,.gcard,.card,.lockrow,.locktap,.acct-btn,.sb-gear,.scrollfab,
+.viewswitch button,.mn-arrow,.kebab,.bb-primary,.bottombar button,.bottombar a,.sdrawer-row,.step{-webkit-tap-highlight-color:transparent}
+:focus:not(:focus-visible){outline:none}
