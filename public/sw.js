@@ -217,3 +217,10 @@ self.addEventListener('notificationclick', (event) => {
     await openSession(target, sessionId);
   })());
 });
+
+/* أول تحميل بعد تحديث نسخة الكاش: إعادة تحميل مرة واحدة لما الـcontroller يتغيّر */
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try { await self.clients.claim(); } catch (e) { /* ignore */ }
+  })());
+});

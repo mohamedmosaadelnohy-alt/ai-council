@@ -81,6 +81,11 @@ export function MindMap({ taskText, answers, verdict, digest }: {
 
   const a = useMemo(() => (digest ? digestToAnalysis(digest, answers.length) : analyze(answers, verdict)), [answers, digest, verdict]);
 
+  /* خطّاف اختبار مؤقت: ?boundary-demo يرمي خطأ عمدًا للتأكد إن حاجز الأخطاء بيشتغل */
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('boundary-demo')) {
+    throw new Error('boundary demo');
+  }
+
   /* الأعضاء + وريقتهم */
   const members = useMemo(() => {
     const used = new Set<string>();

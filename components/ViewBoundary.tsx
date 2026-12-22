@@ -21,6 +21,21 @@ export class ViewBoundary extends Component<Props, State> {
     if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
   }
 
+  /** إعادة تحميل قوية: نفكّ الـSW ونمسح الكاش ثم نعيد التحميل — للخروج من أي نسخة قديمة عالقة */
+  async hardReload() {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch { /* ignore */ }
+    window.location.reload();
+  }
+
   render() {
     if (!this.state.error) return this.props.children;
     return (
@@ -30,7 +45,7 @@ export class ViewBoundary extends Component<Props, State> {
           حصل خطأ في {this.props.name ?? 'الشاشة'} نفسه، وباقي الجلسة شغالة عادي. جرّب إعادة التحميل أو بدّل لواجهة تانية.
         </p>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button className="btn small primary" onClick={() => window.location.reload()}>إعادة تحميل</button>
+          <button className="btn small primary" onClick={() => void this.hardReload()}>إعادة تحميل</button>
           <button className="btn small ghost" onClick={() => this.setState({ error: null })}>حاول تاني</button>
         </div>
         <details style={{ marginTop: 10, textAlign: 'start' }}>
