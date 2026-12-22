@@ -1281,7 +1281,7 @@ export default function SessionPage() {
         </div>
       )}
 
-      {!inVault && !sheetOpen && (
+      {!inVault && !sheetOpen && view !== 'chat' && (
       <div className={`bottombar no-print${decided ? ' no-primary' : ''}`}>
         {!decided && (
           <button className={`bb-primary${canFinal ? '' : ' off'}`} disabled={!canFinal || offlineMode}
@@ -1293,7 +1293,7 @@ export default function SessionPage() {
       </div>
       )}
 
-      {!inVault && !sheetOpen && scrollable && (
+      {!inVault && !sheetOpen && scrollable && view !== 'chat' && (
         <button className="scrollfab no-print" onClick={jump}
                 aria-label={atBottom ? 'لأول الجلسة' : 'لآخر الجلسة'}>
           <Icon name={atBottom ? 'up' : 'down'} size={19} />
