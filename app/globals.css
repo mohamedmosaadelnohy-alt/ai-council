@@ -1578,3 +1578,31 @@ body{background-image:
 .mmx-card-top button{margin-inline-start:auto;background:none;border:0;color:var(--muted);font-size:14px;cursor:pointer}
 .mmx-card-dot{width:8px;height:8px;border-radius:50%}
 .mmx-card p{margin:0;font-size:12.5px;line-height:1.7;color:var(--text);max-height:34vh;overflow:auto}
+
+/* شجرة المجلس */
+.tree-wrap{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.tree-head{display:flex;align-items:center;gap:8px}
+.tree-head h3{margin:0;font-size:15px}
+.tree-legend{margin-inline-start:auto;display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted)}
+.tree-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:3px}
+.tree-stage{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;
+  background:radial-gradient(120% 80% at 50% 100%,rgba(226,181,103,.08),transparent 65%),linear-gradient(180deg,#100e08,#0a0906)}
+.tree-svg{display:block;width:100%;height:auto}
+.tree-leaf{cursor:pointer}
+.tree-leaf path{transition:filter .2s,opacity .2s}
+.tree-leaf:active path{filter:brightness(1.3)}
+.tree-bird{cursor:pointer}
+.tree-stage:not(.still) .tree-leaf{animation:leafSway 7s ease-in-out infinite alternate}
+.tree-stage:not(.still) .tree-bird{animation:birdBob 5.5s ease-in-out infinite alternate}
+@keyframes leafSway{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+@keyframes birdBob{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
+@media (prefers-reduced-motion: reduce){.tree-stage .tree-leaf,.tree-stage .tree-bird{animation:none!important}}
+.tree-sheet{position:absolute;inset-inline:8px;bottom:8px;background:rgba(18,15,9,.97);border:1px solid rgba(226,181,103,.45);
+  border-radius:14px;padding:10px 12px;box-shadow:0 -12px 30px -18px #000}
+.tree-sheet-top{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.tree-sheet-top b{font-size:12.5px;color:var(--gold)}
+.tree-sheet-note{font-size:9.5px;color:var(--muted);border:1px solid var(--line2);border-radius:6px;padding:0 5px}
+.tree-sheet-top button{margin-inline-start:auto;background:none;border:0;color:var(--muted);font-size:14px;cursor:pointer}
+.tree-sheet p{margin:0;font-size:12px;line-height:1.7;color:var(--text);max-height:32vh;overflow:auto}
+.tree-bird-ic{color:var(--gold);font-size:11px}
+.tree-cap{font-size:10px;color:var(--faint);margin:0}
