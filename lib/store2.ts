@@ -4,7 +4,7 @@ import { isDemo, createSession, type NewSessionInput } from './store';
 
 /** إنشاء الصف فقط (بلا بدء تشغيل) — عشان نقدر نفصل الفشل بين الحفظ والتشغيل */
 export const createSessionOnly = createSession;
-import { MEMBERS } from './types';
+import { MEMBERS, memberByKey } from './types';
 import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
@@ -196,6 +196,20 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
   }
 }
 
+/** سجل الشات الأخير بأسماء أصحابه (رسائلي + ردود الأعضاء) — أساس وضع الشات */
+export async function recentChatLog(sessionId: string, memberKeys: string[]): Promise<{ at: string; name: string; text: string; mine?: boolean }[]> {
+  if (isDemo() || !supabase) return [];
+  const [{ data: chat }, { data: ans }] = await Promise.all([
+    supabase.from('chat_messages').select('body,created_at,deleted_at').eq('session_id', sessionId).is('deleted_at', null).order('created_at', { ascending: false }).limit(15),
+    supabase.from('messages').select('member_key,content,captured_at').eq('session_id', sessionId).eq('role', 'answer').order('captured_at', { ascending: false }).limit(15)
+  ]);
+  const lines = [
+    ...((chat ?? []) as { body: string; created_at: string }[]).map((r) => ({ at: r.created_at, name: 'محمد', text: r.body, mine: true })),
+    ...((ans ?? []) as { member_key: string; content: string; captured_at: string }[]).map((r) => ({ at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content }))
+  ];
+  return lines.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-15);
+}
+
 export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
   if (isDemo()) { const st = demoState(session.id); st.rounds.push({ id: 'r' + idx, session_id: session.id, idx, kind: 'debate', started_at: now(), closed_at: null }); demoWrite(session.id, st); return 'r' + idx; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
@@ -206,7 +220,8 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const audience = opts.targets?.length
     ? session.member_keys.filter((k) => opts.targets!.includes(k))
     : session.member_keys;
-  const prompt = buildPrompt(session, 'debate', prior, { ...opts, targets: audience.length < session.member_keys.length ? audience : undefined });
+  const chatLog = opts.chatLog ?? await recentChatLog(session.id, session.member_keys).catch(() => []);
+  const prompt = buildPrompt(session, 'debate', prior, { ...opts, chatLog, targets: audience.length < session.member_keys.length ? audience : undefined });
   await insertJobs(
     (audience.length ? audience : session.member_keys).map((k) => ({ session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral }))
   );

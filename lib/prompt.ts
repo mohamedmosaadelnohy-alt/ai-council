@@ -14,7 +14,8 @@ const PRIOR_EXCERPT_TIGHT = 300;
 const PRIOR_BUDGET = 4000;
 
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[] };
+export type ChatLine = { at: string; name: string; text: string; mine?: boolean };
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[] };
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -66,6 +67,26 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
   const targets = opts.targets?.length ? `\nالتوجيه موجّه إلى: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على ما طُلب منهم تحديدًا.` : '';
   if (kind === 'round0') {
     return `${base}\n\n${rules}${guidance}${targets}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).\n${ROUND0_LENGTH_LINE}`;
+  }
+  /* وضع الشات: سجل المحادثة الأخير بأسماء أصحابه + أسلوب جروب طبيعي */
+  if (opts.chatLog?.length) {
+    const log = opts.chatLog.slice(-15).map((l) => `${l.mine ? 'محمد (صاحب الجلسة)' : l.name}: ${shortenAnswer(l.text, 400)}`).join('\n');
+    return `${base}
+
+${rules}
+
+إنت عضو في جروب شات اسمه «المجلس» مع محمد وباقي الأعضاء. دي آخر الرسائل بالترتيب من الأقدم للأحدث:
+${log}
+
+${guidance ? `رسالة محمد الأخيرة: ${opts.guidance}\n` : ''}${targets}
+
+اسلوب الرد (مهم):
+- ردّ قصير طبيعي زي أي حد في جروب: من ٢ إلى ٥ جمل. بلا عناوين ولا أقسام.
+- ممنوع تمامًا القوالب: ممنوع «القرار المباشر:» أو «درجة الثقة:» أو «الخلاصة:» أو ترقيم أكاديمي.
+- اقرأ ردود الأعضاء اللي قبلك وابنِ عليها؛ لو بتختلف مع حد اذكر اسمه، ولو حد قال حاجة صح قول إنها صح.
+- جاوب على اللي محمد سأله بالظبط، ولو السؤال ناقص اسأله سؤال واحد قصير.
+- ممنوع تقتبس رسالة قديمة إلا لو بترد على رسالة بعينها وذكرتها بالاسم.
+- ممنوع تكرر كلام عضو تاني؛ زوّد حاجة جديدة أو اعترض بسبب.`;
   }
   const priorText = buildPriorBlock(prior ?? []);
   return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
