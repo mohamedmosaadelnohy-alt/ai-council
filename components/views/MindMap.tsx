@@ -1,10 +1,9 @@
 'use client';
-/* الخريطة الذهنية = شجرة حقيقية: جذور وجذع عضوي في القاعدة، كارت سؤال الجلسة عليه،
-   خمسة أغصان عضوية طالعة لفوق لكل عضو، وكل غصن عليه وريقات صغيرة (عنوان خاطف بس)
-   ملوّنة بحسب النوع: أخضر اتفاق / أحمر خلاف / ذهبي خطوة.
-   طيور المرسال بتقف على أهم ١–٣ نقاط من تحليل «حسم» (ولو مفيش تحليل: أقوى تحذير محلي مع توضيح المصدر).
-   الحركة خفيفة جدًا (CSS transforms) ومحترمة لـprefers-reduced-motion. الضغط على وريقة أو طائر يفتح شيت بالنص الكامل. */
-import { useEffect, useMemo, useState } from 'react';
+/* شجرة المجلس: شجرة حقيقية مرسومة بـSVG — جذور وجذع منحني عضوي، خمسة أغصان بتضيق تدريجيًا،
+   وريقات بأعنوان خاطفة (٢–٣ كلمات) على ارتفاعات مختلفة، وطيور مرسال واقفة على الأغصان لأهم نقاط «حسم».
+   pan/zoom + إعادة توسيط + ملء الشاشة، والضغط على وريقة/طائر يفتح شيت بالنص الكامل.
+   الحركة خفيفة (CSS transforms) ومحترمة لـprefers-reduced-motion. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey } from '@/lib/types';
 import { digestToAnalysis } from '@/lib/digest';
@@ -13,196 +12,291 @@ import { analyze, sentences, plainText, cut } from '@/lib/views';
 import type { Answer } from '@/lib/views';
 
 type Kind = 'agree' | 'clash' | 'plain';
-type Leaf = { text: string; short: string; kind: Kind };
-type Spot = { x: number; y: number; rot: number };
+type Leaf = { text: string; short: string; kind: Kind; x: number; y: number; rot: number };
 
-const W = 360, H = 560;
-const BASE_Y = 452, TRUNK_TOP = 300;
+const W = 360, H = 566;
+const GROUND = 470, TRUNK_TOP = 296, TRUNK_CX = 182;
 
-/** كلمتين تلاتة بس — العنوان الخاطف على الورقة */
+const LEAF_FILL: Record<Kind, string> = { agree: 'url(#leafGreen)', clash: 'url(#leafRed)', plain: 'url(#leafGold)' };
+const KIND_DOT: Record<Kind, string> = { agree: '#3fae7f', clash: '#c25a4e', plain: '#c9a227' };
+
 function shortOf(s: string, n = 3): string {
   const words = plainText(s).replace(/[«»"']/g, '').split(/\s+/).filter(Boolean);
   return words.slice(0, n).join(' ');
 }
+function clamp(v: number, a: number, b: number) { return Math.max(a, Math.min(b, v)); }
 
-const KIND_COLOR: Record<Kind, string> = { agree: '#3fae7f', clash: '#c25a4e', plain: '#b9924e' };
+/** نقطة على منحنى تكعيبي */
+function cubic(p0: number, p1: number, p2: number, p3: number, t: number) {
+  const mt = 1 - t;
+  return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+}
 
 export function MindMap({ taskText, answers, verdict, digest }: {
   taskText: string; answers: Answer[]; verdict?: string | null; digest?: Digest | null;
 }) {
   const [open, setOpen] = useState<{ title: string; body: string; note?: string; member?: string } | null>(null);
   const [reduce, setReduce] = useState(false);
+  const [tf, setTf] = useState({ x: 0, y: 0, k: 1 });
+  const stageRef = useRef<HTMLDivElement>(null);
+  const panRef = useRef<{ x: number; y: number; tx: number; ty: number; d?: number; k?: number } | null>(null);
+  const ptsRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+
   useEffect(() => {
     try { setReduce(window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { /* ignore */ }
   }, []);
 
   const a = useMemo(() => (digest ? digestToAnalysis(digest, answers.length) : analyze(answers, verdict)), [answers, verdict, digest]);
 
-  const leaves = useMemo(() => {
-    const agreeTexts = a.agreements.map((p) => p.text);
-    const clashTexts = a.clashes.flatMap((c) => c.sides.map((s) => s.text));
-    const map: Record<string, Leaf[]> = {};
-    for (const ans of answers) {
-      map[ans.member] = sentences(ans.text).slice(0, 3).map((s) => {
-        const isAgree = agreeTexts.some((t) => t === s || (t.length > 20 && s.includes(t.slice(0, 24))));
-        const isClash = clashTexts.some((t) => t === s);
-        return { text: s, short: shortOf(s), kind: isClash ? 'clash' : isAgree ? 'agree' : 'plain' } as Leaf;
+  const branches = useMemo(() => {
+    const n = Math.max(1, answers.length);
+    const tips = answers.map((_, i) => {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const x = 46 + t * 268;
+      const y = 150 - Math.sin(t * Math.PI) * 54;
+      return { x, y };
+    });
+    return answers.map((ans, i) => {
+      const m = memberByKey(ans.member);
+      const tip = tips[i];
+      const c1 = { x: TRUNK_CX + (tip.x - TRUNK_CX) * 0.22, y: TRUNK_TOP - 46 };
+      const c2 = { x: TRUNK_CX + (tip.x - TRUNK_CX) * 0.72, y: tip.y + 74 };
+      // غصن متضيّق: بنحسب نقاط على المنحنى ونزيحها عموديًا بنصف عرض متناقص
+      const pts: { x: number; y: number; w: number }[] = [];
+      for (let s = 0; s <= 10; s++) {
+        const t = s / 10;
+        const x = cubic(TRUNK_CX, c1.x, c2.x, tip.x, t);
+        const y = cubic(TRUNK_TOP, c1.y, c2.y, tip.y, t);
+        pts.push({ x, y, w: 6.4 * (1 - t) ** 0.85 + 1.1 });
+      }
+      const left = pts.map((p, s) => {
+        const q = pts[Math.min(pts.length - 1, s + 1)];
+        const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+        return `${p.x + (-dy / len) * p.w} ${p.y + (dx / len) * p.w}`;
       });
-    }
-    return map;
+      const right = [...pts].reverse().map((p, s, arr) => {
+        const q = arr[Math.min(arr.length - 1, s + 1)];
+        const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy) || 1;
+        return `${p.x + (-dy / len) * p.w} ${p.y + (dx / len) * p.w}`;
+      });
+      const d = `M ${left[0]} L ${left.slice(1).join(' L ')} L ${right.join(' L ')} Z`;
+      const leaves: Leaf[] = sentences(ans.text).slice(0, 1).map((sn, j) => {
+        const t = 0.6 + (i % 2) * 0.06;
+        const x = cubic(TRUNK_CX, c1.x, c2.x, tip.x, t);
+        const y = cubic(TRUNK_TOP, c1.y, c2.y, tip.y, t);
+        const side = (j % 2 === 0 ? 1 : -1) * (tip.x >= TRUNK_CX ? 1 : -1);
+        const agreeTexts = a.agreements.map((p) => p.text);
+        const clashTexts = a.clashes.flatMap((c) => c.sides.map((s) => s.text));
+        const isAgree = agreeTexts.some((g) => g === sn || (g.length > 20 && sn.includes(g.slice(0, 24))));
+        const isClash = clashTexts.some((g) => g === sn);
+        return {
+          text: sn, short: shortOf(sn, 3), kind: isClash ? 'clash' : isAgree ? 'agree' : 'plain',
+          x: clamp(x + side * 40, 30, W - 30),
+          y: clamp(y + (i % 2 === 0 ? -8 : 10), 52, GROUND - 96), rot: side * 12
+        };
+      });
+      return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? '#e2b567', tip, d, leaves };
+    });
   }, [answers, a]);
 
-  /** طيور المرسال: أهم نقاط «حسم» — ولو مفيش تحليل بنستخدم أقوى تحذير محلي ونقول مصدره */
   const birds = useMemo(() => {
-    const fromDigest = (digest?.disagreements ?? []).slice(0, 2).map((d) => ({ title: shortOf(d.topic, 3), body: `${d.topic}\n\n` + d.sides.map((s) => `${memberByKey(s.member)?.name ?? s.member}: ${s.stance}`).join('\n'), note: 'من تحليل «حسم»' }));
-    const points = (digest?.consensus_points ?? []).slice(0, 1).map((p) => ({ title: shortOf(p.text, 3), body: `${p.text}\n\n` + (p.members ?? []).map((m) => memberByKey(m)?.name ?? m).join(' · '), note: 'نقطة اتفاق من «حسم»' }));
-    const list = [...points, ...fromDigest].slice(0, 3);
+    const pts = (digest?.consensus_points ?? []).slice(0, 1).map((p) => ({
+      title: shortOf(p.text, 3), body: p.text + '\n\n' + (p.members ?? []).map((m) => memberByKey(m)?.name ?? m).join(' · '), note: 'نقطة اتفاق من «حسم»'
+    }));
+    const dis = (digest?.disagreements ?? []).slice(0, 2).map((d) => ({
+      title: shortOf(d.topic, 3), body: d.topic + '\n\n' + d.sides.map((s) => `${memberByKey(s.member)?.name ?? s.member}: ${s.stance}`).join('\n'), note: 'من تحليل «حسم»'
+    }));
+    const list = [...pts, ...dis].slice(0, 3);
     if (list.length) return list;
-    const warn = (digest?.warnings ?? [])[0];
-    if (warn) return [{ title: shortOf(warn.text, 3), body: warn.text, note: `تحذير من ${memberByKey(warn.member)?.name ?? warn.member}` }];
-    // مفيش «حسم» بعد: بنستخدم أقوى خلاف من التحليل المحلي ونقول مصدره صريح
     const local = a.clashes[0];
-    if (local) {
-      return [{
-        title: shortOf(local.topic, 3),
-        body: local.topic + '\n\n' + local.sides.map((x) => `${memberByKey(x.member)?.name ?? x.member}: ${x.text}`).join('\n'),
-        note: 'من التحليل المحلي — مفيش تحليل «حسم» لسه'
-      }];
-    }
+    if (local) return [{
+      title: shortOf(local.topic, 3),
+      body: local.topic + '\n\n' + local.sides.map((x) => `${memberByKey(x.member)?.name ?? x.member}: ${x.text}`).join('\n'),
+      note: 'من التحليل المحلي — مفيش تحليل «حسم» لسه'
+    }];
     return [];
   }, [digest, a]);
 
-  if (!answers.length) return <p className="hint" style={{ marginTop: 12 }}>الشجرة بتنمو أول ما الأعضاء يردّوا.</p>;
+  const reset = useCallback(() => setTf({ x: 0, y: 0, k: 1 }), []);
 
-  const n = answers.length;
-  const spread = 300;                       // عرض الأغصان
-  const step = spread / Math.max(1, n - 1);
-  const branches = answers.map((ans, i) => {
-    const m = memberByKey(ans.member);
-    const tx = 180 - spread / 2 + step * i;
-    const ty = 120 + (i % 2 === 0 ? 0 : 26) + Math.abs(i - (n - 1) / 2) * 8;
-    const cx1 = 180 + (tx - 180) * 0.25;
-    const cy1 = TRUNK_TOP - 40;
-    const cx2 = 180 + (tx - 180) * 0.75;
-    const cy2 = ty + 60;
-    const d = `M 180 ${TRUNK_TOP} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${tx} ${ty}`;
-    const ls = (leaves[ans.member] ?? []).map((lf, j): Leaf & Spot => {
-      const t = 0.46 + j * 0.2;
-      const bx = (1 - t) ** 3 * 180 + 3 * (1 - t) ** 2 * t * cx1 + 3 * (1 - t) * t ** 2 * cx2 + t ** 3 * tx;
-      const by = (1 - t) ** 3 * TRUNK_TOP + 3 * (1 - t) ** 2 * t * cy1 + 3 * (1 - t) * t ** 2 * cy2 + t ** 3 * ty;
-      // اتجاه الغصن، والعمودي عليه: عشان الوريقات تتباعد ومتتراكبش
-      const dx = tx - bx, dy = ty - by;
-      const len = Math.hypot(dx, dy) || 1;
-      const px = -dy / len, py = dx / len;
-      const side = (j % 2 === 0 ? 1 : -1) * (tx >= 180 ? 1 : -1);
-      const off = 30 + (j >= 2 ? 16 : 0);
-      return { ...lf, x: bx + px * side * off, y: by + py * side * off, rot: side * 16 };
-    });
-    return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? 'var(--gold)', tx, ty, d, leaves: ls };
-  });
+  function onDown(e: React.PointerEvent) {
+    ptsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptsRef.current.size === 1) panRef.current = { x: e.clientX, y: e.clientY, tx: tf.x, ty: tf.y };
+    if (ptsRef.current.size === 2) {
+      const [p1, p2] = [...ptsRef.current.values()];
+      panRef.current = { x: 0, y: 0, tx: tf.x, ty: tf.y, d: Math.hypot(p1.x - p2.x, p1.y - p2.y), k: tf.k };
+    }
+  }
+  function onMove(e: React.PointerEvent) {
+    if (!ptsRef.current.has(e.pointerId)) return;
+    ptsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const st = panRef.current;
+    if (!st) return;
+    if (ptsRef.current.size >= 2 && st.d) {
+      const [p1, p2] = [...ptsRef.current.values()];
+      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+      setTf((t) => ({ ...t, k: clamp((st.k ?? 1) * (d / st.d!), 0.6, 3) }));
+      return;
+    }
+    setTf((t) => ({ ...t, x: st.tx + (e.clientX - st.x), y: st.ty + (e.clientY - st.y) }));
+  }
+  function onUp(e: React.PointerEvent) {
+    ptsRef.current.delete(e.pointerId);
+    if (ptsRef.current.size === 0) panRef.current = null;
+  }
+  function zoom(f: number) { setTf((t) => ({ ...t, k: clamp(+(t.k * f).toFixed(2), 0.6, 3) })); }
+  function fullscreen() {
+    const el = stageRef.current;
+    if (!el) return;
+    try { if (document.fullscreenElement) void document.exitFullscreen(); else void el.requestFullscreen(); } catch { /* ignore */ }
+  }
+
+  if (!answers.length) return <p className="hint" style={{ marginTop: 12 }}>الشجرة بتنمو أول ما الأعضاء يردّوا.</p>;
 
   return (
     <div className="tree-wrap">
       <div className="tree-head">
         <h3>شجرة المجلس</h3>
         <span className="tree-legend">
-          <i style={{ background: KIND_COLOR.agree }} /> اتفاق
-          <i style={{ background: KIND_COLOR.clash }} /> خلاف
-          <i style={{ background: KIND_COLOR.plain }} /> خطوة
+          <i style={{ background: KIND_DOT.agree }} /> اتفاق
+          <i style={{ background: KIND_DOT.clash }} /> خلاف
+          <i style={{ background: KIND_DOT.plain }} /> خطوة
         </span>
       </div>
 
-      <div className={`tree-stage${reduce ? ' still' : ''}`}>
-        <svg viewBox={`0 0 ${W} ${H}`} className="tree-svg" role="img" aria-label="شجرة المجلس">
+      <div className="tree-tools">
+        <button type="button" onClick={() => zoom(1.25)} aria-label="تكبير">+</button>
+        <button type="button" onClick={() => zoom(0.8)} aria-label="تصغير">−</button>
+        <button type="button" className="wide" onClick={reset}>إعادة توسيط</button>
+        <button type="button" onClick={fullscreen} aria-label="ملء الشاشة">⛶</button>
+      </div>
+
+      <div className={`tree-stage${reduce ? ' still' : ''}`} ref={stageRef}
+           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="tree-svg"
+             style={{ transform: `translate(${tf.x}px, ${tf.y}px) scale(${tf.k})` }}>
           <defs>
             <linearGradient id="bark" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#2a2113" />
-              <stop offset="45%" stopColor="#5a451f" />
-              <stop offset="55%" stopColor="#c9a227" />
-              <stop offset="70%" stopColor="#3a2d16" />
-              <stop offset="100%" stopColor="#1b160c" />
+              <stop offset="0%" stopColor="#241c10" />
+              <stop offset="42%" stopColor="#4a3a1e" />
+              <stop offset="72%" stopColor="#5d4823" />
+              <stop offset="100%" stopColor="#2a2113" />
+            </linearGradient>
+            <linearGradient id="barkBranch" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor="#4e3d1f" />
+              <stop offset="100%" stopColor="#6b5327" />
+            </linearGradient>
+            <linearGradient id="leafGreen" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#3fbf87" />
+              <stop offset="100%" stopColor="#1d6b4b" />
+            </linearGradient>
+            <linearGradient id="leafRed" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#d97162" />
+              <stop offset="100%" stopColor="#8e3a33" />
+            </linearGradient>
+            <linearGradient id="leafGold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#e6c87f" />
+              <stop offset="100%" stopColor="#a8853a" />
+            </linearGradient>
+            <linearGradient id="birdGold" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f2d69a" />
+              <stop offset="100%" stopColor="#b98f34" />
             </linearGradient>
             <radialGradient id="glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#e2b567" stopOpacity=".33" />
+              <stop offset="0%" stopColor="#e2b567" stopOpacity=".26" />
               <stop offset="100%" stopColor="#e2b567" stopOpacity="0" />
             </radialGradient>
             <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1a1509" />
-              <stop offset="100%" stopColor="#0d0b06" />
+              <stop offset="0%" stopColor="#171208" />
+              <stop offset="100%" stopColor="#0a0805" />
             </linearGradient>
+            <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="1.6" />
+            </filter>
           </defs>
 
-          <ellipse cx="180" cy={BASE_Y + 18} rx="150" ry="46" fill="url(#glow)" />
-          <path d={`M 0 ${BASE_Y + 34} Q 180 ${BASE_Y - 4} 360 ${BASE_Y + 34} L 360 ${H} L 0 ${H} Z`} fill="url(#ground)" />
+          <ellipse cx={TRUNK_CX} cy={GROUND + 14} rx="150" ry="44" fill="url(#glow)" />
+          <path d={`M 0 ${GROUND + 30} Q 180 ${GROUND - 10} 360 ${GROUND + 30} L 360 ${H} L 0 ${H} Z`} fill="url(#ground)" />
 
           {/* الجذور */}
           {[-1, 1].map((s) => (
-            <g key={s} stroke="#8a6a2c" strokeWidth="3" fill="none" opacity=".85" strokeLinecap="round">
-              <path d={`M 180 ${BASE_Y - 6} C ${180 + s * 26} ${BASE_Y + 6}, ${180 + s * 44} ${BASE_Y + 18}, ${180 + s * 74} ${BASE_Y + 26}`} />
-              <path d={`M 180 ${BASE_Y - 2} C ${180 + s * 18} ${BASE_Y + 14}, ${180 + s * 30} ${BASE_Y + 26}, ${180 + s * 52} ${BASE_Y + 34}`} strokeWidth="2" opacity=".7" />
+            <g key={s} fill="none" stroke="#6b5327" strokeLinecap="round" opacity=".9">
+              <path d={`M ${TRUNK_CX} ${GROUND - 4} C ${TRUNK_CX + s * 22} ${GROUND + 8}, ${TRUNK_CX + s * 40} ${GROUND + 16}, ${TRUNK_CX + s * 76} ${GROUND + 26}`} strokeWidth="4" />
+              <path d={`M ${TRUNK_CX} ${GROUND} C ${TRUNK_CX + s * 16} ${GROUND + 14}, ${TRUNK_CX + s * 28} ${GROUND + 24}, ${TRUNK_CX + s * 50} ${GROUND + 34}`} strokeWidth="2.4" opacity=".75" />
+              <path d={`M ${TRUNK_CX + s * 6} ${GROUND + 2} C ${TRUNK_CX + s * 24} ${GROUND + 20}, ${TRUNK_CX + s * 34} ${GROUND + 34}, ${TRUNK_CX + s * 44} ${GROUND + 44}`} strokeWidth="1.4" opacity=".5" />
             </g>
           ))}
 
-          {/* الجذع */}
-          <path d={`M 150 ${BASE_Y} C 158 ${BASE_Y - 60}, 164 ${TRUNK_TOP + 30}, 168 ${TRUNK_TOP}
-                    L 192 ${TRUNK_TOP} C 196 ${TRUNK_TOP + 30}, 202 ${BASE_Y - 60}, 210 ${BASE_Y} Z`} fill="url(#bark)" />
-          <path d={`M 168 ${TRUNK_TOP} L 192 ${TRUNK_TOP}`} stroke="#e2b567" strokeWidth="2" opacity=".7" strokeLinecap="round" />
+          {/* الجذع: حواف غير منتظمة، أضيق عند القمة، وتدرّج + إضاءة ذهبية على حرف واحد */}
+          <path d={`M ${TRUNK_CX - 18} ${GROUND}
+                    C ${TRUNK_CX - 26} ${GROUND - 40}, ${TRUNK_CX - 20} ${GROUND - 112}, ${TRUNK_CX - 9} ${TRUNK_TOP}
+                    C ${TRUNK_CX - 4} ${TRUNK_TOP - 8}, ${TRUNK_CX + 4} ${TRUNK_TOP - 6}, ${TRUNK_CX + 8} ${TRUNK_TOP + 2}
+                    C ${TRUNK_CX + 17} ${GROUND - 104}, ${TRUNK_CX + 22} ${GROUND - 38}, ${TRUNK_CX + 15} ${GROUND}
+                    C ${TRUNK_CX + 4} ${GROUND - 9}, ${TRUNK_CX - 9} ${GROUND - 7}, ${TRUNK_CX - 18} ${GROUND} Z`}
+                fill="url(#bark)" />
+          <path d={`M ${TRUNK_CX + 8} ${TRUNK_TOP + 4} C ${TRUNK_CX + 14} ${TRUNK_TOP + 76}, ${TRUNK_CX + 20} ${GROUND - 56}, ${TRUNK_CX + 17} ${GROUND - 2}`}
+                fill="none" stroke="#e2b567" strokeWidth="1.6" opacity=".55" strokeLinecap="round" />
+          <g stroke="#171208" strokeWidth="1" opacity=".35" fill="none">
+            <path d={`M ${TRUNK_CX - 12} ${GROUND - 12} C ${TRUNK_CX - 16} ${GROUND - 90}, ${TRUNK_CX - 10} ${TRUNK_TOP + 60}, ${TRUNK_CX - 4} ${TRUNK_TOP + 14}`} />
+            <path d={`M ${TRUNK_CX + 2} ${GROUND - 6} C ${TRUNK_CX + 6} ${GROUND - 110}, ${TRUNK_CX + 2} ${TRUNK_TOP + 70}, ${TRUNK_CX + 4} ${TRUNK_TOP + 10}`} />
+          </g>
 
-          {/* الأغصان */}
+          {/* الأغصان المتضيّقة */}
           {branches.map((b) => (
-            <path key={b.key} d={b.d} fill="none" stroke="url(#bark)" strokeWidth="7" strokeLinecap="round" opacity=".95" />
+            <path key={b.key} d={b.d} fill="url(#barkBranch)" stroke="#2a2113" strokeWidth=".6" opacity=".98" />
           ))}
           {branches.map((b) => (
-            <path key={`${b.key}-l`} d={b.d} fill="none" stroke="#e2b567" strokeWidth="1.1" strokeLinecap="round" opacity=".5" />
+            <path key={`${b.key}-rim`} d={b.d} fill="none" stroke="#e2b567" strokeWidth=".7" opacity=".35" filter="url(#soft)" />
           ))}
 
-          {/* اسم العضو على طرف الغصن */}
+          {/* اسم العضو عند طرف الغصن */}
           {branches.map((b) => (
             <g key={`${b.key}-n`}>
-              <circle cx={b.tx} cy={b.ty} r="4" fill={b.color} />
-              <text x={b.tx} y={b.ty - 9} textAnchor="middle" fontSize="10.5" fill={b.color} fontWeight="700">{b.name}</text>
+              <circle cx={b.tip.x} cy={b.tip.y} r="3.6" fill={b.color} stroke="#0d0b06" strokeWidth="1.2" />
+              <text x={b.tip.x} y={b.tip.y - 9} textAnchor="middle" fontSize="10.5" fontWeight="700" fill={b.color}>{b.name}</text>
             </g>
           ))}
 
-          {/* الوريقات: عنوان خاطف بس */}
-          {branches.flatMap((b) => b.leaves.map((lf, j) => (
-            <g key={`${b.key}-${j}`} className="tree-leaf" style={{ transformOrigin: `${lf.x}px ${lf.y}px`, animationDelay: `${(j * 0.7 + 1).toFixed(1)}s` }}
-               onClick={() => setOpen({ title: b.name, body: lf.text, member: b.key, note: lf.kind === 'agree' ? 'اتفاق' : lf.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
-              <path d={`M ${lf.x} ${lf.y} q 11 -8 22 0 q -11 9 -22 0 Z`} fill={KIND_COLOR[lf.kind]} opacity=".92"
-                    transform={`rotate(${lf.rot} ${lf.x} ${lf.y})`} />
-              {(() => {
-                const cw = Math.min(58, Math.max(26, lf.short.length * 4.2));
-                const cx = Math.max(4, Math.min(W - 4 - cw, lf.x + 11 - cw / 2));
-                return (
-                  <>
-                    <rect x={cx} y={lf.y + 6} width={cw} height="12.5" rx="6"
-                          fill="rgba(10,8,5,.92)" stroke={KIND_COLOR[lf.kind]} strokeOpacity=".6" />
-                    <text x={cx + cw / 2} y={lf.y + 15.4} textAnchor="middle" fontSize="7.2" fill="#e8dfca">{lf.short}</text>
-                  </>
-                );
-              })()}
-            </g>
-          )))}
+          {/* الوريقات */}
+          {branches.flatMap((b) => b.leaves.map((lf, j) => {
+            const labelW = Math.min(96, lf.short.length * 3.9);
+            const lx = clamp(lf.x + 14 - labelW / 2, 6, W - 6 - labelW);
+            return (
+              <g key={`${b.key}-${j}`} className="tree-leaf" style={{ transformOrigin: `${lf.x}px ${lf.y}px`, animationDelay: `${(j * 0.8 + i0(b.key)).toFixed(1)}s` }}
+                 onClick={() => setOpen({ title: b.name, body: lf.text, member: b.key, note: lf.kind === 'agree' ? 'اتفاق' : lf.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
+                <path d="M 0 0 C 7 -7 19 -7 26 0 C 19 7 7 7 0 0 Z" fill={LEAF_FILL[lf.kind]}
+                      transform={`translate(${lf.x - 13} ${lf.y}) rotate(${lf.rot})`} stroke="#0d0b06" strokeWidth=".5" />
+                <path d="M 0 0 C 9 -1 18 -1 25 0" fill="none" stroke="#0d0b06" strokeOpacity=".35" strokeWidth=".6"
+                      transform={`translate(${lf.x - 13} ${lf.y}) rotate(${lf.rot})`} />
+                <text x={lx + labelW / 2} y={lf.y + 17} textAnchor="middle" fontSize="7.8" fill="#e8dfca">{lf.short}</text>
+              </g>
+            );
+          }))}
 
-          {/* طيور المرسال */}
+          {/* طائر المرسال */}
           {birds.slice(0, 3).map((bird, i) => {
             const perch = branches[Math.min(branches.length - 1, i * 2)] ?? branches[0];
-            const bx = perch.tx + (i % 2 === 0 ? -10 : 10), by = perch.ty - 16;
+            const bx = clamp(perch.tip.x + (perch.tip.x >= TRUNK_CX ? 30 : -30), 26, W - 26);
+            const by = perch.tip.y + 16;
             return (
-              <g key={bird.title} className="tree-bird" style={{ animationDelay: `${i * 0.9}s` }}
+              <g key={bird.title} className="tree-bird" style={{ animationDelay: `${i * 1.1}s` }}
                  onClick={() => setOpen({ title: bird.title, body: bird.body, note: bird.note })}>
-                <path d="M 0 0 q 7 -9 14 0 q -7 5 -14 0 Z" transform={`translate(${bx} ${by})`} fill="#e2b567" opacity=".95" />
-                <path d="M 6 -1 q 1 -7 5 -9" transform={`translate(${bx} ${by})`} stroke="#e2b567" strokeWidth="1" fill="none" />
-                <circle cx={bx + 12} cy={by - 4} r="1.6" fill="#e2b567" />
+                <ellipse cx={bx} cy={by} rx="11" ry="6.4" fill="url(#birdGold)" />
+                <circle cx={bx + 10} cy={by - 4.6} r="4.4" fill="url(#birdGold)" /><path d={`M ${bx + 14.2} ${by - 4} l 5.2 1.6 -5 2`} fill="#c99a45" /><path d={`M ${bx - 10.4} ${by + 1} l -8 -4.4 3.4 6.2 z`} fill="#b98c3c" />
+                <path d={`M ${bx + 14} ${by - 5} l 5 1.8 l -5 1.8 Z`} fill="#e2b567" />
+                <path d={`M ${bx - 11} ${by - 1} l -8 -4 l 3 6 Z`} fill="#b98f34" />
+                <path d={`M ${bx - 2} ${by - 1} q 5 -6 10 -1 q -6 4 -10 1 Z`} fill="#f2d69a" opacity=".9" />
+                <circle cx={bx + 11.4} cy={by - 5.4} r=".9" fill="#151009" />
+                <path d={`M ${bx - 3} ${by + 6} l 0 4 M ${bx + 3} ${by + 6} l 0 4`} stroke="#b98f34" strokeWidth="1" />
               </g>
             );
           })}
 
-          {/* كارت سؤال الجلسة على الجذع */}
+          {/* كارت سؤال الجلسة */}
           <g onClick={() => setOpen({ title: 'سؤال الجلسة', body: plainText(taskText) })}>
-            <rect x="46" y={BASE_Y + 40} width="268" height="58" rx="14" fill="rgba(226,181,103,.09)" stroke="rgba(226,181,103,.5)" />
-            <text x="180" y={BASE_Y + 62} textAnchor="middle" fontSize="9.5" fill="#e2b567">سؤال الجلسة</text>
-            <text x="180" y={BASE_Y + 80} textAnchor="middle" fontSize="9" fill="#d9cdb4">{cut(plainText(taskText), 54)}</text>
+            <rect x="42" y={GROUND + 44} width="276" height="58" rx="15" fill="rgba(226,181,103,.08)" stroke="rgba(226,181,103,.45)" />
+            <text x="180" y={GROUND + 66} textAnchor="middle" fontSize="9.5" fill="#e2b567">سؤال الجلسة</text>
+            <text x="180" y={GROUND + 84} textAnchor="middle" fontSize="9" fill="#ded2b8">{cut(plainText(taskText), 52)}</text>
           </g>
         </svg>
 
@@ -218,9 +312,14 @@ export function MindMap({ taskText, answers, verdict, digest }: {
           </div>
         )}
       </div>
-      <p className="tree-cap">
-        كل وريقة عنوان خاطف — اضغط عليها أو على طائر المرسال تقرا النص كامل. الحركة خفيفة وبتتوقف لو الجهاز طالب تقليل الحركة.
-      </p>
+      <p className="tree-cap">اضغط وريقة أو طائر المرسال تقرا النص كامل · اسحب للتنقل · الحركة خفيفة وبتتوقف لو الجهاز طالب تقليل الحركة.</p>
     </div>
   );
+}
+
+/** تأخير ثابت لكل غصن عشان التمايل ميبقاش متزامن */
+function i0(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 7;
+  return h / 7;
 }

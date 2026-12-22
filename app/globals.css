@@ -1606,3 +1606,13 @@ body{background-image:
 .tree-sheet p{margin:0;font-size:12px;line-height:1.7;color:var(--text);max-height:32vh;overflow:auto}
 .tree-bird-ic{color:var(--gold);font-size:11px}
 .tree-cap{font-size:10px;color:var(--faint);margin:0}
+
+.tree-tools{display:flex;align-items:center;gap:6px}
+.tree-tools button{min-width:32px;height:30px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);
+  color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.tree-tools button.wide{font-size:11px;padding:0 10px}
+.tree-stage{height:min(74vh,520px);display:grid;place-items:start center;touch-action:none;cursor:grab}
+.tree-stage:active{cursor:grabbing}
+.tree-svg{width:100%;height:auto;transform-origin:50% 40%;will-change:transform}
+.tree-stage:fullscreen{background:#0a0906;height:100vh;align-content:center}
+.tree-stage:fullscreen .tree-svg{width:auto;max-height:96vh}
