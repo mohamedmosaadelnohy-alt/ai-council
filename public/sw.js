@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v17';
+const CACHE = 'ai-council-v18';
 const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/badge-72.png', '/notif-icon-192.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 

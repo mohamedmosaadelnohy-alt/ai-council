@@ -22,6 +22,7 @@ import { ViewSwitcher } from '@/components/ViewSwitcher';
 import { CompatReport } from '@/components/views/CompatReport';
 import { MergedView } from '@/components/views/MergedView';
 import { TelegramChat } from '@/components/views/TelegramChat';
+import { ViewBoundary } from '@/components/ViewBoundary';
 import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
 import { CardsView } from '@/components/views/CardsView';
@@ -1076,7 +1077,9 @@ export default function SessionPage() {
                         }}
                         onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
         ) : view === 'branch' ? (
-          <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
+          <ViewBoundary name="الخريطة الذهنية" resetKey={`${view}-${session.id}`}>
+            <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
+          </ViewBoundary>
         ) : view === 'paper' ? (
           <PaperView title={title} taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'cards' ? (

@@ -84,7 +84,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
   /* الأعضاء + وريقتهم */
   const members = useMemo(() => {
     const used = new Set<string>();
-    return answers.slice(0, 5).map((ans, i) => {
+    return (Array.isArray(answers) ? answers : []).slice(0, 5).map((ans, i) => {
       const m = memberByKey(ans.member);
       const sn = sentences(ans.text)[0] ?? '';
       const agreeTexts = a.agreements.map((p) => p.text);
@@ -95,14 +95,15 @@ export function MindMap({ taskText, answers, verdict, digest }: {
       if (used.has(sh)) sh = shortOf(sn, 3);
       used.add(sh);
       /* نقاط العضو: لحد ٣ جمل من ردّه نفسه، كل واحدة بتصنيفها */
-      const pts = sentences(ans.text).filter((x) => x.length > 28).slice(0, 3)
+      const pts = sentences(String(ans.text ?? '')).filter((x) => x.length > 28).slice(0, 3)
         .map((x) => ({ text: x, kind: kindOf(x) }));
-      if (!pts.length) pts.push({ text: sn || plainText(ans.text), kind });
+      if (!pts.length) pts.push({ text: sn || plainText(String(ans.text ?? taskText ?? '')), kind });
       return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? '#e2b567', text: sn, short: sh, kind, at: BRANCH_ANCHORS[i % 5], points: pts };
     });
   }, [answers, a]);
 
   const birds = useMemo<Bird[]>(() => {
+    if (!members.length) return [];
     const pts = (digest?.consensus_points ?? []).slice(0, 1).map((p) => ({
       title: shortOf(p.text, 3), body: p.text + '\n\n' + (p.members ?? []).map((m) => memberByKey(m)?.name ?? m).join(' · '), note: 'نقطة اتفاق من «حسم»', branch: 2
     }));
