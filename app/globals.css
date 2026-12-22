@@ -1787,9 +1787,9 @@ body{background-image:
   box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 8px rgba(226,181,103,.9),0 0 18px rgba(226,181,103,.4)}
 .tree-dot:active{transform:translate(-50%,-50%) scale(1.25)}
 @keyframes dotGlow{0%,100%{opacity:.85}50%{opacity:1;box-shadow:0 0 12px rgba(226,181,103,.9),0 0 24px rgba(226,181,103,.45)}}
-.tree-bird-av{position:absolute;left:44%;top:62%;width:20px;height:20px;border-radius:50%;
-  display:grid;place-items:center;background:rgba(10,9,7,.92);border:1px solid rgba(226,181,103,.55);
-  animation:avPulse 2.6s ease-in-out infinite;pointer-events:none}
+.tree-bird-av{position:absolute;left:40%;top:50%;width:20px;height:20px;border-radius:50%;z-index:3;
+  display:grid;place-items:center;background:rgba(10,9,7,.94);border:1px solid rgba(226,181,103,.75);
+  box-shadow:0 2px 6px rgba(0,0,0,.6);animation:avPulse 2.6s ease-in-out infinite;pointer-events:none}
 @keyframes avPulse{0%,100%{box-shadow:0 0 0 0 rgba(226,181,103,.35)}50%{box-shadow:0 0 0 5px rgba(226,181,103,0)}}
 .tree-frame{filter:brightness(1.42) contrast(1.18) saturate(1.08) drop-shadow(0 0 14px rgba(255,214,130,.95)) drop-shadow(0 0 34px rgba(226,181,103,.55)) drop-shadow(0 3px 7px rgba(0,0,0,.65))}
 .tree-bird2{width:100px;height:100px}
