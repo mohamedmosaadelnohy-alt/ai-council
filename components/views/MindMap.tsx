@@ -23,8 +23,8 @@ export const BRANCH_ANCHORS: Pt[] = [
 const TRUNK_BASE: Pt = { x: 50, y: 93 };
 /* الطير واقف على الغصن: إزاحة وحجم فريم الوقوف بس (مفيش فريمات طيران) */
 const PERCH = { src: '/tree/bird_perched.png', tx: 4.89, ty: 32.89, s: 0.92 };
-/* نزلة صغيرة للطير عشان المنقار يبقى فاضي تمامًا من الكورة الذهبية */
-const BIRD_SHIFT = { dx: 0, dy: 6 };
+/* رفعة بسيطة للطير عشان يبان كامل فوق الشريط السفلي، ومنقاره فاضي من الكورة */
+const BIRD_SHIFT = { dx: 0, dy: -34 };
 
 const KIND_COLOR: Record<Kind, string> = { agree: '#3fae72', clash: '#e2604f', plain: '#e2b567' };
 
@@ -191,8 +191,9 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img className="tree-frame tree-stand" src={PERCH.src} alt="" draggable={false}
                          style={{ animationDelay: `${(i * 0.28).toFixed(2)}s, ${(i * 0.9).toFixed(2)}s` }} />
+                    {/* الشارة جوه صندوق صورة الطير نفسه، فتفضل على الكتف في أي اتجاه */}
+                    <span className="tree-bird-av" style={{ transform: `scaleX(${dir < 0 ? -1 : 1})` }}><BirdMark k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>
                   </span>
-                  <span className="tree-bird-av" style={{ transform: `scaleX(${dir < 0 ? -1 : 1})` }}><BirdMark k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>
                 </button>
               );
             })}

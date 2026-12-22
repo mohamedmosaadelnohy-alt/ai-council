@@ -1793,7 +1793,7 @@ body{background-image:
   box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 8px rgba(226,181,103,.9),0 0 18px rgba(226,181,103,.4)}
 .tree-dot:active{transform:translate(-50%,-50%) scale(1.25)}
 @keyframes dotGlow{0%,100%{opacity:.85}50%{opacity:1;box-shadow:0 0 12px rgba(226,181,103,.9),0 0 24px rgba(226,181,103,.45)}}
-.tree-bird-av{position:absolute;left:49%;top:46%;width:12px;height:12px;border-radius:0;z-index:3;
+.tree-bird-av{position:absolute;left:37%;top:23%;width:12px;height:12px;border-radius:0;z-index:3;
   display:grid;place-items:center;border:0;box-shadow:none;background:none;
   /* الشارة على حد الكتف/الظهر، بره الصدر ومش لامسة كورة المنقار */
   pointer-events:none;animation:avSoft 3s ease-in-out infinite}
