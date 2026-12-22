@@ -5,7 +5,7 @@
 
 export type ViewKey =
   | 'report' | 'merged' | 'chat' | 'paper' | 'cards' | 'compare'
-  | 'arena' | 'branch' | 'audio' | 'control' | 'workspaces';
+  | 'arena' | 'audio' | 'control' | 'workspaces';
 
 export type ViewMeta = { key: ViewKey; label: string; short: string; ready: boolean };
 
@@ -17,14 +17,13 @@ export const VIEW_META: ViewMeta[] = [
   { key: 'paper', label: 'المقال الورقي', short: 'الورقي', ready: true },
   { key: 'cards', label: 'البطاقات الزجاجية', short: 'البطاقات', ready: true },
   { key: 'arena', label: 'أرينا الحسم', short: 'الأرينا', ready: true },
-  { key: 'branch', label: 'الخريطة الذهنية', short: 'الخريطة', ready: true },
   { key: 'audio', label: 'مسرح الصوت', short: 'الصوت', ready: true },
   { key: 'control', label: 'مركز التحكم', short: 'التحكم', ready: true },
   { key: 'workspaces', label: 'مساحات العمل', short: 'المساحات', ready: true }
 ];
 
 export const viewMeta = (k: ViewKey): ViewMeta => VIEW_META.find((v) => v.key === k) ?? VIEW_META[0];
-export const DEFAULT_ORDER: ViewKey[] = ['chat', 'report', 'branch', 'merged'];
+export const DEFAULT_ORDER: ViewKey[] = ['chat', 'report', 'merged'];
 
 /* ---------------- عدّاد الاستخدام المحلي ---------------- */
 

@@ -27,7 +27,6 @@ import { CompareView } from '@/components/views/CompareView';
 import { buildBackup, downloadBackup } from '@/lib/backup';
 import { PasswordBox } from '@/components/PasswordBox';
 import { playReplyChime, soundEnabled, setSoundEnabled } from '@/lib/notifSound';
-import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
 import { CardsView } from '@/components/views/CardsView';
 import { WorkspacesView } from '@/components/views/WorkspacesView';
@@ -1168,10 +1167,6 @@ export default function SessionPage() {
                           return res;
                         }}
                         onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
-        ) : view === 'branch' ? (
-          <ViewBoundary name="الخريطة الذهنية" resetKey={`${view}-${session.id}`}>
-            <MindMap taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
-          </ViewBoundary>
         ) : view === 'paper' ? (
           <PaperView title={title} taskText={session?.task_text ?? ''} answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'cards' ? (
