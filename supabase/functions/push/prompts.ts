@@ -82,18 +82,18 @@ export function buildPrompt(session: SessionLike, kind: string, prior: Msg[] | n
   const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
   if (kind === 'round0') {
     const qCode = msgCode(session.task_text);
-    return `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء.
-سؤال محمد اللي فتح الجلسة:
+    return `سؤال محمد اللي فتح الجلسة:
 [#${qCode}] محمد: ${session.task_text}
 
 ${rules}
 ${guidance}
 
 ${CHAT_STYLE}
+
 دي أول ردود في الجروب، فمحدش شاف رد التاني لسه: رد على سؤال محمد من زاويتك إنت. ابدأ ردك بـ ↩#${qCode} لأنك بترد على سؤال محمد.`;
   }
   const priorText = buildPriorBlock(prior ?? []);
-  return `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. موضوع الجلسة: ${session.task_text}
+  return `موضوع الجلسة: ${session.task_text}
 
 ${rules}${guidance}
 

@@ -105,21 +105,21 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
   if (kind === 'round0') {
     /* أول ردود على سؤال محمد: الجروب لسه مفتوح، كل واحد يرد على السؤال نفسه */
     const qCode = msgCode(session.task_text);
-    return `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء.
-سؤال محمد اللي فتح الجلسة:
+    return `سؤال محمد اللي فتح الجلسة:
 [#${qCode}] محمد: ${session.task_text}
 
 ${rules}
 ${guidance}${targets}${reply}
 
 ${CHAT_STYLE}
+
 دي أول ردود في الجروب، فمحدش شاف رد التاني لسه: رد على سؤال محمد من زاويتك إنت. ابدأ ردك بـ ↩#${qCode} لأنك بترد على سؤال محمد.`;
   }
 
   /* وضع الشات: سجل المحادثة الأخير بأسماء أصحابه وأكواد رسايلهم */
   if (opts.chatLog?.length) {
     const log = renderChatLog(opts.chatLog.slice(-18));
-    return `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. موضوع الجلسة: ${session.task_text}
+    return `موضوع الجلسة: ${session.task_text}
 
 ${rules}
 
@@ -131,7 +131,7 @@ ${CHAT_STYLE}`;
   }
 
   const priorText = buildPriorBlock(prior ?? []);
-  return `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. موضوع الجلسة: ${session.task_text}
+  return `موضوع الجلسة: ${session.task_text}
 
 ${rules}${guidance}${targets}${reply}
 
