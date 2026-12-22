@@ -6,7 +6,7 @@ export const ROUND_TEXTS = [
   'يا ريّس، الكورة في ملعبك دلوقتي — أدّيهم التوجيه الجاي',
   'يا أبو مسعد، الرجالة شدّوا مع بعض ومحتاجين حسمك!',
   'يا كبير، الخمسة رموا ورقهم على الطاولة ومستنيينك',
-  'يا باشا، فاضل لمستك عشان الجولة التانية تنطلق'
+  'يا باشا، فاضل لمستك عشان الجولة الجديدة تنطلق'
 ];
 
 export const DONE_TEXTS = [
@@ -32,6 +32,12 @@ export function pickText(kind: PushKind, rand: () => number = Math.random): stri
 
 /** مفاتيح الأعضاء — نفس مفاتيح lib/types.ts */
 export const MEMBER_KEYS = ['instinct', 'gemini', 'chatgpt', 'claude', 'deepseek'];
+
+/* أسماء العرض — نفس أسماء الواجهة (lib/types.ts) */
+export const MEMBER_NAMES: Record<string, string> = {
+  instinct: 'Instinct', gemini: 'Gemini Pro', chatgpt: 'ChatGPT', claude: 'Claude', deepseek: 'DeepSeek'
+};
+export const memberName = (k: string) => MEMBER_NAMES[k] ?? k;
 
 /** عضو عشوائي (لما مفيش آخر عضو ردّ معروف) */
 export function pickMember(rand: () => number = Math.random): string {

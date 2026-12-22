@@ -56,18 +56,51 @@ export function buildPriorBlock(prior: Msg[]): string {
   return text;
 }
 
+export function msgCode(id: string): string {
+  /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
+  const s = String(id ?? '');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36).padStart(6, '0').slice(0, 6);
+}
+
+const CHAT_STYLE = `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. الجو جروب صحاب شغالين على حاجة مع بعض: كلام عادي، مش تقرير ومش منصة.
+
+قواعد الرد:
+- ردّ قصير طبيعي زي أي حد في جروب: من ٢ إلى ٥ جمل، وبحد أقصى ٧٠ كلمة.
+- ممنوع تمامًا القوالب: ممنوع «القرار المباشر:» أو «درجة الثقة:» أو «الخلاصة:» أو «أولًا/ثانيًا» أو أي عناوين أو قوائم مرقّمة أو نقاط.
+- اقرأ اللي قبلك: لو حد قال حاجة صح قول «عندك حق» وكمّل عليها، ولو حد غلط قول «كلامك غلط» واشرح ليه في سطر. سمّي العضو باسمه.
+- لو طلب محمد واضح، ابدأ التنفيذ العملي في نفس الرد: أول خطوة فعلية إنت هتعملها، بدل ما تسأل إذن أو تقول «ممكن نعمل».
+- لو محتاج توضيح، اسأل سؤال واحد قصير بس.
+- لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+
 export function buildPrompt(session: SessionLike, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
-  const base = `المهمة: ${session.task_text}`;
   const rules = strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
     : ANTI_SYCOPHANCY;
-  const guidance = opts.guidance ? `\nتوجيه المستخدم لهذه الجولة: ${opts.guidance}` : '';
+  const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
   if (kind === 'round0') {
-    return `${base}\n\n${rules}${guidance}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).\n${ROUND0_LENGTH_LINE}`;
+    const qCode = msgCode(session.task_text);
+    return `سؤال محمد اللي فتح الجلسة:
+[#${qCode}] محمد: ${session.task_text}
+
+${rules}
+${guidance}
+
+${CHAT_STYLE}
+
+دي أول ردود في الجروب، فمحدش شاف رد التاني لسه: رد على سؤال محمد من زاويتك إنت. ابدأ ردك بـ ↩#${qCode} لأنك بترد على سؤال محمد.`;
   }
   const priorText = buildPriorBlock(prior ?? []);
-  return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
+  return `موضوع الجلسة: ${session.task_text}
+
+${rules}${guidance}
+
+اللي الأعضاء قالوه قبل كده:
+${priorText}
+
+${CHAT_STYLE}`;
 }
 
 

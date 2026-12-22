@@ -5,8 +5,14 @@ import type { SessionRow } from './types';
 
 const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
 
-/* حدّ حجم رد الجولة الأولى: يقلّل التوكنز وزمن الرد واستهلاك الحصة المجانية */
-const ROUND0_LENGTH_LINE = `حجم الرد: من 200 إلى 300 كلمة كحد أقصى. ابدأ بالقرار المباشر، ثم الأرقام أو الدليل الذي يسنده، ثم أكبر خطر على المشروع. بلا حشو ولا مقدمة.`;
+/* كود قصير للرسالة: ٦ حروف من أول المعرّف — يتكتب في البرومبت ويتقرأ في الواجهة */
+export function msgCode(id: string): string {
+  /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
+  const s = String(id ?? '');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36).padStart(6, '0').slice(0, 6);
+}
 
 /* الآراء السابقة تُختصر: مقتطف 500 حرف، والكتلة كلها تحت 4000 حرف */
 const PRIOR_EXCERPT_FULL = 500;
@@ -14,7 +20,10 @@ const PRIOR_EXCERPT_TIGHT = 300;
 const PRIOR_BUDGET = 4000;
 
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags };
+export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string };
+/** الرد على رسالة بعينها: العضو ده لوحده يرد، أو المجلس كله يبني على المقتبس */
+export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
+export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef };
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -56,18 +65,80 @@ export function buildPriorBlock(prior: Msg[]): string {
   return text;
 }
 
+/* ---------- وضع الجروب: أسلوب الشات الطبيعي بدون أي قوالب ---------- */
+
+const CHAT_STYLE = `إنت عضو في جروب تليجرام اسمه «المجلس» مع محمد وباقي الأعضاء. الجو جروب صحاب شغالين على حاجة مع بعض: كلام عادي، مش تقرير ومش منصة.
+
+قواعد الرد:
+- ردّ قصير طبيعي زي أي حد في جروب: من ٢ إلى ٥ جمل، وبحد أقصى ٧٠ كلمة.
+- ممنوع تمامًا القوالب: ممنوع «القرار المباشر:» أو «درجة الثقة:» أو «الخلاصة:» أو «أولًا/ثانيًا» أو أي عناوين أو قوائم مرقّمة أو نقاط.
+- اقرأ اللي قبلك: لو حد قال حاجة صح قول «عندك حق» وكمّل عليها، ولو حد غلط قول «كلامك غلط» واشرح ليه في سطر. سمّي العضو باسمه.
+- لو طلب محمد واضح، ابدأ التنفيذ العملي في نفس الرد: أول خطوة فعلية إنت هتعملها، بدل ما تسأل إذن أو تقول «ممكن نعمل».
+- لو محتاج توضيح، اسأل سؤال واحد قصير بس.
+- لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+
+/** سطر واحد لكل رسالة في السجل: الكود + صاحبها + نصها */
+function renderChatLog(lines: ChatLine[], limit = 400): string {
+  return lines.map((l) => {
+    const code = l.id ? `[#${msgCode(l.id)}] ` : '';
+    return `${code}${l.mine ? 'محمد' : l.name}: ${shortenAnswer(l.text, limit)}`;
+  }).join('\n');
+}
+
+/** سطر الرد على رسالة: الـid وصاحب الرسالة صريحين في البايلود */
+function replyBlock(r: ReplyRef): string {
+  const who = r.scope === 'member' ? 'العضو صاحب الرسالة لوحده هو اللي يرد، والباقي ما يتدخلوش.' : 'كل الأعضاء يردّوا، وكل واحد يبني على المقتبس.';
+  return `[reply_to_message_id: ${r.id}] [author: ${r.name}]
+محمد بيرد على رسالة ${r.name} دي: «${shortenAnswer(r.text, 400)}»
+${who} ابدأ ردك بـ ↩#${msgCode(r.id)} عشان يبان إنك بترد على ${r.name}.`;
+}
+
 export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
-  const base = `المهمة: ${session.task_text}`;
   const rules = strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
     : ANTI_SYCOPHANCY;
-  const guidance = opts.guidance ? `\nتوجيه المستخدم لهذه الجولة: ${opts.guidance}` : '';
+  const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
+  const targets = opts.targets?.length ? `\nمحمد موجّه الكلام لـ: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على اللي طلبه منهم تحديدًا.` : '';
+  const reply = opts.replyTo ? `\n${replyBlock(opts.replyTo)}` : '';
+
   if (kind === 'round0') {
-    return `${base}\n\n${rules}${guidance}\n\nهذه جولة الرأي المستقل والعمياء: لا تعرف رأي المستخدم ولا ردود الأعضاء الآخرين. اكتب رأيك، وأرفق المصادر ودرجة الثقة (مؤكد / تقديري / يحتاج تحقق).\n${ROUND0_LENGTH_LINE}`;
+    /* أول ردود على سؤال محمد: الجروب لسه مفتوح، كل واحد يرد على السؤال نفسه */
+    const qCode = msgCode(session.task_text);
+    return `سؤال محمد اللي فتح الجلسة:
+[#${qCode}] محمد: ${session.task_text}
+
+${rules}
+${guidance}${targets}${reply}
+
+${CHAT_STYLE}
+
+دي أول ردود في الجروب، فمحدش شاف رد التاني لسه: رد على سؤال محمد من زاويتك إنت. ابدأ ردك بـ ↩#${qCode} لأنك بترد على سؤال محمد.`;
   }
+
+  /* وضع الشات: سجل المحادثة الأخير بأسماء أصحابه وأكواد رسايلهم */
+  if (opts.chatLog?.length) {
+    const log = renderChatLog(opts.chatLog.slice(-18));
+    return `موضوع الجلسة: ${session.task_text}
+
+${rules}
+
+دي آخر رسائل الجروب بالترتيب من الأقدم للأحدث، وقبل كل رسالة كودها:
+${log}
+${guidance}${targets}${reply}
+
+${CHAT_STYLE}`;
+  }
+
   const priorText = buildPriorBlock(prior ?? []);
-  return `${base}\n\n${rules}${guidance}\n\nالآراء السابقة:\n${priorText}\n\nهذه جولة مناظرة. ردّ على الحجج بأرقام ومصادر، وحدد أين تتفق وأين تختلف.`;
+  return `موضوع الجلسة: ${session.task_text}
+
+${rules}${guidance}${targets}${reply}
+
+اللي الأعضاء قالوه قبل كده:
+${priorText}
+
+${CHAT_STYLE}`;
 }
 
 
@@ -99,4 +170,3 @@ ${FINAL_SECTIONS.join('\n')}
 
 استخدم من ٣ إلى ٦ رموز تعبيرية فقط، رمزًا واحدًا في بداية كل عنوان. لا تتجاوز ٣٠٠ كلمة، ولا مقدمات ولا خاتمة.`;
 }
-

@@ -21,9 +21,24 @@ import { PasswordBox } from '@/components/PasswordBox';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
+import { TelegramChat } from '@/components/views/TelegramChat';
+import { ViewSwitcher } from '@/components/ViewSwitcher';
+import { readUsage, bumpUsage, VIEW_META } from '@/lib/views';
+import type { ViewKey } from '@/lib/views';
+import type { ReplyRef } from '@/lib/prompt';
 
 type Honesty = 'balanced' | 'strict';
-type View = 'compare' | 'thread' | 'vs' | 'consensus' | 'table';
+type View = ViewKey;
+
+/** مفاتيح قديمة محفوظة على الأجهزة → مفاتيح الواجهات الستة */
+const LEGACY_VIEW: Record<string, View> = {
+  thread: 'chat', vs: 'vs', table: 'table', consensus: 'consensus', compare: 'compare', chat: 'chat'
+};
+const mapView = (raw: string | null | undefined): View => {
+  if (!raw) return 'chat';
+  if (LEGACY_VIEW[raw]) return LEGACY_VIEW[raw];
+  return VIEW_META.some((v) => v.key === raw) ? (raw as View) : 'chat';
+};
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
@@ -42,13 +57,7 @@ function suggestView(task: string, rounds: number): View {
   return rounds > 2 ? 'compare' : 'thread';
 }
 
-const VIEWS: { key: View; label: string }[] = [
-  { key: 'compare', label: 'مقارنة متوازية' },
-  { key: 'thread', label: 'نقاش متسلسل' },
-  { key: 'vs', label: 'مواجهة الحسم VS' },
-  { key: 'consensus', label: 'قائمة التوافق' },
-  { key: 'table', label: 'طاولة المجلس' }
-];
+const VIEWS: { key: View; label: string }[] = VIEW_META.map((v) => ({ key: v.key, label: v.label }));
 const VIEW_LABEL: Record<View, string> = VIEWS.reduce((acc, v) => ({ ...acc, [v.key]: v.label }), {} as Record<View, string>);
 
 const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -526,7 +535,9 @@ export default function SessionPage() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [view, setView] = useState<View>('compare');
+  const [view, setView] = useState<View>('chat');
+  const [usage, setUsage] = useState<Partial<Record<ViewKey, number>>>({});
+  const [chatSheet, setChatSheet] = useState(false);
   const [honesty, setHonesty] = useState<Honesty>('balanced');
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
@@ -560,7 +571,9 @@ export default function SessionPage() {
     const q = new URLSearchParams(window.location.search).get('id');
     setId(q);
     if (q) {
-      setView((localStorage.getItem('ai-council-view-' + q) as View) || 'compare');
+      // الشات هو الافتراضي عند فتح أي جلسة؛ رابط ?view= من الإشعار بيفتح واجهة بعينها
+      setView(mapView(new URLSearchParams(window.location.search).get('view')));
+      setUsage(readUsage());
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
     if (q) setPriv(vault.getPriv(q));
@@ -792,8 +805,19 @@ export default function SessionPage() {
 
   function switchView(next: View) {
     setView(next);
+    if (demo) return;                 // وضع المعاينة: مفيش عدّاد ولا حفظ
+    bumpUsage(next);
+    setUsage(readUsage());
     if (id) localStorage.setItem('ai-council-view-' + id, next);
   }
+
+  /* شات تليجرام: الصفحة بتتقفل على الشاشة وقت ما الواجهة دي مفتوحة */
+  useEffect(() => {
+    const root = document.documentElement;
+    if (view === 'chat') root.classList.add('chat-lock');
+    else root.classList.remove('chat-lock');
+    return () => root.classList.remove('chat-lock');
+  }, [view]);
   function switchHonesty(next: Honesty) {
     setHonesty(next);
     if (id) localStorage.setItem('ai-council-honesty-' + id, next);
@@ -807,14 +831,21 @@ export default function SessionPage() {
     catch (e: any) { say(e?.message ?? 'تعذر البدء', 'err'); } finally { setStarting(false); }
   }
 
-  async function nextRound(guidance?: string) {
+  async function nextRound(guidance?: string, targets?: string[], replyTo?: ReplyRef) {
     if (!session) return;
     if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setBusy(true);
     try {
-      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags });
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets, replyTo });
       await load(session.id);
-      say(guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
+      const who = replyTo?.scope === 'member' && replyTo.member ? (memberByKey(replyTo.member)?.name ?? replyTo.name) : null;
+      say(who
+        ? `الرد رايح لـ${who} لوحده.`
+        : targets?.length
+          ? `بدأت جولة موجّهة إلى ${targets.length === 1 ? 'عضو واحد' : targets.length + ' أعضاء'}.`
+          : replyTo
+            ? 'المجلس كله هيبني على الرسالة المقتبسة.'
+            : guidance ? 'بدأت جولة بتوجيهك.' : 'بدأت الجولة التالية.', 'ok');
     } catch (e: any) { say(e?.message ?? 'تعذر الانتقال', 'err'); } finally { setBusy(false); }
   }
 
@@ -987,7 +1018,22 @@ export default function SessionPage() {
 
   return (
     <>
-      <header className="topbar no-print">
+      {view === 'chat' && (
+        <header className="chathead no-print">
+          <Link className="chathead-ic" href="/" aria-label="رجوع">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                 strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
+          </Link>
+          <div className="chathead-t">
+            <b>{title || 'المجلس'}</b>
+            <span className="chathead-n">{session.member_keys.length} أعضاء</span>
+          </div>
+          <button className="chathead-ic" aria-label="الكروت والمرفقات والإعدادات" onClick={() => setChatSheet(true)}>
+            <Icon name="gear" size={16} />
+          </button>
+        </header>
+      )}
+      {view !== 'chat' && (<header className="topbar no-print">
         <div className="wrap topbar-in">
           <div className="brand"><div className="crest">م</div>{demo && <span className="demo-badge">معاينة محلية</span>}</div>
           <Link className="btn small ghost" href="/">رجوع</Link>
@@ -996,9 +1042,24 @@ export default function SessionPage() {
             await supabase?.auth.signOut(); window.location.href = '/';
           }} />
         </div>
-      </header>
+      </header>)}
 
-      <main className="wrap" style={{ paddingBottom: 150 }}>
+      <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
+        {view === 'chat' ? (
+          <TelegramChat msgs={msgs} taskText={session?.task_text ?? ''}
+                        memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
+                        initialChat={null}
+                        busy={busy} offline={offlineMode}
+                        onSend={async (text, targets, reply) => { await nextRound(text, targets, reply ?? undefined); }}
+                        onUndo={async (roundId) => {
+                          if (!session || !roundId) return 'none';
+                          const res = await store2.undoRound(session.id, roundId);
+                          await load(session.id);
+                          return res;
+                        }}
+                        onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
+        ) : (
+        <>
         {offlineMode && (
           <div className="offlinebar" role="status" aria-live="polite">
             <span className="ob-dot" aria-hidden />
@@ -1073,12 +1134,7 @@ export default function SessionPage() {
           <button type="button" className="mn-arrow" onClick={() => stepMember(1)} aria-label="العضو التالي">›</button>
         </div>
 
-        <div className="viewswitch" role="tablist" aria-label="شكل العرض">
-          {VIEWS.map((v) => (
-            <button key={v.key} role="tab" aria-selected={view === v.key} className={view === v.key ? 'on' : ''}
-                    onClick={() => switchView(v.key)}>{v.label}{view === v.key ? ' ◉' : ''}</button>
-          ))}
-        </div>
+        <ViewSwitcher view={view} onChange={switchView} usage={usage} />
 
         {!rounds.length ? (
           <div className="card">
@@ -1199,7 +1255,29 @@ export default function SessionPage() {
             <pre className="report-body">{report}</pre>
           </section>
         )}
+        </>
+        )}
       </main>
+
+      {chatSheet && (
+        <div className="tree-sheet" role="dialog" aria-modal="true" onClick={() => setChatSheet(false)}>
+          <div className="tree-sheet-card" onClick={(e) => e.stopPropagation()}>
+            <span className="tree-sheet-grab" aria-hidden />
+            <div className="tree-sheet-head">
+              <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">إغلاق</button>
+              <strong>الجلسة</strong>
+            </div>
+            <ViewSwitcher view={view} onChange={(k) => { setChatSheet(false); switchView(k); }} usage={usage} />
+            <div style={{ height: 12 }} />
+            <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
+                         open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <button className="btn small ghost" onClick={() => { setChatSheet(false); openSettings(); }}>إعدادات الجلسة</button>
+              <button className="btn small ghost" onClick={() => { setChatSheet(false); setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {inVault && (
         <div className="vaultbar no-print">

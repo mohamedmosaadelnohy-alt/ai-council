@@ -4,7 +4,7 @@
    الأسرار المطلوبة: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT / PUSH_TRIGGER_SECRET */
 import { createClient } from 'npm:@supabase/supabase-js@2.48.1';
 import webpush from 'npm:web-push@3.6.7';
-import { pickText, pickMember, MEMBER_KEYS, type PushKind } from './texts.ts';
+import { pickText, pickMember, MEMBER_KEYS, memberName, type PushKind } from './texts.ts';
 import { verifyAction } from './token.ts';
 import { actionsFor } from './buttons.ts';
 import { pickIconMember } from './icon.ts';
@@ -156,6 +156,69 @@ Deno.serve(async (req: Request) => {
     member = last?.member_key && MEMBER_KEYS.includes(last.member_key) ? last.member_key : pickMember();
   }
 
+  /* ---------- وضع المنشن: رسالة موجّهة لأعضاء بعينهم ----------
+     لو آخر رسالة في الشات موجّهة (targets غير فاضية)، المتوقع = عدد الممنشنين بس،
+     والإشعار يتبعت أول ما كلهم يردّوا — بصيغة «فلان رد على منشنك». */
+  const { data: recentChat } = await db
+    .from('chat_messages')
+    .select('id,body,targets,created_at')
+    .eq('session_id', sessionId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(10);
+  const lastDirected = ((recentChat ?? []) as { id: string; body: string; targets: string[]; created_at: string }[])
+    .find((r) => Array.isArray(r.targets) && r.targets.length > 0) ?? null;
+  const targeted = ((lastDirected?.targets ?? []) as string[]).filter((k) => MEMBER_KEYS.includes(k));
+  if (targeted.length && targeted.length < MEMBER_KEYS.length) {
+    const { data: replyRows } = await db
+      .from('messages')
+      .select('member_key,content,captured_at,role')
+      .eq('session_id', sessionId)
+      .in('member_key', targeted)
+      .gt('captured_at', lastDirected!.created_at)
+      .order('captured_at', { ascending: true });
+    const replied = [...new Set(((replyRows ?? []) as { member_key: string }[]).map((r) => r.member_key))];
+    if (replied.length < targeted.length) {
+      return json({ ok: true, skipped: 'mention-waiting', expected: targeted.length, replied: replied.length, targeted });
+    }
+    const lastReply = ((replyRows ?? []) as { member_key: string; content: string }[]).slice(-1)[0];
+    const lines = String(lastReply?.content ?? '').split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 2);
+    const title = `${memberName(lastReply?.member_key ?? '')} رد على منشنك`;
+    const body = lines.join('\n').slice(0, 240) || 'شوف ردّه في الشات.';
+    const appUrl0 = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
+    const mentionUrl = `${appUrl0}/session/?id=${sessionId}&view=chat`;
+    const { data: subsM } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth');
+    if (!subsM?.length) return json({ ok: true, sent: 0, mode: 'mention', expected: targeted.length });
+    const payloadM = JSON.stringify({
+      title,
+      body,
+      icon: `/member-icons/${lastReply?.member_key ?? 'instinct'}.png`,
+      url: mentionUrl,
+      session_id: sessionId,
+      tag: sessionId,
+      timestamp: Date.now(),
+      actions: [{ action: 'open', title: 'فتح الشات' }, { action: 'mute', title: 'كتم' }],
+      action_url: `${supabaseUrl}/functions/v1/push`
+    });
+    let sentM = 0;
+    const goneM: string[] = [];
+    for (const s of subsM) {
+      try {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          payloadM,
+          { TTL: 3600, urgency: 'high' }
+        );
+        sentM++;
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) goneM.push(s.id);
+      }
+    }
+    if (goneM.length) await db.from('push_subscriptions').delete().in('id', goneM);
+    return json({ ok: true, mode: 'mention', sent: sentM, removed: goneM.length, expected: targeted.length, member: lastReply?.member_key });
+  }
+
   /* ---------- الحالة من بيانات حقيقية (session_overview + الجولات) ---------- */
   const { data: ov } = await db
     .from('session_overview')
@@ -211,6 +274,12 @@ Deno.serve(async (req: Request) => {
     roundSummary
   });
 
+  /* شرط صارم: مفيش أي إشعار تقدّم/ردود لو مفيش ولا رد في الجولة الجارية.
+     ولو الحالة «مستنية توجيه» أو «محتاجة تدخّل» أو «منتهية» الإشعار مسموح. */
+  if (state === 'running' && answered === 0) {
+    return json({ ok: true, skipped: 'no-answers-yet', state, members, answered });
+  }
+
   // رابط التطبيق: من السر APP_URL وإلا الدومين الرسمي
   const appUrl = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
   const { actions, url } = await actionsFor(state, sessionId, triggerSecret, Date.now(), appUrl);
@@ -226,6 +295,7 @@ Deno.serve(async (req: Request) => {
     url,                                     // وجهة الضغط: رابط كامل فيه معرّف الجلسة
     session_id: sessionId,                   // للـservice worker (توجيه النافذة المفتوحة)
     tag: sessionId,                          // إشعار واحد لكل جلسة
+    timestamp: Date.now(),                   // وقت العرض (ms) عشان الترتيب على أندرويد
     actions,                                 // أزرار الحالة (حد أقصى ٢)
     action_url: `${supabaseUrl}/functions/v1/push`
   });
