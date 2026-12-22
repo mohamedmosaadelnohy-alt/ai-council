@@ -200,7 +200,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
               return (
                 <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
                         style={{ left: `${st.pos.x}%`, top: `${st.pos.y}%`, transform: `translate(-50%,-50%) scaleX(${st.dir < 0 ? -1 : 1})` }}
-                        onClick={() => setOpen({ title: `رسالة مهمة من ${members[i % members.length]?.name ?? 'عضو'}`, body: b.body, note: b.note })}>
+                        onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
                   {FRAMES.map((fr, f) => (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img key={fr.src} src={fr.src} alt="" draggable={false} className="tree-frame"
@@ -223,8 +223,9 @@ export function MindMap({ taskText, answers, verdict, digest }: {
       {open && (
         <div className="tree-sheet" role="dialog" aria-modal="true" onClick={() => setOpen(null)}>
           <div className="tree-sheet-card" onClick={(e) => e.stopPropagation()}>
-            <button className="tree-sheet-x" onClick={() => setOpen(null)} aria-label="إغلاق">×</button>
+            <span className="tree-sheet-grab" aria-hidden />
             <div className="tree-sheet-head">
+              <button className="tree-sheet-x" onClick={() => setOpen(null)} aria-label="إغلاق">×</button>
               {open.member && <MemberLogo k={open.member} size={18} />}
               <strong>{open.title}</strong>
               {open.note && <em>{open.note}</em>}
