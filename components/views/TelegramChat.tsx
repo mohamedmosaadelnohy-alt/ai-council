@@ -483,6 +483,7 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
         {note ? <div className="tg-note">{note}</div> : null}
         <div className="tg-crow">
           <textarea ref={boxRef} className="tg-input" rows={1} value={draft}
+                    spellCheck={false} autoCorrect="off" autoCapitalize="off"
                     enterKeyHint="enter"
                     placeholder="إلى كل الأعضاء — اكتب @اسم..."
                     onChange={(e) => { setDraft(isoAt(e.target.value)); grow(e.target); }}

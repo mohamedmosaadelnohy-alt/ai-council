@@ -28,7 +28,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover'
 };
 
-const boot = `try{var t=localStorage.getItem('ai-council-theme');if(t)document.documentElement.setAttribute('data-theme',t);var z=localStorage.getItem('ai-council-zoom');if(z)document.documentElement.setAttribute('data-zoom',z);}catch(e){}`;
+const boot = `try{var t=localStorage.getItem('ai-council-theme');if(t)document.documentElement.setAttribute('data-theme',t);var z=localStorage.getItem('ai-council-zoom');if(z)document.documentElement.setAttribute('data-zoom',z);}catch(e){}\n/* حقول الكتابة: من غير تدقيق إملائي ولا تصحيح تلقائي — أسماء الأعضاء والمنشن مش أخطاء */\ndocument.addEventListener('focusin',function(e){var el=e.target;if(!el)return;var tg=el.tagName;if(tg==='TEXTAREA'||tg==='INPUT'){try{el.spellcheck=false;el.setAttribute('spellcheck','false');el.setAttribute('autocorrect','off');el.setAttribute('autocapitalize','off');}catch(err){}}},true);`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
