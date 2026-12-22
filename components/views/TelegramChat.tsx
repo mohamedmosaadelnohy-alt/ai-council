@@ -184,6 +184,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const posKey = `ai-council-chatpos-${sessionId}`;
   const restored = useRef(false);
   const wantBottom = useRef(false);
+  const lastY = useRef(0);
 
   const scrollRaf = useRef(0);
   const queueSave = () => {
@@ -199,6 +200,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       const box = boxOf();
       const y = box ? box.scrollTop : 0;
       const h = box ? box.scrollHeight - box.clientHeight : 0;
+      // المستخدم طلع لفوق بنفسه؟ نوقف التثبيت على الآخر
+      if (wantBottom.current && y < lastY.current - 2) wantBottom.current = false;
+      lastY.current = y;
       // لو إحنا في وضع «آخر الشات» والصفحة طالت (رسالة/خط/فقاعة جديدة): نلحق الآخر
       if (wantBottom.current && h - y > 4) { if (boxOf()) boxOf()!.scrollTop = h; return; }
       const atBottom = y >= h - 80;
