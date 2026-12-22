@@ -81,23 +81,40 @@ export function MindMap({ taskText, answers, verdict, digest }: {
       });
       const d = `M ${left[0]} L ${left.slice(1).join(' L ')} L ${right.join(' L ')} Z`;
       const leaves: Leaf[] = sentences(ans.text).slice(0, 1).map((sn, j) => {
-        const t = 0.6 + (i % 2) * 0.06;
+        const t = 0.58 + (i % 3) * 0.1;
         const x = cubic(TRUNK_CX, c1.x, c2.x, tip.x, t);
         const y = cubic(TRUNK_TOP, c1.y, c2.y, tip.y, t);
-        const side = (j % 2 === 0 ? 1 : -1) * (tip.x >= TRUNK_CX ? 1 : -1);
+        const side = tip.x >= TRUNK_CX ? 1 : -1;
         const agreeTexts = a.agreements.map((p) => p.text);
         const clashTexts = a.clashes.flatMap((c) => c.sides.map((s) => s.text));
         const isAgree = agreeTexts.some((g) => g === sn || (g.length > 20 && sn.includes(g.slice(0, 24))));
         const isClash = clashTexts.some((g) => g === sn);
+        const push = [34, 48, 30, 52, 40][i % 5];
+        const lift = [-30, 16, -8, 26, -20][i % 5];
         return {
-          text: sn, short: shortOf(sn, 3), kind: isClash ? 'clash' : isAgree ? 'agree' : 'plain',
-          x: clamp(x + side * 40, 30, W - 30),
-          y: clamp(y + (i % 2 === 0 ? -8 : 10), 52, GROUND - 96), rot: side * 12
+          text: sn, short: shortOf(sn, 2), kind: isClash ? 'clash' : isAgree ? 'agree' : 'plain',
+          x: clamp(x + side * push, 32, W - 32),
+          y: clamp(y + lift, 50, GROUND - 100), rot: side * (10 + (i % 3) * 3)
         };
       });
       return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? '#e2b567', tip, d, leaves };
     });
   }, [answers, a]);
+
+  const labelPos = useMemo(() => {
+    const all = branches.flatMap((b) => b.leaves);
+    const m = new Map<Leaf, { x: number; y: number }>();
+    const placed: { x: number; y: number }[] = [];
+    for (const lf of [...all].sort((a, b) => a.x - b.x)) {
+      const out = lf.x >= TRUNK_CX ? 1 : -1;
+      const x = clamp(lf.x + out * 18, 34, W - 34);
+      let y = lf.y + 17;
+      while (placed.some((p) => Math.abs(p.x - x) < 76 && Math.abs(p.y - y) < 14)) y += 15;
+      placed.push({ x, y });
+      m.set(lf, { x, y });
+    }
+    return m;
+  }, [branches]);
 
   const birds = useMemo(() => {
     const pts = (digest?.consensus_points ?? []).slice(0, 1).map((p) => ({
@@ -228,10 +245,10 @@ export function MindMap({ taskText, answers, verdict, digest }: {
           ))}
 
           {/* الجذع: حواف غير منتظمة، أضيق عند القمة، وتدرّج + إضاءة ذهبية على حرف واحد */}
-          <path d={`M ${TRUNK_CX - 18} ${GROUND}
-                    C ${TRUNK_CX - 26} ${GROUND - 40}, ${TRUNK_CX - 20} ${GROUND - 112}, ${TRUNK_CX - 9} ${TRUNK_TOP}
-                    C ${TRUNK_CX - 4} ${TRUNK_TOP - 8}, ${TRUNK_CX + 4} ${TRUNK_TOP - 6}, ${TRUNK_CX + 8} ${TRUNK_TOP + 2}
-                    C ${TRUNK_CX + 17} ${GROUND - 104}, ${TRUNK_CX + 22} ${GROUND - 38}, ${TRUNK_CX + 15} ${GROUND}
+          <path d={`M ${TRUNK_CX - 15} ${GROUND}
+                    C ${TRUNK_CX - 21} ${GROUND - 40}, ${TRUNK_CX - 16} ${GROUND - 112}, ${TRUNK_CX - 7} ${TRUNK_TOP}
+                    C ${TRUNK_CX - 4} ${TRUNK_TOP - 8}, ${TRUNK_CX + 4} ${TRUNK_TOP - 6}, ${TRUNK_CX + 7} ${TRUNK_TOP + 2}
+                    C ${TRUNK_CX + 14} ${GROUND - 104}, ${TRUNK_CX + 18} ${GROUND - 38}, ${TRUNK_CX + 12} ${GROUND}
                     C ${TRUNK_CX + 4} ${GROUND - 9}, ${TRUNK_CX - 9} ${GROUND - 7}, ${TRUNK_CX - 18} ${GROUND} Z`}
                 fill="url(#bark)" />
           <path d={`M ${TRUNK_CX + 8} ${TRUNK_TOP + 4} C ${TRUNK_CX + 14} ${TRUNK_TOP + 76}, ${TRUNK_CX + 20} ${GROUND - 56}, ${TRUNK_CX + 17} ${GROUND - 2}`}
@@ -259,8 +276,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
 
           {/* الوريقات */}
           {branches.flatMap((b) => b.leaves.map((lf, j) => {
-            const labelW = Math.min(96, lf.short.length * 3.9);
-            const lx = clamp(lf.x + 14 - labelW / 2, 6, W - 6 - labelW);
+            const lp = labelPos.get(lf) ?? { x: lf.x, y: lf.y + 17 };
             return (
               <g key={`${b.key}-${j}`} className="tree-leaf" style={{ transformOrigin: `${lf.x}px ${lf.y}px`, animationDelay: `${(j * 0.8 + i0(b.key)).toFixed(1)}s` }}
                  onClick={() => setOpen({ title: b.name, body: lf.text, member: b.key, note: lf.kind === 'agree' ? 'اتفاق' : lf.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
@@ -268,7 +284,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                       transform={`translate(${lf.x - 13} ${lf.y}) rotate(${lf.rot})`} stroke="#0d0b06" strokeWidth=".5" />
                 <path d="M 0 0 C 9 -1 18 -1 25 0" fill="none" stroke="#0d0b06" strokeOpacity=".35" strokeWidth=".6"
                       transform={`translate(${lf.x - 13} ${lf.y}) rotate(${lf.rot})`} />
-                <text x={lx + labelW / 2} y={lf.y + 17} textAnchor="middle" fontSize="7.8" fill="#e8dfca">{lf.short}</text>
+                <text x={lp.x} y={lp.y} textAnchor="middle" fontSize="7.8" fill="#e8dfca">{lf.short}</text>
               </g>
             );
           }))}
@@ -276,18 +292,23 @@ export function MindMap({ taskText, answers, verdict, digest }: {
           {/* طائر المرسال */}
           {birds.slice(0, 3).map((bird, i) => {
             const perch = branches[Math.min(branches.length - 1, i * 2)] ?? branches[0];
-            const bx = clamp(perch.tip.x + (perch.tip.x >= TRUNK_CX ? 30 : -30), 26, W - 26);
+            const bx = clamp(perch.tip.x + (perch.tip.x >= TRUNK_CX ? 26 : -26), 48, W - 48);
             const by = perch.tip.y + 16;
             return (
               <g key={bird.title} className="tree-bird" style={{ animationDelay: `${i * 1.1}s` }}
                  onClick={() => setOpen({ title: bird.title, body: bird.body, note: bird.note })}>
-                <ellipse cx={bx} cy={by} rx="11" ry="6.4" fill="url(#birdGold)" />
-                <circle cx={bx + 10} cy={by - 4.6} r="4.4" fill="url(#birdGold)" /><path d={`M ${bx + 14.2} ${by - 4} l 5.2 1.6 -5 2`} fill="#c99a45" /><path d={`M ${bx - 10.4} ${by + 1} l -8 -4.4 3.4 6.2 z`} fill="#b98c3c" />
-                <path d={`M ${bx + 14} ${by - 5} l 5 1.8 l -5 1.8 Z`} fill="#e2b567" />
-                <path d={`M ${bx - 11} ${by - 1} l -8 -4 l 3 6 Z`} fill="#b98f34" />
-                <path d={`M ${bx - 2} ${by - 1} q 5 -6 10 -1 q -6 4 -10 1 Z`} fill="#f2d69a" opacity=".9" />
-                <circle cx={bx + 11.4} cy={by - 5.4} r=".9" fill="#151009" />
-                <path d={`M ${bx - 3} ${by + 6} l 0 4 M ${bx + 3} ${by + 6} l 0 4`} stroke="#b98f34" strokeWidth="1" />
+                <g transform={`translate(${bx} ${by}) scale(.86)`}>
+                  <path d="M -15 3 C -13 -5, -4 -9, 4 -7 C 9 -6, 11 -8.4, 13.4 -7.2 C 15.4 -6.2, 15.2 -4, 14 -2.2 C 12 1.6, 4 6, -4 6 C -10 6, -14 6, -15 3 Z" fill="url(#birdGold)" stroke="#6b4f18" strokeWidth=".5" />
+                  <path d="M -14.6 1.6 C -22 -0.6, -27.6 -5.6, -32.4 -12 C -25.4 -6.8, -19.4 -3.6, -13 3 Z" fill="#c79b46" stroke="#6b4f18" strokeWidth=".4" />
+                  <path d="M -4.6 -6.2 C 1.4 -5.4, 6 -2.4, 5 1.8 C 1.8 5, -5 4.2, -8 1.2 C -9.2 -1.8, -7.6 -5.2, -4.6 -6.2 Z" fill="#a97f34" stroke="#6b4f18" strokeWidth=".45" />
+                  <path d="M -5.6 -1.6 C -2 -2.6, 1.6 -1.8, 3.4 .4" fill="none" stroke="#e9c784" strokeWidth=".55" opacity=".85" />
+                  <path d="M -6.6 .6 C -3 -.2, .6 .4, 2.4 2.2" fill="none" stroke="#e9c784" strokeWidth=".5" opacity=".7" />
+                  <path d="M -14.4 1.4 C -12.6 -3.6, -5.4 -7.6, 2.4 -6.4" fill="none" stroke="#ffe9b8" strokeWidth=".8" opacity=".85" />
+                  <path d="M 14 -6.2 l 6.4 1.9 -6.4 2.1 Z" fill="#d9a94e" stroke="#6b4f18" strokeWidth=".35" />
+                  <circle cx="11.7" cy="-5.2" r=".95" fill="#151009" />
+                  <path d="M -2 5.6 l -.4 3.6 M 2 5.4 l .4 3.4" stroke="#b98f34" strokeWidth=".9" />
+                  <path d="M -2.4 9.2 l -1.6 1.4 M -1.6 9.2 l 1.4 1.4 M 2.4 8.8 l -1.4 1.4 M 3 8.8 l 1.6 1.4" stroke="#b98f34" strokeWidth=".7" />
+                </g>
               </g>
             );
           })}
