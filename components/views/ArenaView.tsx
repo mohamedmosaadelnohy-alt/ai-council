@@ -63,9 +63,11 @@ export function ArenaView({ answers, digest }: { answers: Answer[]; verdict?: st
         {ar.converged && <span className="chip">الآراء متقاربة</span>}
       </header>
 
-      <div className="arena-sides">
+      <div className="arena-sides"
+           style={{ ['--top-member-color' as any]: memberByKey(ar.a.member)?.color ?? '#e2b567',
+                    ['--bottom-member-color' as any]: memberByKey(ar.b.member)?.color ?? '#e2b567' }}>
         {side(ar.a, 'a')}
-        <span className="arena-vs" aria-hidden>VS</span>
+        <span className="arena-vs" dir="ltr" aria-hidden>VS</span>
         {side(ar.b, 'b')}
       </div>
 

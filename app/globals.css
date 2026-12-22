@@ -1688,3 +1688,20 @@ body{background-image:
   .tree-img.sway,.tree-anchor,.tree-leafchip,.tree-dust span{animation:none!important}
   .tree-frame{transition:none}
 }
+
+/* ميدالية VS الزجاجية: توسيط فعلي + إضاءة مزدوجة بلون الطرفين */
+.arena-vs{--top:var(--top-member-color,#e2b567);--bottom:var(--bottom-member-color,#e2b567);
+  display:grid;place-items:center;width:48px;height:48px;border-radius:50%;padding:0;margin:0;
+  text-indent:0;letter-spacing:0;line-height:1;font-size:13px;font-weight:900;
+  border:2px solid transparent;box-sizing:border-box;
+  background-image:linear-gradient(135deg,rgba(255,255,255,.22) 0%,transparent 45%),
+                   linear-gradient(180deg,#151109,#0d0a06),
+                   linear-gradient(180deg,var(--top),var(--bottom));
+  background-origin:border-box;background-clip:padding-box,padding-box,border-box;
+  box-shadow:0 -8px 22px -6px color-mix(in srgb,var(--top) 70%,transparent),
+             0 8px 22px -6px color-mix(in srgb,var(--bottom) 70%,transparent),
+             inset 0 1px 1px rgba(255,255,255,.28);
+  color:#f4e6c4;text-align:center;justify-items:center;align-items:center;justify-self:center;align-self:center}
+.arena-vs::before{content:'';position:absolute;inset:-7px;border-radius:50%;z-index:-1;
+  background:radial-gradient(circle at 50% 0%,color-mix(in srgb,var(--top) 30%,transparent),transparent 60%),
+             radial-gradient(circle at 50% 100%,color-mix(in srgb,var(--bottom) 30%,transparent),transparent 60%)}

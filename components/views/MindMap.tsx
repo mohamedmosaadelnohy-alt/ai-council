@@ -18,10 +18,10 @@ type Pt = { x: number; y: number };
 
 /* نقاط أطراف الأغصان الخمسة — نسب مئوية من صندوق صورة الشجرة */
 export const BRANCH_ANCHORS: Pt[] = [
-  { x: 17, y: 33 }, { x: 32, y: 22 }, { x: 50, y: 15 }, { x: 68, y: 22 }, { x: 83, y: 33 }
+  { x: 14, y: 40 }, { x: 30, y: 20 }, { x: 50, y: 13 }, { x: 70, y: 20 }, { x: 86, y: 40 }
 ];
 const TRUNK_BASE: Pt = { x: 50, y: 93 };
-const BIRD_START: Pt = { x: 50, y: 3 };
+const BIRD_START: Pt = { x: 50, y: 2 };
 /* فريمات الطائر — كل فريم متزحزح ومتحجّم عشان العين تفضل في نفس النقطة، فالجسم ما بيقفزش
    والبسوط هي اللي بتتحرك. (tx/ty نسبة من صندوق الطائر، scale مع transform-origin: 0 0) */
 const FRAMES = [
@@ -118,12 +118,13 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const t0 = startRef.current + i * 420;
     const el = now - t0;
     const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
+    const start = { x: 26 + i * 24, y: 2 + i * 4 };
     const target = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
-    const c = { x: (BIRD_START.x + target.x) / 2, y: Math.min(BIRD_START.y, target.y) - 12 };
-    const pos = quad(BIRD_START, c, target, easeOut(p));
+    const c = { x: (start.x + target.x) / 2, y: Math.min(start.y, target.y) - 14 };
+    const pos = quad(start, c, target, easeOut(p));
     const arrived = p >= 1;
     const frame = arrived ? 3 : [0, 1, 2, 1][Math.floor(el / FLAP_MS) % 4];
-    const dir = target.x < BIRD_START.x ? -1 : 1;
+    const dir = target.x < start.x ? -1 : 1;
     return { pos, arrived, frame, dir, progress: p };
   };
 
@@ -180,7 +181,8 @@ export function MindMap({ taskText, answers, verdict, digest }: {
               <div key={m.key} className={`tree-anchor${reduce ? ' still' : ''}`} style={{ left: `${m.at.x}%`, top: `${m.at.y}%`, animationDelay: `${i * 0.6}s` }}>
                 <span className="tree-anchor-name" style={{ color: m.color }}>{m.name}</span>
                 <span className="tree-anchor-dot" style={{ background: m.color }} />
-                <button className={`tree-leafchip${reduce ? ' still' : ''}`} style={{ borderColor: KIND_COLOR[m.kind], animationDelay: `${i * 0.45}s` }}
+                <button className={`tree-leafchip${reduce ? ' still' : ''}`}
+                        style={{ borderColor: KIND_COLOR[m.kind], animationDelay: `${i * 0.45}s`, marginLeft: m.at.x < 50 ? 34 : 0, marginRight: m.at.x >= 50 ? 34 : 0 }}
                         onClick={() => setOpen({ title: m.name, body: m.text || '—', member: m.key, note: m.kind === 'agree' ? 'اتفاق' : m.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
                   {m.short || '—'}
                 </button>
