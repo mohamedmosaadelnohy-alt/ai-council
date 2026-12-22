@@ -1624,3 +1624,6 @@ body{background-image:
   text-align:center;backdrop-filter:none;will-change:transform}
 .tree-hotspot:active{transform:translate(-50%,-50%) scale(.96)}
 @media(prefers-reduced-motion:reduce){.tree-bird-path circle{display:none}}
+
+/* ميدالية VS: من غير تباعد حروف */
+.arena-vs{letter-spacing:0!important;font-feature-settings:"kern" 1;word-spacing:0}
