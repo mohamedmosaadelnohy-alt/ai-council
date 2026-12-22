@@ -31,7 +31,7 @@ import { ControlView } from '@/components/views/ControlView';
 import { AudioView } from '@/components/views/AudioView';
 import { SessionStrip } from '@/components/SessionStrip';
 import type { Digest } from '@/lib/digest';
-import { readUsage, bumpUsage, viewMeta } from '@/lib/views';
+import { readUsage, bumpUsage, viewMeta, VIEW_META } from '@/lib/views';
 import type { ViewKey, Answer } from '@/lib/views';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
@@ -43,7 +43,11 @@ type View = ViewKey;
 const LEGACY_VIEW: Record<string, View> = {
   thread: 'chat', vs: 'arena', table: 'merged', consensus: 'report', compare: 'compare', report: 'report', merged: 'merged', chat: 'chat'
 };
-const mapView = (raw: string | null | undefined): View => (raw && LEGACY_VIEW[raw]) || 'chat';
+const mapView = (raw: string | null | undefined): View => {
+  if (!raw) return 'chat';
+  if (LEGACY_VIEW[raw]) return LEGACY_VIEW[raw];
+  return VIEW_META.some((v) => v.key === raw) ? (raw as View) : 'chat';
+};
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
