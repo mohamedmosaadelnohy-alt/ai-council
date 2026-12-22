@@ -1711,3 +1711,10 @@ body{background-image:
 .ssheet-grabzone .st-title{font-size:14px}
 .ssheet-hint{font-size:9.5px;color:var(--faint);letter-spacing:.2px}
 .settings-top .st-title{display:none}
+
+/* زرّين الطلوع والنزول فوق بعض */
+.tg-jumps{position:fixed;inset-inline-end:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:35;
+  display:flex;flex-direction:column;gap:6px}
+.tg-jump{width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);color:var(--fg);
+  display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px -8px #000}
+.tg-jump:active{transform:scale(.94)}

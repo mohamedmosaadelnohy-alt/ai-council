@@ -120,7 +120,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [note, setNote] = useState('');
   const [menu, setMenu] = useState<{ id: string; mine: boolean } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const [downFab, setDownFab] = useState(false);
+  const [jump, setJump] = useState({ up: false, down: false });
 
   // السحب: كل الحركة على الـDOM مباشرة (مفيش setState أثناء touchmove)
   const dragRef = useRef<{ id: string; el: HTMLElement | null; row: HTMLElement | null; x: number; y: number; dx: number; axis: 'h' | 'v' | null; armed: boolean; raf: number } | null>(null);
@@ -154,15 +154,40 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return () => { alive = false; };
   }, [storeKey, sessionId]);
 
+  // مكان القراءة: بنحفظ الموضع لكل جلسة، وبنرجعه أول ما الشات يفتح
+  const posKey = `ai-council-chatpos-${sessionId}`;
+  const restored = useRef(false);
+
   useEffect(() => {
-    const onScroll = () => {
-      const rest = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
-      setDownFab(rest > 320);
+    let raf = 0;
+    const save = () => {
+      raf = 0;
+      const y = window.scrollY || 0;
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      const atBottom = y >= h - 80;
+      let id: string | null = null;
+      for (const n of Array.from(document.querySelectorAll<HTMLElement>('[id^="tg-"]'))) {
+        const r = n.getBoundingClientRect();
+        if (r.bottom > 70) { id = n.id.slice(3); break; }
+      }
+      try { localStorage.setItem(posKey, JSON.stringify({ y: Math.round(y), atBottom, id, t: Date.now() })); } catch { /* ignore */ }
+      setJump({ up: y > 200, down: h - y > 320 });
     };
+    const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(save); };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    window.addEventListener('resize', onScroll);
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', save);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', save);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [posKey]);
+
 
   const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
   const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
@@ -206,6 +231,25 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   }, [ordered, sent]);
 
   /** علامات القراءة: وصلها رد بعد وقتها؟ فيه مهمة شغالة عليها؟ */
+  /** الرجوع لمكان القراءة: آخر موضع، أو آخر الشات لو مفيش موضع/كان في الآخر */
+  useEffect(() => {
+    if (restored.current) return;
+    if (!ordered.length && !sent.length) return;
+    restored.current = true;
+    let saved: { y?: number; atBottom?: boolean; id?: string | null } | null = null;
+    try { saved = JSON.parse(localStorage.getItem(posKey) || 'null'); } catch { saved = null; }
+    const go = () => {
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      if (!saved || saved.atBottom) { window.scrollTo(0, h); return; }
+      if (saved.id) {
+        const el = document.getElementById(`tg-${saved.id}`);
+        if (el) { el.scrollIntoView({ block: 'center' }); return; }
+      }
+      window.scrollTo(0, Math.max(0, Math.min(saved.y ?? h, h)));
+    };
+    window.requestAnimationFrame(() => window.requestAnimationFrame(go));
+  }, [ordered.length, sent.length, posKey]);
+
   const ticksOf = (s: SentMsg) => {
     const answered = ordered.some((m) => (s.roundId ? m.round_id === s.roundId : m.captured_at >= s.at));
     if (answered) return '✓✓';
@@ -513,10 +557,21 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         )}
       </div>
 
-      {downFab && (
-        <button className="tg-down" aria-label="نزول لآخر الشات" onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
-        </button>
+      {(jump.up || jump.down) && (
+        <div className="tg-jumps">
+          {jump.up && (
+            <button className="tg-jump" aria-label="طلوع لأول سؤال في الجلسة" title="أول الجلسة"
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5" /><path d="M6 11l6-6 6 6" /></svg>
+            </button>
+          )}
+          {jump.down && (
+            <button className="tg-jump" aria-label="نزول لآخر الشات" title="آخر الشات"
+                    onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
+            </button>
+          )}
+        </div>
       )}
 
       {menu && menuTarget && (
