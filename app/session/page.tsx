@@ -468,6 +468,7 @@ export default function SessionPage() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
   const [attOpen, setAttOpen] = useState(false);
+  const [chatSheet, setChatSheet] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
   const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
@@ -949,7 +950,22 @@ export default function SessionPage() {
 
   return (
     <>
-      <header className="topbar no-print">
+      {view === 'chat' && (
+        <header className="chathead no-print">
+          <Link className="chathead-ic" href="/" aria-label="رجوع">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                 strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
+          </Link>
+          <div className="chathead-t">
+            <b>{title || 'المجلس'}</b>
+            <span className="chathead-n">{session.member_keys.length} أعضاء</span>
+          </div>
+          <button className="chathead-ic" aria-label="الكروت والمرفقات والإعدادات" onClick={() => setChatSheet(true)}>
+            <Icon name="gear" size={16} />
+          </button>
+        </header>
+      )}
+      {view !== 'chat' && (<header className="topbar no-print">
         <div className="wrap topbar-in">
           <div className="brand"><span className="crest crest-logo"><img src="/icon-192.png?v=3" alt="المجلس" /></span>{demo && <span className="demo-badge">معاينة محلية</span>}</div>
           <Link className="btn small ghost" href="/">رجوع</Link>
@@ -958,7 +974,7 @@ export default function SessionPage() {
             await supabase?.auth.signOut(); window.location.href = '/';
           }} />
         </div>
-      </header>
+      </header>)}
 
       <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
         {offlineMode && (
@@ -970,7 +986,7 @@ export default function SessionPage() {
             <span className="ob-sub">الإرسال متوقف</span>
           </div>
         )}
-        <section className="statusbar">
+        {view !== 'chat' && (<section className="statusbar">
           <div className="sb-right">
             <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
             <div className="sb-sub">{viewMeta(view).label} • {title}</div>
@@ -984,9 +1000,9 @@ export default function SessionPage() {
           <div className="sb-left">
             <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={14} /></button>
           </div>
-        </section>
+        </section>)}
 
-        {(priv.incognito || priv.neutral || inVault) && (
+        {view !== 'chat' && (priv.incognito || priv.neutral || inVault) && (
           <div className="badgebar">
             {inVault && <span className="chip gold">خزنة خاصة</span>}
             {priv.incognito && <span className="chip">تخفّي محلي</span>}
@@ -999,14 +1015,14 @@ export default function SessionPage() {
           </div>
         )}
 
-        <SessionStrip memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs}
+        {view !== 'chat' && <SessionStrip memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs}
                       roundId={currentRound?.id ?? null}
                       answered={answersInRound.size} total={session.member_keys.length}
                       phase={phase} done={session.status === 'done'}
                       since={currentRound?.started_at ?? null} nowMs={nowTick}
-                      showAvatars={view !== 'merged'} />
+                      showAvatars={view !== 'merged'} />}
 
-        <ViewSwitcher view={view} onChange={switchView} usage={usage} />
+        {view !== 'chat' && <ViewSwitcher view={view} onChange={switchView} usage={usage} />}
 
         {!!viewAnswers.length && (
           <div className="hsmbar">
@@ -1168,8 +1184,30 @@ export default function SessionPage() {
           </section>
         )}
 
-        <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
-                     open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
+        {view !== 'chat' && (
+          <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
+                       open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
+        )}
+
+        {chatSheet && (
+          <div className="tree-sheet" role="dialog" aria-modal="true" onClick={() => setChatSheet(false)}>
+            <div className="tree-sheet-card" onClick={(e) => e.stopPropagation()}>
+              <span className="tree-sheet-grab" aria-hidden />
+              <div className="tree-sheet-head">
+                <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">×</button>
+                <strong>الجلسة</strong>
+              </div>
+              <ViewSwitcher view={view} onChange={(k) => { setChatSheet(false); switchView(k); }} usage={usage} />
+              <div style={{ height: 12 }} />
+              <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
+                           open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                <button className="btn small ghost" onClick={() => { setChatSheet(false); openSettings(); }}>إعدادات الجلسة</button>
+                <button className="btn small ghost" onClick={() => { setChatSheet(false); setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {report && (
           <section className="card" id="report" style={{ marginTop: 16 }}>

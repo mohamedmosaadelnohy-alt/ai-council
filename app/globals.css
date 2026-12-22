@@ -1263,8 +1263,12 @@ body{background-image:
 .arena{margin-top:12px;display:flex;flex-direction:column;gap:10px}
 .arena-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .arena-top h3{font-size:15px;margin:0}
-.arena-sides{position:relative;display:grid;grid-template-rows:auto auto auto;gap:10px}
-@media(min-width:720px){.arena-sides{grid-template-rows:none;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}}
+.arena-sides{position:relative;display:grid;grid-template-rows:auto auto auto;gap:9px}
+.arena-sides>.arena-side:first-child{padding-bottom:26px}
+.arena-sides>.arena-side:last-child{padding-top:26px}
+@media(min-width:720px){.arena-sides{grid-template-rows:none;grid-template-columns:1fr auto 1fr;align-items:center;gap:9px}
+  .arena-sides>.arena-side:first-child{padding-bottom:10px;padding-inline-end:26px}
+  .arena-sides>.arena-side:last-child{padding-top:10px;padding-inline-start:26px}}
 .arena-side{position:relative;border-radius:16px;padding:10px;min-width:0;
   border:1px solid color-mix(in srgb,var(--mc) 40%,var(--line2));
   background:linear-gradient(160deg,color-mix(in srgb,var(--mc) 12%,var(--panel)),var(--panel))}
@@ -1697,17 +1701,64 @@ body{background-image:
 
 /* ميدالية VS الزجاجية: توسيط فعلي + إضاءة مزدوجة بلون الطرفين */
 .arena-vs{--top:var(--top-member-color,#e2b567);--bottom:var(--bottom-member-color,#e2b567);
-  display:grid;place-items:center;width:48px;height:48px;border-radius:50%;padding:0;margin:3px auto;z-index:6;flex:0 0 auto;
+  display:grid;place-items:center;width:48px;height:48px;border-radius:50%;padding:0;margin:-18px auto;z-index:2;flex:0 0 auto;position:relative;
   text-indent:0;letter-spacing:0;line-height:1;font-size:13px;font-weight:900;
   border:2px solid transparent;box-sizing:border-box;
   background-image:linear-gradient(135deg,rgba(255,255,255,.22) 0%,transparent 45%),
                    linear-gradient(180deg,#151109,#0d0a06),
                    linear-gradient(180deg,var(--top),var(--bottom));
   background-origin:border-box;background-clip:padding-box,padding-box,border-box;
-  box-shadow:0 -8px 22px -6px color-mix(in srgb,var(--top) 70%,transparent),
+  box-shadow:0 0 0 3px var(--bg),
+             0 -8px 22px -6px color-mix(in srgb,var(--top) 70%,transparent),
              0 8px 22px -6px color-mix(in srgb,var(--bottom) 70%,transparent),
              inset 0 1px 1px rgba(255,255,255,.28);
   color:#fbf1d8;text-shadow:0 1px 2px rgba(0,0,0,.65);text-align:center;justify-items:center;align-items:center;justify-self:center;align-self:center}
 .arena-vs::before{content:'';position:absolute;inset:-7px;border-radius:50%;z-index:-1;
   background:radial-gradient(circle at 50% 0%,color-mix(in srgb,var(--top) 30%,transparent),transparent 60%),
              radial-gradient(circle at 50% 100%,color-mix(in srgb,var(--bottom) 30%,transparent),transparent 60%)}
+
+/* ---------- شات ٣٦٠: هيدر سطر واحد + «يكتب الآن» + منيو سياقية + سحب 60fps ---------- */
+.chatmode{padding-top:0!important;padding-bottom:0!important}
+.chathead{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 10px;
+  background:var(--bg);border-bottom:1px solid var(--line);box-sizing:border-box}
+.chathead-t{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px}
+.chathead-t b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chathead-n{font-size:10.5px;color:var(--muted);flex:0 0 auto}
+.chathead-ic{width:34px;height:34px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);
+  display:grid;place-items:center;color:var(--fg);flex:0 0 auto}
+.tg{min-height:calc(100dvh - 52px);display:flex;flex-direction:column;margin-top:0;gap:0}
+.tg-scroll{flex:1 1 auto;min-height:0;padding:6px 0 10px}
+.chatmode .tg-composer{position:sticky;bottom:0;margin-top:auto;border-radius:14px 14px 0 0;border-bottom:0;
+  padding-bottom:calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+.tg-q{display:block;width:100%;text-align:start;border:0;border-inline-start:3px solid var(--qc);
+  background:color-mix(in srgb,var(--qc) 12%,transparent);border-radius:8px;padding:3px 7px;margin-bottom:4px;cursor:pointer}
+.tg-q b{display:block;color:var(--qc);font-size:11px}
+.tg-q span{font-size:11px;color:var(--muted);display:block;line-height:1.45}
+.tg-foot{display:flex;align-items:center;gap:6px;margin-top:2px}
+.tg-tm{font-size:9.5px;color:var(--faint);opacity:.85}
+.tg-me-f .tg-tm{order:2}
+.tg-flash{animation:tgFlash 1.4s ease-out;border-radius:12px}
+@keyframes tgFlash{0%{background:rgba(226,181,103,.16)}100%{background:transparent}}
+.tg-typing{display:flex;align-items:center;gap:7px;margin:10px 0 4px;padding:6px 10px;border-radius:14px;
+  background:var(--panel2);border:1px solid var(--line);width:fit-content;max-width:86%}
+.tg-typing-av{display:inline-flex}
+.tg-typing-av i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--panel3);
+  border:1px solid var(--line2);margin-inline-start:-7px}
+.tg-typing-av i:first-child{margin-inline-start:0}
+.tg-typing-b{display:inline-flex;gap:3px}
+.tg-typing-b i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:tgDots 1.05s infinite}
+.tg-typing-b i:nth-child(2){animation-delay:.15s}
+.tg-typing-b i:nth-child(3){animation-delay:.3s}
+@keyframes tgDots{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+.tg-typing-t{font-size:11px;color:var(--muted)}
+.tg-down{position:fixed;inset-inline-end:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:35;
+  width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);color:var(--fg);
+  display:grid;place-items:center;box-shadow:0 6px 18px -8px #000}
+.tg-menu-wrap{position:fixed;inset:0;z-index:80;background:rgba(4,4,6,.45);display:flex;align-items:flex-end}
+.tg-menu{width:100%;background:var(--panel);border-top:1px solid var(--line2);border-radius:16px 16px 0 0;padding:8px;
+  display:flex;flex-direction:column;gap:2px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.tg-menu button{background:none;border:0;color:var(--fg);text-align:start;padding:12px 14px;border-radius:10px;font:inherit;font-size:13.5px}
+.tg-menu button:active{background:var(--panel2)}
+.tg-menu button.danger{color:#f2695f}
+.tg-input{resize:none;max-height:124px;line-height:20px}
+.tg-msg.dragging .tg-swipe-ico{opacity:calc(.35 + var(--swipe,0) * .65);transform:translateY(-50%) scale(calc(.8 + var(--swipe,0) * .3))}
