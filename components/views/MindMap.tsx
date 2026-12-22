@@ -134,9 +134,9 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const t0 = startRef.current + i * 420;
     const el = now - t0;
     const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
-    const start = { x: 18 + i * 30, y: 7 + i * 3 };
+    const start = { x: 38 + i * 12, y: 4 + i * 2 };
     const a = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
-    const target = { x: a.x + (50 - a.x) * 0.5, y: a.y + (58 - a.y) * 0.5 - 4 };
+    const target = { x: a.x + (50 - a.x) * 0.66, y: a.y + (58 - a.y) * 0.66 - 3 };
     const c = { x: (start.x + target.x) / 2, y: Math.max(2, Math.min(start.y, target.y) - 10) };
     const pos = quad(start, c, target, easeOut(p));
     const arrived = p >= 1;

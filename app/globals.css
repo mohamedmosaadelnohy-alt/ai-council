@@ -1768,8 +1768,8 @@ body{background-image:
 /* ---------- الشجرة النظيفة: شارات مضغوطة + وريقات مضيئة بدون كلام فوق الرسم ---------- */
 .tree-head{flex-direction:column;align-items:flex-start;gap:3px;position:relative;z-index:9;background:var(--bg);padding:4px 2px 6px}
 .tree-title{font-size:14px;font-weight:800;color:var(--text)}
-.tree-branch{position:absolute;inset:0;pointer-events:none;z-index:6}
-.tree-badge{position:absolute;transform:translate(-50%,-140%);display:inline-flex;align-items:center;gap:4px;
+.tree-branch{position:absolute;inset:0;pointer-events:none;z-index:8}
+.tree-badge{position:absolute;z-index:9;transform:translate(-50%,-140%);display:inline-flex;align-items:center;gap:4px;
   padding:2px 7px 2px 3px;border-radius:999px;border:1px solid color-mix(in srgb,var(--mc) 55%,transparent);
   background:rgba(8,7,5,.72);color:var(--mc);font-size:10px;font-weight:800;white-space:nowrap;pointer-events:auto;
   box-shadow:0 2px 10px -4px #000;backdrop-filter:blur(2px)}
@@ -1784,10 +1784,10 @@ body{background-image:
 .tree-dot.clash{background:radial-gradient(circle at 35% 32%,#ffb3a6,#e2604f 65%,#8c3126);
   box-shadow:0 0 8px rgba(226,96,79,.85),0 0 18px rgba(226,96,79,.35)}
 .tree-dot.plain{background:radial-gradient(circle at 35% 32%,#ffe9b0,#e2b567 65%,#8a6a2e);
-  box-shadow:0 0 8px rgba(226,181,103,.9),0 0 18px rgba(226,181,103,.4)}
+  box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 8px rgba(226,181,103,.9),0 0 18px rgba(226,181,103,.4)}
 .tree-dot:active{transform:translate(-50%,-50%) scale(1.25)}
 @keyframes dotGlow{0%,100%{opacity:.85}50%{opacity:1;box-shadow:0 0 12px rgba(226,181,103,.9),0 0 24px rgba(226,181,103,.45)}}
-.tree-bird-av{position:absolute;left:52%;top:14%;width:20px;height:20px;border-radius:50%;
+.tree-bird-av{position:absolute;left:40%;top:34%;width:20px;height:20px;border-radius:50%;
   display:grid;place-items:center;background:rgba(10,9,7,.92);border:1px solid rgba(226,181,103,.55);
   animation:avPulse 2.6s ease-in-out infinite;pointer-events:none}
 @keyframes avPulse{0%,100%{box-shadow:0 0 0 0 rgba(226,181,103,.35)}50%{box-shadow:0 0 0 5px rgba(226,181,103,0)}}
@@ -1806,7 +1806,11 @@ body{background-image:
   linear-gradient(180deg,#fdf7ea,#f3e8d4)!important;border-color:rgba(180,150,95,.45)!important;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.6), inset 0 0 40px rgba(190,160,105,.16)}
 [data-theme="warm"] .tree-badge{background:rgba(255,252,245,.9);box-shadow:0 2px 8px -3px rgba(90,70,35,.55)}
-[data-theme="warm"] .tree-dot{box-shadow:0 0 0 1.5px rgba(92,68,28,.55), 0 0 10px rgba(226,181,103,.9), 0 1px 3px rgba(90,70,35,.5)}
-[data-theme="warm"] .tree-dot.agree{box-shadow:0 0 0 1.5px rgba(22,90,55,.55), 0 0 10px rgba(63,174,114,.85)}
-[data-theme="warm"] .tree-dot.clash{box-shadow:0 0 0 1.5px rgba(120,40,28,.5), 0 0 10px rgba(226,96,79,.85)}
-[data-theme="warm"] .tree-question{background:rgba(255,252,245,.94);border-color:rgba(180,150,95,.5)}
+[data-theme="warm"] .tree-dot{filter:saturate(1.35) brightness(1.02)}
+[data-theme="warm"] .tree-question{background:#fffdf7;border-color:rgba(160,128,70,.55);box-shadow:0 6px 18px -12px rgba(90,70,35,.6)}
+[data-theme="warm"] .tree-question b{color:#4a3a1f}
+[data-theme="warm"] .tree-question span{color:#8a6a2e}
+[data-theme="dark"] .tree-question{background:#0f0d08}
+[data-theme="warm"] .tree-dot.agree{background:radial-gradient(circle at 35% 32%,#4ede8b,#1f8a52 62%,#0e4f2d);box-shadow:0 0 0 1.5px rgba(10,58,34,.8),0 0 12px rgba(31,138,82,.95),0 0 24px rgba(63,174,114,.5)}
+[data-theme="warm"] .tree-dot.clash{background:radial-gradient(circle at 35% 32%,#ff8f7c,#cf4636 62%,#7d2519);box-shadow:0 0 0 1.5px rgba(110,30,20,.8),0 0 12px rgba(207,70,54,.95),0 0 24px rgba(226,96,79,.5)}
+[data-theme="warm"] .tree-dot.plain{background:radial-gradient(circle at 35% 32%,#ffdf8a,#d9a445 62%,#7a5a22);box-shadow:0 0 0 1.5px rgba(96,72,26,.85),0 0 12px rgba(217,164,69,.95),0 0 24px rgba(226,181,103,.5)}
