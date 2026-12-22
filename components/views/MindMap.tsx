@@ -38,6 +38,18 @@ function shortOf(s: string, n = 2): string {
   const words = plainText(s).replace(/[«»"']/g, '').split(/\s+/).filter(Boolean);
   return words.slice(0, n).join(' ').replace(/[:\u060C،.؛!?»]+$/g, '').trim();
 }
+function kindOf(t: string): Kind {
+  if (/أرفض|لا أتفق|مش موافق|مستحيل|غير صحيح|خطأ|لكن/.test(t)) return 'clash';
+  if (/أتفق|اتفق|معك|أؤيد|صحيح تمامًا|بالظبط/.test(t)) return 'agree';
+  return 'plain';
+}
+function cutWords(t: string, max: number): string {
+  const s = plainText(t).trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const i = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('،'), cut.lastIndexOf('.'));
+  return (i > max * 0.6 ? cut.slice(0, i) : cut).trim();
+}
 function clamp(v: number, a: number, b: number) { return Math.max(a, Math.min(b, v)); }
 function easeOut(t: number) { return 1 - Math.pow(1 - t, 3); }
 function quad(p0: Pt, c: Pt, p1: Pt, t: number): Pt {
@@ -82,7 +94,11 @@ export function MindMap({ taskText, answers, verdict, digest }: {
       let sh = shortOf(sn, 2);
       if (used.has(sh)) sh = shortOf(sn, 3);
       used.add(sh);
-      return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? '#e2b567', text: sn, short: sh, kind, at: BRANCH_ANCHORS[i % 5] };
+      /* نقاط العضو: لحد ٣ جمل من ردّه نفسه، كل واحدة بتصنيفها */
+      const pts = sentences(ans.text).filter((x) => x.length > 28).slice(0, 3)
+        .map((x) => ({ text: x, kind: kindOf(x) }));
+      if (!pts.length) pts.push({ text: sn || plainText(ans.text), kind });
+      return { key: ans.member, name: m?.name ?? ans.member, color: m?.color ?? '#e2b567', text: sn, short: sh, kind, at: BRANCH_ANCHORS[i % 5], points: pts };
     });
   }, [answers, a]);
 
@@ -120,7 +136,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
     const start = { x: 18 + i * 30, y: 7 + i * 3 };
     const a = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
-    const target = { x: 50 + (a.x - 50) * 0.6, y: Math.min(88, a.y + 14) };
+    const target = { x: a.x + (50 - a.x) * 0.5, y: a.y + (58 - a.y) * 0.5 - 2 };
     const c = { x: (start.x + target.x) / 2, y: Math.max(2, Math.min(start.y, target.y) - 10) };
     const pos = quad(start, c, target, easeOut(p));
     const arrived = p >= 1;
@@ -153,8 +169,8 @@ export function MindMap({ taskText, answers, verdict, digest }: {
   return (
     <div className={`tree-wrap${full ? ' is-full' : ''}`}>
       <div className="tree-head">
+        <strong className="tree-title">شجرة المجلس</strong>
         <span className="tree-legend"><i className="dot g" />اتفاق<i className="dot r" />خلاف<i className="dot y" />خطوة</span>
-        <strong>شجرة المجلس</strong>
       </div>
       <div className="tree-tools">
         <button onClick={() => zoom(0.25)} aria-label="تكبير">+</button>
@@ -177,22 +193,31 @@ export function MindMap({ taskText, answers, verdict, digest }: {
               {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} style={{ left: `${12 + i * 14}%`, animationDelay: `${i * 1.3}s`, animationDuration: `${9 + i}s` }} />)}
             </div>
 
-            {/* الأعضاء */}
-            {members.map((m, i) => (
-              <div key={m.key} className={`tree-anchor${reduce ? ' still' : ''}`} style={{ left: `${m.at.x}%`, top: `${m.at.y}%`, animationDelay: `${i * 0.6}s` }}>
-                <span className="tree-chipwrap" style={{ paddingLeft: m.at.x < 22 ? 18 : 0, paddingRight: m.at.x > 78 ? 46 : 0 }}>
-                  <span className="tree-anchor-name" style={{ color: m.color }}>{m.name}</span>
-                </span>
-                <span className="tree-anchor-dot" style={{ background: m.color }} />
-                <span className="tree-chipwrap" style={{ paddingLeft: m.at.x < 22 ? 18 : 0, paddingRight: m.at.x > 78 ? 46 : 0 }}>
-                <button className={`tree-leafchip${reduce ? ' still' : ''}`}
-                        style={{ borderColor: KIND_COLOR[m.kind], animationDelay: `${i * 0.45}s` }}
-                        onClick={() => setOpen({ title: m.name, body: m.text || '—', member: m.key, note: m.kind === 'agree' ? 'اتفاق' : m.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
-                  {m.short || '—'}
-                </button>
-                </span>
-              </div>
-            ))}
+            {/* الأعضاء: شارة مضغوطة على طرف الغصن + وريقات مضيئة على الغصن */}
+            {members.map((m, i) => {
+              const tip = m.at;
+              return (
+                <div key={m.key} className={`tree-branch${reduce ? ' still' : ''}`} style={{ animationDelay: `${i * 0.6}s` }}>
+                  {m.points.map((pt, j) => {
+                    const t = 0.14 + j * 0.19;
+                    const x = tip.x + (50 - tip.x) * t;
+                    const y = tip.y + (58 - tip.y) * t;
+                    return (
+                      <button key={j} type="button"
+                              className={`tree-dot ${pt.kind}`}
+                              style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${(i * 0.5 + j * 0.35).toFixed(2)}s` }}
+                              aria-label={`${m.name}: ${pt.kind === 'agree' ? 'اتفاق' : pt.kind === 'clash' ? 'خلاف' : 'خطوة'}`}
+                              onClick={() => setOpen({ title: m.name, body: pt.text, note: pt.kind === 'agree' ? 'اتفاق' : pt.kind === 'clash' ? 'خلاف' : 'خطوة', member: m.key })} />
+                    );
+                  })}
+                  <button type="button" className="tree-badge" style={{ left: `${tip.x}%`, top: `${tip.y}%`, ['--mc' as any]: m.color }}
+                          onClick={() => setOpen({ title: m.name, body: m.points.map((pt) => `• ${pt.text}`).join('\n\n'), note: 'ملخص نقاطه', member: m.key })}>
+                    <span className="tree-badge-av"><MemberLogo k={m.key} size={14} /></span>
+                    <span className="tree-badge-n">{m.name}</span>
+                  </button>
+                </div>
+              );
+            })}
 
             {/* الطيور */}
             {birds.map((b, i) => {
@@ -201,6 +226,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                 <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
                         style={{ left: `${st.pos.x}%`, top: `${st.pos.y}%`, transform: `translate(-50%,-50%) scaleX(${st.dir < 0 ? -1 : 1})` }}
                         onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
+                  {st.arrived && <span className="tree-bird-av"><MemberLogo k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>}
                   {FRAMES.map((fr, f) => (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img key={fr.src} src={fr.src} alt="" draggable={false} className="tree-frame"
@@ -213,7 +239,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
             {/* كارت سؤال الجلسة */}
             <button className="tree-question" onClick={() => setOpen({ title: 'سؤال الجلسة', body: plainText(taskText) })}>
               <span>سؤال الجلسة</span>
-              <b>{plainText(taskText).slice(0, 58)}{plainText(taskText).length > 58 ? '…' : ''}</b>
+              <b>{cutWords(taskText, 58)}{plainText(taskText).length > 58 ? '…' : ''}</b>
             </button>
           </div>
         </div>
@@ -225,10 +251,10 @@ export function MindMap({ taskText, answers, verdict, digest }: {
           <div className="tree-sheet-card" onClick={(e) => e.stopPropagation()}>
             <span className="tree-sheet-grab" aria-hidden />
             <div className="tree-sheet-head">
-              <button className="tree-sheet-x" onClick={() => setOpen(null)} aria-label="إغلاق">×</button>
               {open.member && <MemberLogo k={open.member} size={18} />}
               <strong>{open.title}</strong>
               {open.note && <em>{open.note}</em>}
+              <button className="tree-sheet-x" onClick={() => setOpen(null)} aria-label="إغلاق">×</button>
             </div>
             <p className="tree-sheet-body">{open.body}</p>
           </div>
