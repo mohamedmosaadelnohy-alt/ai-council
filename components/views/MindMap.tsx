@@ -180,11 +180,11 @@ export function MindMap({ taskText, answers, verdict, digest }: {
             {/* الأعضاء */}
             {members.map((m, i) => (
               <div key={m.key} className={`tree-anchor${reduce ? ' still' : ''}`} style={{ left: `${m.at.x}%`, top: `${m.at.y}%`, animationDelay: `${i * 0.6}s` }}>
-                <span className="tree-chipwrap" style={{ paddingInlineStart: m.at.x < 22 ? 16 : 0, paddingInlineEnd: m.at.x > 78 ? 16 : 0 }}>
+                <span className="tree-chipwrap" style={{ paddingLeft: m.at.x < 22 ? 18 : 0, paddingRight: m.at.x > 78 ? 18 : 0 }}>
                   <span className="tree-anchor-name" style={{ color: m.color }}>{m.name}</span>
                 </span>
                 <span className="tree-anchor-dot" style={{ background: m.color }} />
-                <span className="tree-chipwrap" style={{ paddingInlineStart: m.at.x < 22 ? 16 : 0, paddingInlineEnd: m.at.x > 78 ? 16 : 0 }}>
+                <span className="tree-chipwrap" style={{ paddingLeft: m.at.x < 22 ? 18 : 0, paddingRight: m.at.x > 78 ? 18 : 0 }}>
                 <button className={`tree-leafchip${reduce ? ' still' : ''}`}
                         style={{ borderColor: KIND_COLOR[m.kind], animationDelay: `${i * 0.45}s` }}
                         onClick={() => setOpen({ title: m.name, body: m.text || '—', member: m.key, note: m.kind === 'agree' ? 'اتفاق' : m.kind === 'clash' ? 'خلاف' : 'خطوة' })}>
