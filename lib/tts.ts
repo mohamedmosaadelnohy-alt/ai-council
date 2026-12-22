@@ -7,7 +7,7 @@ import { supabase } from './supabase';
 
 const DB = 'ai-council-audio-v2';   // نسخة جديدة: أي كاش قديم (Kore/Orus) ميتقرأش خلاص
 export const DEFAULT_VOICE = 'Charon';
-export const VOICES = ['Charon', 'Orus'] as const;
+export const VOICES = ['Charon', 'Achernar'] as const;   // رجالي افتراضي + نسائي بديل
 export type Voice = typeof VOICES[number];
 const STORE = 'tts';
 const VERSION = 1;
