@@ -23,6 +23,7 @@ import { CompatReport } from '@/components/views/CompatReport';
 import { MergedView } from '@/components/views/MergedView';
 import { TelegramChat } from '@/components/views/TelegramChat';
 import { ViewBoundary } from '@/components/ViewBoundary';
+import { CompareView } from '@/components/views/CompareView';
 import { MindMap } from '@/components/views/MindMap';
 import { PaperView } from '@/components/views/PaperView';
 import { CardsView } from '@/components/views/CardsView';
@@ -1059,11 +1060,9 @@ export default function SessionPage() {
         ) : view === 'merged' ? (
           <MergedView answers={viewAnswers} verdict={verdict?.content ?? null} digest={digest} />
         ) : view === 'compare' ? (
-          debateRounds.map((r) => (
-            <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs} jobs={jobs}
-                        currentRoundId={currentRound?.id ?? null}
-                        onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
-          ))
+          <ViewBoundary name="المقارنة" resetKey={`${view}-${session.id}`}>
+            <CompareView rounds={debateRounds} msgs={msgs} memberKeys={session.member_keys} />
+          </ViewBoundary>
         ) : view === 'chat' ? (
           <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} title={title}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
