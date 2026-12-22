@@ -1645,7 +1645,8 @@ body{background-image:
   background:rgba(20,24,33,.8);color:#e9dfc9;font-size:12px;font-weight:700}
 .tree-tools button:active{transform:scale(.97)}
 .tree-stage{position:relative;width:100%;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:
-  radial-gradient(120% 70% at 50% 108%, rgba(226,181,103,.16), transparent 62%), #0a0906;
+  radial-gradient(120% 70% at 50% 108%, rgba(226,181,103,.16), transparent 62%),
+  radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--bg) 26%, #16110a), color-mix(in srgb, var(--bg) 10%, #0b0805));
   border:1px solid rgba(226,181,103,.18);touch-action:none}
 .tree-canvas{position:absolute;inset:0;transform-origin:50% 60%;will-change:transform}
 .tree-imgwrap{position:relative;width:100%;height:100%}
@@ -1765,7 +1766,7 @@ body{background-image:
 .tg-msg.dragging .tg-swipe-ico{opacity:calc(.35 + var(--swipe,0) * .65);transform:translateY(-50%) scale(calc(.8 + var(--swipe,0) * .3))}
 
 /* ---------- الشجرة النظيفة: شارات مضغوطة + وريقات مضيئة بدون كلام فوق الرسم ---------- */
-.tree-head{flex-direction:column;align-items:flex-start;gap:3px}
+.tree-head{flex-direction:column;align-items:flex-start;gap:3px;position:relative;z-index:9;background:var(--bg);padding:4px 2px 6px}
 .tree-title{font-size:14px;font-weight:800;color:var(--text)}
 .tree-branch{position:absolute;inset:0;pointer-events:none;z-index:6}
 .tree-badge{position:absolute;transform:translate(-50%,-140%);display:inline-flex;align-items:center;gap:4px;
@@ -1786,11 +1787,11 @@ body{background-image:
   box-shadow:0 0 8px rgba(226,181,103,.9),0 0 18px rgba(226,181,103,.4)}
 .tree-dot:active{transform:translate(-50%,-50%) scale(1.25)}
 @keyframes dotGlow{0%,100%{opacity:.85}50%{opacity:1;box-shadow:0 0 12px rgba(226,181,103,.9),0 0 24px rgba(226,181,103,.45)}}
-.tree-bird-av{position:absolute;inset-inline-start:-4px;top:-4px;width:20px;height:20px;border-radius:50%;
+.tree-bird-av{position:absolute;left:-2px;bottom:6px;width:20px;height:20px;border-radius:50%;
   display:grid;place-items:center;background:rgba(10,9,7,.92);border:1px solid rgba(226,181,103,.55);
   animation:avPulse 2.6s ease-in-out infinite;pointer-events:none}
 @keyframes avPulse{0%,100%{box-shadow:0 0 0 0 rgba(226,181,103,.35)}50%{box-shadow:0 0 0 5px rgba(226,181,103,0)}}
-.tree-frame{filter:drop-shadow(0 0 9px rgba(226,181,103,.5)) drop-shadow(0 3px 6px rgba(0,0,0,.55))}
+.tree-frame{filter:brightness(1.22) contrast(1.1) saturate(1.05) drop-shadow(0 0 12px rgba(232,196,120,.75)) drop-shadow(0 0 22px rgba(226,181,103,.35)) drop-shadow(0 3px 6px rgba(0,0,0,.6))}
 .tree-bird2{width:80px;height:80px}
 .tree-sheet-head .tree-sheet-x{margin-inline-start:auto}
 @media(prefers-reduced-motion:reduce){.tree-dot,.tree-bird-av{animation:none}}

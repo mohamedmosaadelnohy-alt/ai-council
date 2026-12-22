@@ -47,8 +47,8 @@ function cutWords(t: string, max: number): string {
   const s = plainText(t).trim();
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
-  const i = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('،'), cut.lastIndexOf('.'));
-  return (i > max * 0.6 ? cut.slice(0, i) : cut).trim();
+  const i = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\u00a0'));
+  return (i > 0 ? cut.slice(0, i) : cut).trim();
 }
 function clamp(v: number, a: number, b: number) { return Math.max(a, Math.min(b, v)); }
 function easeOut(t: number) { return 1 - Math.pow(1 - t, 3); }
@@ -136,7 +136,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
     const p = reduce ? 1 : clamp(el / FLY_MS, 0, 1);
     const start = { x: 18 + i * 30, y: 7 + i * 3 };
     const a = BRANCH_ANCHORS[birds[i]?.branch ?? 2];
-    const target = { x: a.x + (50 - a.x) * 0.5, y: a.y + (58 - a.y) * 0.5 - 2 };
+    const target = { x: a.x + (50 - a.x) * 0.5, y: a.y + (58 - a.y) * 0.5 - 4 };
     const c = { x: (start.x + target.x) / 2, y: Math.max(2, Math.min(start.y, target.y) - 10) };
     const pos = quad(start, c, target, easeOut(p));
     const arrived = p >= 1;
@@ -228,7 +228,7 @@ export function MindMap({ taskText, answers, verdict, digest }: {
                 <button key={b.title + i} className="tree-bird2" aria-label={`رسالة مهمة: ${b.title}`}
                         style={{ left: `${st.pos.x}%`, top: `${st.pos.y}%`, transform: `translate(-50%,-50%) scaleX(${st.dir < 0 ? -1 : 1})` }}
                         onClick={() => setOpen({ title: 'رسالة مهمة', member: members[i % members.length]?.key, body: b.body, note: `من ${members[i % members.length]?.name ?? 'عضو'}` })}>
-                  {st.arrived && <span className="tree-bird-av"><MemberLogo k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>}
+                  {st.arrived && <span className="tree-bird-av" style={{ transform: `scaleX(${st.dir < 0 ? -1 : 1})` }}><MemberLogo k={members[i % members.length]?.key ?? 'instinct'} size={12} /></span>}
                   {FRAMES.map((fr, f) => (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img key={fr.src} src={fr.src} alt="" draggable={false} className="tree-frame"
