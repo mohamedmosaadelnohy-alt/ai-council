@@ -46,12 +46,12 @@ function suggestView(task: string, rounds: number): View {
 }
 
 const VIEWS: { key: View; label: string }[] = [
+  { key: 'chat', label: 'شات تليجرام' },
   { key: 'compare', label: 'مقارنة متوازية' },
   { key: 'thread', label: 'نقاش متسلسل' },
   { key: 'vs', label: 'مواجهة الحسم VS' },
   { key: 'consensus', label: 'قائمة التوافق' },
-  { key: 'table', label: 'طاولة المجلس' },
-  { key: 'chat', label: 'شات تليجرام' }
+  { key: 'table', label: 'طاولة المجلس' }
 ];
 const VIEW_LABEL: Record<View, string> = VIEWS.reduce((acc, v) => ({ ...acc, [v.key]: v.label }), {} as Record<View, string>);
 
@@ -530,7 +530,7 @@ export default function SessionPage() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [view, setView] = useState<View>('compare');
+  const [view, setView] = useState<View>('chat');
   const [honesty, setHonesty] = useState<Honesty>('balanced');
   const [dismissed, setDismissed] = useState(false);
   const [guide, setGuide] = useState<{ intent: 'guide' | 'critique' } | null>(null);
@@ -564,7 +564,8 @@ export default function SessionPage() {
     const q = new URLSearchParams(window.location.search).get('id');
     setId(q);
     if (q) {
-      setView((localStorage.getItem('ai-council-view-' + q) as View) || 'compare');
+      // v46: الشات هو الافتراضي عند فتح أي جلسة
+      setView('chat');
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
     if (q) setPriv(vault.getPriv(q));
@@ -1020,18 +1021,38 @@ export default function SessionPage() {
   return (
     <>
       {view === 'chat' && (
-        <header className="chathead no-print">
-          <button type="button" className="chathead-back" onClick={() => switchView(prevView.current)}
-                  aria-label="رجوع لباقي الواجهات والإعدادات">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
-                 strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
-            <span>الواجهات والإعدادات</span>
-          </button>
-          <div className="chathead-t">
-            <b>{title}</b>
-            <span className="chathead-n">{ar(session.member_keys.length)} أعضاء · شات المجلس</span>
-          </div>
-        </header>
+        <div className="chatwrap">
+          <header className="chathead no-print">
+            <button type="button" className="chathead-back" onClick={() => switchView(prevView.current)}
+                    aria-label="رجوع لباقي الواجهات والإعدادات">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
+                   strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+              <span>الواجهات والإعدادات</span>
+            </button>
+            <div className="chathead-t">
+              <b>{title}</b>
+              <span className="chathead-n">{ar(session.member_keys.length)} أعضاء · شات المجلس</span>
+            </div>
+          </header>
+          {!rounds.length ? (
+            <div className="chatstart">
+              <div className="card">
+                <h3>لم تبدأ الجلسة بعد</h3>
+                <p className="hint">الشات بيفتح بعد ما الجلسة تبدأ، عشان الأعضاء يبقى ليهم حاجة يردّوا عليها.</p>
+                <button className="btn primary" onClick={start} disabled={starting || offlineMode}>
+                  {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <TelegramChat msgs={msgs} taskText={session.task_text} memberKeys={session.member_keys}
+                          jobs={jobs} sessionId={session.id} initialChat={null}
+                          busy={busy} offline={offlineMode}
+                          onSend={sendChat}
+                          onUndo={async (rid) => (rid ? store2.undoRound(session.id, rid) : 'none')}
+                          onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
+          )}
+        </div>
       )}
 
       {view !== 'chat' && (<header className="topbar no-print">
@@ -1045,25 +1066,8 @@ export default function SessionPage() {
         </div>
       </header>)}
 
-      <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 0 : 150 }}>
-        {view === 'chat' ? (
-          !rounds.length ? (
-            <div className="card" style={{ marginTop: 12 }}>
-              <h3>لم تبدأ الجلسة بعد</h3>
-              <p className="hint">الشات بيفتح بعد ما الجلسة تبدأ، عشان الأعضاء يبقى ليهم حاجة يردّوا عليها.</p>
-              <button className="btn primary" onClick={start} disabled={starting || offlineMode}>
-                {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
-              </button>
-            </div>
-          ) : (
-            <TelegramChat msgs={msgs} taskText={session.task_text} memberKeys={session.member_keys}
-                          jobs={jobs} sessionId={session.id} initialChat={null}
-                          busy={busy} offline={offlineMode}
-                          onSend={sendChat}
-                          onUndo={async (rid) => (rid ? store2.undoRound(session.id, rid) : 'none')}
-                          onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
-          )
-        ) : (
+      {view !== 'chat' && (
+      <main className="wrap" style={{ paddingBottom: 150 }}>
         <>
         {offlineMode && (
           <div className="offlinebar" role="status" aria-live="polite">
@@ -1266,8 +1270,8 @@ export default function SessionPage() {
           </section>
         )}
         </>
-        )}
       </main>
+      )}
 
       {inVault && (
         <div className="vaultbar no-print">

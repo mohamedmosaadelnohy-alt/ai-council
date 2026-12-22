@@ -167,16 +167,28 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return () => { if (ro) ro.disconnect(); root.style.removeProperty('--headh'); };
   }, []);
 
-  // ارتفاع الشاشة الفعلي (مع الكيبورد على أندرويد)
+  // مقاس الشاشة الفعلي (مع الكيبورد على أندرويد): الارتفاع والإزاحة من visualViewport
+  // ومن غير ما نتعدّى حدود الشاشة في أي حالة
   useEffect(() => {
     const vv = (window as any).visualViewport as VisualViewport | undefined;
     const root = document.documentElement;
-    const apply = () => { if (vv) root.style.setProperty('--vvh', Math.round(vv.height) + 'px'); };
+    const apply = () => {
+      if (!vv) return;
+      const h = Math.round(Math.min(vv.height, window.innerHeight));
+      const top = Math.round(Math.max(0, Math.min(vv.offsetTop, Math.max(0, window.innerHeight - h))));
+      root.style.setProperty('--vv-h', h + 'px');
+      root.style.setProperty('--vv-top', top + 'px');
+      root.style.setProperty('--vvh', h + 'px');
+    };
     apply();
     if (vv) { vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply); }
+    window.addEventListener('resize', apply);
+    window.addEventListener('orientationchange', apply);
     return () => {
       if (vv) { vv.removeEventListener('resize', apply); vv.removeEventListener('scroll', apply); }
-      root.style.removeProperty('--vvh');
+      window.removeEventListener('resize', apply);
+      window.removeEventListener('orientationchange', apply);
+      root.style.removeProperty('--vv-h'); root.style.removeProperty('--vv-top'); root.style.removeProperty('--vvh');
     };
   }, []);
 
