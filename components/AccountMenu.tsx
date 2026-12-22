@@ -58,7 +58,7 @@ export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy, pane
       <aside className="sdrawer">
         <div className="sdrawer-head">
           <b>الحساب والإعدادات</b>
-          <button className="sdrawer-x" aria-label="إغلاق القائمة" onClick={close}>✕</button>
+          <button className="sdrawer-x" aria-label="إغلاق القائمة" onClick={close}>إغلاق</button>
         </div>
 
         <div className="sdrawer-body">

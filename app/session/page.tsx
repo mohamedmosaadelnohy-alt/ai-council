@@ -1284,7 +1284,7 @@ export default function SessionPage() {
             <div className="tree-sheet-card" onClick={(e) => e.stopPropagation()}>
               <span className="tree-sheet-grab" aria-hidden />
               <div className="tree-sheet-head">
-                <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">×</button>
+                <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">إغلاق</button>
                 <strong>الجلسة</strong>
               </div>
               <ViewSwitcher view={view} onChange={(k) => { setChatSheet(false); switchView(k); }} usage={usage} />

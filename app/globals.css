@@ -1978,3 +1978,7 @@ body{background-image:
 [data-theme="warm"] .tg-qbar .tg-cap{background:#FFFDF8;color:#8a5d1c;border-color:rgba(169,118,42,.8);
   box-shadow:0 1px 2px rgba(120,90,40,.2)}
 [data-theme="warm"] .tg-qbar .tg-cap.all{background:#a9762a;color:#FFFDF8;border-color:#a9762a}
+
+/* مفيش علامة × على السطح: أزرار الإغلاق نص صريح */
+.sdrawer-x{width:auto;min-width:56px;padding:0 10px;font-size:11px;font-weight:600}
+.tree-sheet-x{width:auto;min-width:56px;padding:0 10px;border-radius:999px;font-size:11px;font-weight:600}
