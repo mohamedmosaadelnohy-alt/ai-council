@@ -111,12 +111,17 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
+  const [hint, setHint] = useState(false);
   const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const longRef = useRef<number | null>(null);
   const [editText, setEditText] = useState('');
   const [note, setNote] = useState('');
 
   // المصدر الأساسي: القاعدة. النسخة المحلية للقراءة بس لو الطلب فشل (أوفلاين)
+  useEffect(() => {
+    try { setHint(!localStorage.getItem('ai-council-swipe-hint')); } catch { setHint(false); }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -182,6 +187,8 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
 
   function startReply(m: Msg) {
     setReplyTo(m);
+    setHint(false);
+    try { localStorage.setItem('ai-council-swipe-hint', '1'); } catch { /* ignore */ }
     haptic();
     boxRef.current?.focus();
   }
@@ -288,6 +295,7 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
               : `${memberKeys.length} ${memberKeys.length === 1 ? 'عضو' : 'أعضاء'}`}
           </span>
         </div>
+        {hint ? <p className="tg-hint">اسحب أي رسالة لبرة للرد عليها</p> : null}
       </div>
 
       {timeline.map((it, i) => {
@@ -370,7 +378,7 @@ export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, 
                     <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>
                   )}
                   <span style={{ flex: 1 }} />
-                  <span className="tg-hintswipe">اسحب للرد</span>
+
                 </div>
               </div>
             </div>
