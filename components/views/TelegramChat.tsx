@@ -89,10 +89,11 @@ function fromRow(r: store2.ChatRow): SentMsg {
   };
 }
 
-export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, sessionId, onSend, onUndo, onFinal, busy, offline }: {
+export function TelegramChat({ rounds, msgs, taskText, title, memberKeys, jobs, sessionId, onSend, onUndo, onFinal, busy, offline }: {
   rounds: Round[];
   msgs: Msg[];
   taskText: string;
+  title?: string;
   memberKeys: string[];
   jobs: Job[];
   sessionId: string;
@@ -139,10 +140,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
   const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
   const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
   const typing = memberKeys.filter((k) => live[k] === 'typing');
-  const onlineCount = memberKeys.filter((k) => live[k] === 'online' || live[k] === 'typing').length;
-  const unknownCount = memberKeys.filter((k) => live[k] === 'unknown').length;
   const offlineCount = memberKeys.filter((k) => live[k] === 'offline').length;
-  const allOnline = memberKeys.length > 0 && onlineCount === memberKeys.length;
   // التوجيه الذكي: كل @اسم في الخانة بيحدد مين المطلوب منه رد
   const targets = useMemo(() => mentionedKeys(draft, memberKeys), [draft, memberKeys]);
   const acMatch = /@([^@]*)$/.exec(stripIso(draft));
@@ -283,41 +281,12 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
       {/* شريط الحالة العلوي */}
       <div className="tg-head">
         <div className="tg-title">
-          <span className={`tg-dot${allOnline ? '' : ' part'}`} aria-hidden />
-          <b>المجلس</b>
-          <span className="chip num" dir="ltr">{memberKeys.length}</span>
-          <span className="chip">
-            {allOnline
-              ? 'كل الأعضاء متصلون'
-              : unknownCount === memberKeys.length
-                ? 'الحالة غير معروفة'
-                : <>
-                    <span className="num" dir="ltr">{onlineCount}</span> متصل
-                    {unknownCount ? <> · <span className="num" dir="ltr">{unknownCount}</span> غير معروف</> : null}
-                    {offlineCount ? <> · <span className="num" dir="ltr">{offlineCount}</span> غير متصل</> : null}
-                  </>}
+          <b>{title || 'المجلس'}</b>
+          <span className="tg-subline">
+            {typing.length
+              ? `${typing.map((k) => memberByKey(k)?.name ?? k).join(' و ')} ${typing.length === 1 ? 'يكتب الآن…' : 'يكتبون الآن…'}`
+              : `${memberKeys.length} ${memberKeys.length === 1 ? 'عضو' : 'أعضاء'}`}
           </span>
-        </div>
-        <p className="tg-live">
-          {typing.length
-            ? <><span className="tg-typing"><i /><i /><i /></span>{typing.map((k) => memberByKey(k)?.name ?? k).join(' و ')} {typing.length === 1 ? 'يكتب الآن…' : 'يكتبون الآن…'}</>
-            : <span className="tg-sub">{cut(plainText(taskText), 110)}</span>}
-        </p>
-        <div className="tg-chips" role="list">
-          {memberKeys.map((k) => {
-            const m = memberByKey(k);
-            if (!m) return null;
-            const l = live[k];
-            return (
-              <button key={k} type="button" role="listitem" className={`tg-chip ${l}`} style={{ ['--mc' as any]: m.color }}
-                      title={`${m.name} — ${LIVE_LABEL[l]}`} onClick={() => mention(m.name)}>
-                <MemberLogo k={k} size={14} />
-                <span>{m.name}</span>
-                <i className={`tg-cdot ${l}`} aria-hidden />
-                <em>{LIVE_LABEL[l]}</em>
-              </button>
-            );
-          })}
         </div>
       </div>
 
@@ -385,7 +354,7 @@ export function TelegramChat({ rounds, msgs, taskText, memberKeys, jobs, session
                   <div className="tg-name">
                     <b>{mm?.name ?? m.member_key}</b>
                     <span className="tg-tag">{mm?.tag}</span>
-                    <span className={`tg-conn ${l}`} title={LIVE_LABEL[l]} aria-label={LIVE_LABEL[l]} />
+                    {l === 'typing' || l === 'offline' ? <span className={`tg-conn ${l}`}>{LIVE_LABEL[l]}</span> : null}
                     <span className="tg-time">{time(m.captured_at)}</span>
                   </div>
                 )}

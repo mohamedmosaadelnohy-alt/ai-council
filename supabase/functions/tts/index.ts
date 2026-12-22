@@ -13,7 +13,8 @@ const json = (body: unknown, status = 200) =>
 
 const KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 const MODEL = Deno.env.get('TTS_MODEL') ?? 'gemini-3.8-flash-lite-tts';
-const VOICE = Deno.env.get('TTS_VOICE') ?? 'Kore';
+const VOICE = Deno.env.get('TTS_VOICE') ?? 'Orus';   // صوت رجالي رزين (بدل Kore النسائي)
+const ALLOWED_VOICES = new Set(['Orus', 'Charon', 'Puck', 'Fenrir', 'Enceladus', 'Iapetus', 'Kore', 'Aoede', 'Leda', 'Zephyr']);
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -32,6 +33,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const sessionId: string = body?.session_id ?? '';
     const text: string = String(body?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX);
+    const wanted: string = String(body?.voice ?? '');
+    const voice = ALLOWED_VOICES.has(wanted) ? wanted : VOICE;
     if (!sessionId) return json({ error: 'session_id' }, 400);
     if (text.length < 2) return json({ error: 'text' }, 400);
 
@@ -47,7 +50,7 @@ Deno.serve(async (req) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: `اقرأ النص التالي بصوت عربي واضح ومحايد، بدون تعليق أو إضافات:\n${text}` }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } }
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
       })
     });
     const out: any = await res.json().catch(() => null);
@@ -59,7 +62,7 @@ Deno.serve(async (req) => {
     const data = part?.inlineData?.data;
     if (!data) return json({ error: 'no_audio', fallback: true }, 502);
     const mime = part?.inlineData?.mimeType ?? 'audio/wav';
-    return json({ audio: data, mime, model: MODEL, voice: VOICE, chars: text.length });
+    return json({ audio: data, mime, model: MODEL, voice, chars: text.length });
   } catch (e) {
     return json({ error: 'server', detail: String(e) }, 500);
   }

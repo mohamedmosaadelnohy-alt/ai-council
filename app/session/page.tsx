@@ -1043,7 +1043,7 @@ export default function SessionPage() {
                         onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
           ))
         ) : view === 'chat' ? (
-          <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''}
+          <TelegramChat rounds={debateRounds} msgs={msgs} taskText={session?.task_text ?? ''} title={title}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
                         busy={busy} offline={offlineMode}
                         onSend={async (text, targets) => { await nextRound(text, targets); }}

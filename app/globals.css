@@ -1487,7 +1487,12 @@ body{background-image:
 .tg-hintswipe{font-size:9.5px;color:var(--faint);opacity:.7}
 .tg-name .tg-conn{width:7px;height:7px;min-width:7px;padding:0;border:0;border-radius:50%;
   display:inline-block;background:var(--faint);box-shadow:0 0 0 2px color-mix(in srgb,var(--faint) 18%,transparent)}
-.tg-name .tg-conn.typing{background:var(--ok,#4ecb8d)}
+.tg-name .tg-conn.typing,.tg-name .tg-conn.offline{width:auto;height:auto;min-width:0;padding:0 5px;
+  border-radius:999px;font-size:9px;line-height:1.5;background:transparent;box-shadow:none;border:1px solid var(--line)}
+.tg-name .tg-conn.typing{color:var(--ok,#4ecb8d);border-color:rgba(78,203,141,.4)}
+.tg-name .tg-conn.offline{color:#f2695f;border-color:rgba(242,105,95,.4)}
+.tg-subline{font-size:11px;color:var(--muted)}
+.tg-head{padding:8px 2px 6px;border-bottom:1px solid var(--line)}
 .tg-name .tg-conn.online{background:var(--ok,#4ecb8d)}
 .tg-name .tg-conn.waiting{background:var(--warn)}
 .tg-name .tg-conn.offline{background:#f2695f}
