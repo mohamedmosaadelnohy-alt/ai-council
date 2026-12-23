@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
   const db = createClient(supabaseUrl, serviceKey);
 
   const body = await req.json().catch(() => null) as
-    | { token?: string; session_id?: string; kind?: PushKind | 'test'; member_key?: string }
+    | { token?: string; session_id?: string; kind?: PushKind | 'test' | 'member'; member_key?: string; round_id?: string }
     | null;
 
   /* ---------- أوامر الأزرار: توكن موقّع بس، بلا سر ---------- */
@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
 
   const sessionId = body?.session_id;
   const kind = body?.kind;
-  if (!sessionId || (kind !== 'round' && kind !== 'done')) return json({ error: 'bad_request' }, 400);
+  if (!sessionId || (kind !== 'round' && kind !== 'done' && kind !== 'member')) return json({ error: 'bad_request' }, 400);
 
   const pub = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
   const priv = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
@@ -118,6 +118,63 @@ Deno.serve(async (req: Request) => {
   // عنوان الجلسة (ومعه آخر عضو ردّ لو النداء جاي من الـtrigger)
   const { data: sess } = await db.from('sessions').select('title, task_text').eq('id', sessionId).maybeSingle();
   const title = shortTitle(sess?.title || sess?.task_text || '');
+
+  /* ---------- إشعار رد عضو واحد ----------
+     كل رد بيوصل كإشعار مستقل: الـtag فيه معرّف الجولة + العضو، فإشعارات
+     الأعضاء مابتمسحش بعضها (renotify بيخص نفس الـtag بس). */
+  if (kind === 'member') {
+    const wanted = body?.member_key ?? '';
+    const mKey = MEMBER_KEYS.includes(wanted) ? wanted : pickMember();
+    const { data: lastAnswer } = await db
+      .from('messages')
+      .select('content')
+      .eq('session_id', sessionId)
+      .eq('member_key', mKey)
+      .eq('role', 'answer')
+      .order('captured_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const mLines = String(lastAnswer?.content ?? '')
+      .replace(/[#*_>`]/g, ' ')
+      .split(/\n+/)
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    const mAppUrl = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
+    const mTag = `r-${body?.round_id ?? sessionId}-${mKey}`;
+    const { data: subsR, error: errR } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth');
+    if (errR) return json({ error: errR.message }, 500);
+    if (!subsR?.length) return json({ ok: true, mode: 'member', sent: 0, total: 0, member: mKey, tag: mTag });
+    const mPayload = JSON.stringify({
+      title: `${memberName(mKey)} رد — ${title}`,
+      body: mLines.join('\n').slice(0, 240) || 'رد جديد في المجلس.',
+      icon: `/member-icons/${mKey}.png`,
+      url: `${mAppUrl}/session/?id=${sessionId}`,
+      session_id: sessionId,
+      tag: mTag,
+      renotify: true,
+      timestamp: Date.now(),
+      actions: [{ action: 'open', title: 'فتح المجلس' }, { action: 'mute', title: 'كتم' }],
+      action_url: `${supabaseUrl}/functions/v1/push`
+    });
+    let mSent = 0;
+    const mGone: string[] = [];
+    for (const s of subsR) {
+      try {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          mPayload,
+          { TTL: 3600, urgency: 'high' }
+        );
+        mSent++;
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) mGone.push(s.id);
+      }
+    }
+    if (mGone.length) await db.from('push_subscriptions').delete().in('id', mGone);
+    return json({ ok: true, mode: 'member', sent: mSent, total: subsR.length, removed: mGone.length, member: mKey, tag: mTag });
+  }
 
   /* ---------- أيقونة الإشعار: تدوير بين الأعضاء اللي ردّوا ---------- */
   const { data: roundRows0 } = await db
@@ -195,7 +252,8 @@ Deno.serve(async (req: Request) => {
       icon: `/member-icons/${lastReply?.member_key ?? 'instinct'}.png`,
       url: mentionUrl,
       session_id: sessionId,
-      tag: sessionId,
+      tag: `m-${lastDirected?.id ?? sessionId}-${lastReply?.member_key ?? 'x'}`,
+      renotify: true,
       timestamp: Date.now(),
       actions: [{ action: 'open', title: 'فتح الشات' }, { action: 'mute', title: 'كتم' }],
       action_url: `${supabaseUrl}/functions/v1/push`
@@ -290,11 +348,15 @@ Deno.serve(async (req: Request) => {
 
   const payload = JSON.stringify({
     title,                                   // عنوان الجلسة (مختصر)
-    body: `${pickText(kind)}\n${summary}`,   // الجملة الودودة + خلاصة الجولة
+    body: `${pickText(kind as PushKind)}\n${summary}`,   // الجملة الودودة + خلاصة الجولة
     icon: kind === 'done' ? '/notif-icon-192.png' : `/member-icons/${member}.png`,  // التقرير النهائي: الأيقونة العامة؛ إشعارات الجولات: أيقونة العضو
     url,                                     // وجهة الضغط: رابط كامل فيه معرّف الجلسة
     session_id: sessionId,                   // للـservice worker (توجيه النافذة المفتوحة)
-    tag: sessionId,                          // إشعار واحد لكل جلسة
+    // tag مميّز لكل نوع: ردود الجولة تفضل منفصلة، والملخص والنهائي ليهم tags لوحدهم
+    tag: kind === 'done'
+      ? `s-${sessionId}-final`
+      : `r-${iconRoundId ?? sessionId}-round`,
+    renotify: true,                          // نفس الـtag يتحدّث بهدوء بدل ما يختفي
     timestamp: Date.now(),                   // وقت العرض (ms) عشان الترتيب على أندرويد
     actions,                                 // أزرار الحالة (حد أقصى ٢)
     action_url: `${supabaseUrl}/functions/v1/push`
@@ -320,7 +382,11 @@ Deno.serve(async (req: Request) => {
 
   // نحفظ آخر عضو ظهر عشان الإشعار الجاي يختار غيره (إشعارات الجولات بس، التقرير النهائي مالوش عضو)
   if (sent > 0 && iconRoundId && kind !== 'done') {
-    await db.from('push_log').update({ member_key: member }).eq('round_id', iconRoundId);
+    await db
+      .from('push_log')
+      .update({ member_key: member })
+      .eq('round_id', iconRoundId)
+      .eq('kind', 'round');
   }
 
   return json({ ok: true, sent, removed: gone.length, total: subs.length, member, state, actions: actions.length });
