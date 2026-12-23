@@ -2020,3 +2020,14 @@ body.cam-open { overflow: hidden; }
   right:calc(52px + env(safe-area-inset-right, 0px));
   bottom:calc(104px + env(safe-area-inset-bottom));
 }
+
+/* ===== v64.4: زر ↓ تحت شمال فوق ☰ — 36px بصريًا و44px مساحة لمس ===== */
+.tg-fab{
+  left:16px;right:auto;
+  bottom:calc(92px + env(safe-area-inset-bottom));
+  width:36px;height:36px;
+}
+/* مساحة لمس 44px من غير ما يكبر الشكل */
+.tg-fab::after{content:'';position:absolute;inset:-4px;border-radius:50%;background:transparent}
+.tg-fab svg{width:15px;height:15px}
+.tg-fab .n{top:-5px;inset-inline-end:-5px}
