@@ -22,7 +22,7 @@ import type { Folder, Preset, SessionRow } from '@/lib/types';
 import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { ensureAuth, describeError } from '@/lib/net';
-import { peekShare, takeShare, cleanShareParams } from '@/lib/share';
+import { peekShare, takeShare, cleanShareParams, takeSharedMedia, lastSession } from '@/lib/share';
 
 type Phase = 'loading' | 'login' | 'ready';
 const fmt = (iso: string) => {
@@ -52,6 +52,8 @@ export default function Page() {
   const [drawer, setDrawer] = useState(false);
   const [privOpen, setPrivOpen] = useState(false);
   const [task, setTask] = useState('');
+  /* v62: ملفات مشاركة أندرويد لما مفيش جلسة أخيرة */
+  const [seedMedia, setSeedMedia] = useState<{ name: string; size: number; blob: Blob; mime?: string }[]>([]);
   /* v59: المستهدف اللي هيتبني عليه الجلسة — فاضي = المجلس كله */
   const [memberKeys, setMemberKeys] = useState<string[]>([]);
   const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
@@ -78,6 +80,25 @@ export default function Page() {
       if (st) setTask((cur) => (cur.trim() ? cur : st.text));
       cleanShareParams();
       window.setTimeout(() => document.getElementById('composer-in')?.focus(), 250);
+      return;
+    }
+
+    /* v62: ملفات مشاركة أندرويد — نروح لآخر جلسة مفتوحة ونحضّر الملفات في شريطها */
+    if (q.get('media') === '1') {
+      const last = lastSession();
+      if (last?.id) {
+        window.location.replace(`/session/?id=${encodeURIComponent(last.id)}&media=1${last.demo ? '&demo=1' : ''}`);
+        return;
+      }
+      void (async () => {
+        const p = await takeSharedMedia();
+        if (!p) return;
+        if (p.files.length) setSeedMedia(p.files.map((f) => ({ name: f.name, size: f.size, blob: f as Blob, mime: f.type })));
+        if (p.text) setTask((cur) => (cur.trim() ? cur : p.text));
+        q.delete('media');
+        const qs = q.toString();
+        window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
+      })();
       return;
     }
 
@@ -396,6 +417,7 @@ export default function Page() {
               minTargets={2}
               onSettings={() => setNewOpen(true)}
               settingsLabel="شيت إعدادات الجلسة"
+              seed={seedMedia}
             />
           </div>
           <PushToggle compact hideWhenOn />

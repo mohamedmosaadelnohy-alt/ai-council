@@ -1,5 +1,6 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v61';
+const CACHE = 'ai-council-v62';
+const SHARE_CACHE = 'ai-council-share-target-v1';
 const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/badge-72.png', '/notif-icon-192.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/avatar-user.webp',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
@@ -24,8 +25,47 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+/* v62: مشاركة أندرويد بملفات (POST multipart) — الملفات تتخزن في كاش خاص والتطبيق يقراها بعد التحويل */
+async function handleShareTarget(event) {
+  try {
+    const form = await event.request.formData();
+    const title = String(form.get('title') || '');
+    const text = String(form.get('text') || '');
+    const link = String(form.get('url') || '');
+    const raw = form.getAll('media').filter((f) => f && typeof f !== 'string' && f.size > 0);
+    const cache = await caches.open(SHARE_CACHE);
+    const meta = {
+      title, text, url: link, at: Date.now(),
+      files: raw.map((f, i) => ({ i, name: f.name || `ملف-${i + 1}`, type: f.type || '', size: f.size }))
+    };
+    await cache.put('/__share/meta', new Response(JSON.stringify(meta), { headers: { 'content-type': 'application/json' } }));
+    for (let i = 0; i < raw.length; i++) {
+      await cache.put('/__share/f' + i, new Response(raw[i], {
+        headers: { 'content-type': raw[i].type || 'application/octet-stream' }
+      }));
+    }
+    if (!raw.length) {
+      const q = new URLSearchParams();
+      if (title) q.set('title', title);
+      if (text) q.set('text', text);
+      if (link) q.set('url', link);
+      return Response.redirect('/share/?' + q.toString(), 303);
+    }
+    return Response.redirect('/?media=1', 303);
+  } catch (e) {
+    return Response.redirect('/?share=1', 303);
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'POST') {
+    const u = new URL(req.url);
+    if (u.origin === self.location.origin && /^\/share-target\/?$/.test(u.pathname)) {
+      event.respondWith(handleShareTarget(event));
+    }
+    return;
+  }
   if (req.method !== 'GET') return;                    // المشاركة GET فقط، والباقي يمر عادي
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;      // Supabase وغيرها ما تتحفظش

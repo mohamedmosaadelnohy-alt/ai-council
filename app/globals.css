@@ -1881,3 +1881,36 @@ main.wrap:not(.chatmode){padding-top:10px}
 }
 [data-theme="warm"] .seat-n{background:#FFFDF8;border-color:#D8C9AE;color:#1F1A17}
 .seat.on .seat-n{top:auto;bottom:100%;margin-top:0;margin-bottom:6px}
+
+/* ================= v62: تصليحات v61 + الزر الزجاجي + شيت الجلسة ================= */
+
+/* (١) هامش الهيدر: زر «م» ما يبقاش ملزوق في حرف الشاشة (padding بس — مفيش أي تغيير تاني) */
+.topbar-in{padding:9px 12px}
+
+/* (٢) زر ⌄ العايم: بعيد عن كرسي DeepSeek في شاشة الطاولة (كان متداخل 8.4×14.6px) */
+.scrollfab{bottom:calc(118px + env(safe-area-inset-bottom))}
+
+/* (٣) شيت الجلسة: العنوان يمين و«إغلاق» أقصى الشمال، والزرين تحت بالتساوي */
+.tree-sheet-head{justify-content:space-between}
+.tree-sheet-foot{display:flex;gap:8px;margin-top:12px}
+.tree-sheet-foot .btn{flex:1 1 0;min-width:0;justify-content:center}
+
+/* (٤) زر الشات الزجاجي: نزول بعدّاد الرسايل الجديدة / طلوع وقت السحب */
+.tg-fab{
+  position:fixed;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:58;
+  width:42px;height:42px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+  color:var(--text);background:rgba(20,24,33,.5);border:1px solid rgba(255,255,255,.22);
+  -webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 12px 26px -16px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.3);
+  transition:opacity .25s ease, transform .18s ease;
+}
+.tg-fab:active{transform:scale(.94)}
+.tg-fab .n{
+  position:absolute;top:-4px;inset-inline-end:-4px;min-width:18px;height:18px;padding:0 4px;
+  border-radius:999px;background:var(--gold);color:#1a1206;font-size:10px;font-weight:800;
+  display:grid;place-items:center;
+}
+[data-theme="warm"] .tg-fab{
+  background:rgba(255,253,248,.72);border-color:#E5DAC6;color:#1F1A17;
+  box-shadow:0 12px 26px -18px rgba(60,40,20,.6), inset 0 1px 0 #fff;
+}

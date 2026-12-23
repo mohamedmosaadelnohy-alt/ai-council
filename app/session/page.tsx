@@ -18,7 +18,7 @@ import * as vault from '@/lib/vault';
 import { Markdown, plain, cardParts } from '@/lib/md';
 import { PushToggle } from '@/components/PushToggle';
 import { PasswordBox } from '@/components/PasswordBox';
-import { peekShare, takeShare, cleanShareParams, rememberLastSession } from '@/lib/share';
+import { peekShare, takeShare, cleanShareParams, rememberLastSession, takeSharedMedia } from '@/lib/share';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
 import { TelegramChat } from '@/components/views/TelegramChat';
@@ -552,6 +552,8 @@ export default function SessionPage() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
   const [attOpen, setAttOpen] = useState(false);
+  /* v62: ملفات جاية من مشاركة أندرويد (?media=1) — تتضاف لمعاينة الشريط الموحّد */
+  const [seed, setSeed] = useState<{ name: string; size: number; blob: Blob; mime?: string }[]>([]);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
   const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
@@ -565,6 +567,18 @@ export default function SessionPage() {
   const flags: store2.JobFlags = { incognito: priv.incognito, neutral: priv.neutral };
 
   const say = (m: string, k?: 'ok' | 'err') => { setToast({ m, k }); window.setTimeout(() => setToast(null), 3600); };
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('media') !== '1') return;
+    void (async () => {
+      const p = await takeSharedMedia();
+      if (p?.files.length) setSeed(p.files.map((f) => ({ name: f.name, size: f.size, blob: f as Blob, mime: f.type })));
+      const q = new URLSearchParams(window.location.search);
+      q.delete('media');
+      const qs = q.toString();
+      try { window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : '')); } catch { /* ignore */ }
+    })();
+  }, []);
 
   useEffect(() => {
     setDemo(isDemo());
@@ -1053,7 +1067,9 @@ export default function SessionPage() {
                           return res;
                         }}
                         onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}
-                        onSettings={() => setChatSheet(true)} />
+                        onSettings={() => setChatSheet(true)}
+                        onMediaSaved={() => { void load(session.id); }}
+                        seed={seed} />
         ) : (
         <>
         {offlineMode && (
@@ -1260,15 +1276,15 @@ export default function SessionPage() {
           <div className="tree-sheet-card" onClick={(e) => e.stopPropagation()}>
             <span className="tree-sheet-grab" aria-hidden />
             <div className="tree-sheet-head">
-              <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">إغلاق</button>
               <strong>الجلسة</strong>
+              <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">إغلاق</button>
             </div>
             <ViewSwitcher view={view} onChange={(k) => { setChatSheet(false); switchView(k); }} usage={usage} />
             <div style={{ height: 12 }} />
             <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
                          open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
             <div style={{ marginTop: 12 }}><PasswordBox /></div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <div className="tree-sheet-foot">
               <button className="btn small ghost" onClick={() => { setChatSheet(false); switchView('compare'); openSettings(); }}>إعدادات الجلسة</button>
               <button className="btn small ghost" onClick={() => { setChatSheet(false); setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
             </div>

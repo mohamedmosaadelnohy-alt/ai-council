@@ -12,6 +12,7 @@ import { plainText, plainLines, cut, pickQuote } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
 import * as mediaLib from '@/lib/media';
+import { isDemo } from '@/lib/store';
 import type { MediaItem } from '@/lib/media';
 import type { UCPick } from '@/components/UnifiedComposer';
 import type { Job, Msg } from '@/lib/types2';
@@ -297,7 +298,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, busy, offline }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, busy, offline }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -309,6 +310,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   onFinal: () => void;
   /** v59: يفتح شيت إعدادات الجلسة من قائمة ☰ في الشريط الموحّد */
   onSettings?: () => void;
+  /** v62: بعد ما مرفقات الرسالة تتسجّل في session_attachments — عشان عدّاد الشيت يتحدّث */
+  onMediaSaved?: () => void;
+  /** v62: ملفات مشاركة أندرويد تتضاف لمعاينة الشريط */
+  seed?: { name: string; size: number; blob: Blob; mime?: string }[];
   busy: boolean;
   offline: boolean;
 }) {
@@ -327,6 +332,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [menu, setMenu] = useState<{ id: string; mine: boolean } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [downFab, setDownFab] = useState(false);
+  const [fabDir, setFabDir] = useState<'down' | 'up'>('down');
+  const [newCount, setNewCount] = useState(0);
 
   // السحب: كل الحركة على الـDOM مباشرة (مفيش setState أثناء touchmove)
   const dragRef = useRef<{ id: string; el: HTMLElement | null; row: HTMLElement | null; x: number; y: number; dx: number; axis: 'h' | 'v' | null; armed: boolean; raf: number } | null>(null);
@@ -360,15 +367,58 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return () => { alive = false; };
   }, [storeKey, sessionId]);
 
+  /* ---------- v62: زر زجاجي ذكي (نزول بعدّاد / طلوع يختفي بعد سكون) + حفظ مكان الوقوف ---------- */
+  const posKey = `ai-council-scroll-${sessionId}`;
+  const lastY = useRef(0);
+  const upTimer = useRef(0);
+  const restored = useRef(false);
+  const seenLen = useRef(0);
+
   useEffect(() => {
+    const savePos = () => { try { localStorage.setItem(posKey, String(Math.round(window.scrollY))); } catch { /* ignore */ } };
     const onScroll = () => {
-      const rest = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
-      setDownFab(rest > 320);
+      const y = window.scrollY;
+      const rest = document.documentElement.scrollHeight - window.innerHeight - y;
+      const goingUp = y < lastY.current - 2;
+      lastY.current = y;
+      savePos();
+      if (goingUp && y > 8) {
+        setDownFab(true); setFabDir('up');
+        if (upTimer.current) window.clearTimeout(upTimer.current);
+        upTimer.current = window.setTimeout(() => { setFabDir('down'); setDownFab(window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 250); }, 2000);
+      } else if (rest > 250) {
+        setDownFab(true); setFabDir('down');
+      } else {
+        setDownFab(false); setNewCount(0);
+      }
     };
+    lastY.current = window.scrollY;
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    return () => { window.removeEventListener('scroll', onScroll); if (upTimer.current) window.clearTimeout(upTimer.current); };
+  }, [posKey]);
+
+  /* عدّاد الرسايل الجديدة: بيتزوّد بس لو المستخدم طالع فوق */
+  useEffect(() => {
+    const prev = seenLen.current;
+    seenLen.current = sent.length;
+    if (!prev || sent.length <= prev) return;
+    const rest = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+    if (rest > 250) setNewCount((n) => n + (sent.length - prev));
+  }, [sent.length]);
+
+  /* فتح الشات على آخر رسالة تحت (أو مكان الوقوف) — بعد تحميل رسايل Supabase فعليًا */
+  useEffect(() => {
+    if (restored.current || !sent.length) return;
+    restored.current = true;
+    let saved = 0;
+    try { saved = Number(localStorage.getItem(posKey) || '0'); } catch { saved = 0; }
+    const top = saved > 40 ? saved : document.documentElement.scrollHeight;
+    requestAnimationFrame(() => {
+      try { window.scrollTo({ top, behavior: 'auto' }); } catch { window.scrollTo(0, top); }
+      lastY.current = window.scrollY;
+    });
+  }, [sent.length, posKey]);
 
   const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
   const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
@@ -578,10 +628,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       for (const f of files) {
         if (!f.blob) continue;
         try {
-          const item = await mediaLib.uploadMedia(sessionId, f.blob, {
+          let item = await mediaLib.uploadMedia(sessionId, f.blob, {
             name: f.name, mime: f.mime || f.blob.type || 'application/octet-stream',
             kind: f.kind === 'audio' ? 'audio' : undefined, duration: f.duration
           });
+          /* v62: في وضع المعاينة مفيش Storage — بنسجّل عنصر محلي عشان مسار المرفقات يبان كامل */
+          if (!item && isDemo()) {
+            const mime = f.mime || f.blob.type || 'application/octet-stream';
+            item = { id: `demo-${Date.now()}-${uploaded.length}`, kind: mediaLib.kindOf(mime, f.name), path: `demo/${f.name}`,
+                     mime, size: f.blob.size, name: f.name, duration: f.duration } as MediaItem;
+          }
           if (!item) continue;
           if (item.kind === 'audio' && !item.transcript) {
             setNote('جارٍ تفريغ الملاحظة الصوتية…');
@@ -610,6 +666,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null,
       media: uploaded
     });
+    /* v62: نفس المرفقات بتتسجّل في session_attachments كمان، فتظهر في «المرفقات والمراجعة المزدوجة» */
+    if (uploaded.length) {
+      try { await store2.registerChatMedia(sessionId, uploaded); onMediaSaved?.(); }
+      catch { /* التسجيل فشل — الرسالة نفسها محفوظة بمرفقاتها */ }
+    }
     if (saved) {
       persist([...sent, { ...entry, id: saved.id, sid: saved.id, at: saved.created_at }]);
       setNote('');
@@ -772,8 +833,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       </div>
 
       {downFab && (
-        <button className="tg-down" aria-label="نزول لآخر الشات" onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
+        <button className="tg-fab" aria-label={fabDir === 'down' ? 'نزول لآخر الشات' : 'طلوع لفوق'}
+                onClick={() => window.scrollTo({ top: fabDir === 'down' ? document.documentElement.scrollHeight : 0, behavior: 'smooth' })}>
+          {fabDir === 'down' ? (
+            <>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
+              {newCount > 0 && <span className="n" dir="ltr">{newCount > 99 ? '99+' : newCount}</span>}
+            </>
+          ) : (
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5" /><path d="M6 11l6-6 6 6" /></svg>
+          )}
         </button>
       )}
 
@@ -823,6 +892,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           onFinal={onFinal}
           onSettings={onSettings}
           settingsLabel="شيت إعدادات الجلسة"
+          seed={seed}
           top={<>
         {replyTo && (
           <div className="tg-qbar">

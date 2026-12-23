@@ -62,7 +62,7 @@ export function UnifiedComposer({
   members = [], targets = [], onTargets, onFinal, onSettings, settingsLabel,
   top, sendOnEnter = false, autoMention = false, variant = 'home',
   sendLabel = 'إرسال', inputId, inputRef, autoFocus, minTargets = 0,
-  onVoice
+  onVoice, seed
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -90,6 +90,8 @@ export function UnifiedComposer({
   /** v60: لو موجودة، الملاحظة الصوتية تتسلّم للشاشة (رفع + تفريغ + إرسال).
       لو مش موجودة (شاشة البدء)، بنفرّغها هنا ونحط النص في الخانة. */
   onVoice?: (blob: Blob, secs: number) => Promise<void> | void;
+  /** v62: ملفات جاهزة (مثل مشاركة أندرويد) تتضاف لمعاينة المرفقات أول ما الشريط يفتح */
+  seed?: { name: string; size: number; blob: Blob; mime?: string }[];
 }) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const imgRef = useRef<HTMLInputElement | null>(null);
@@ -182,6 +184,21 @@ export function UnifiedComposer({
     const item: UCPick = { ...p, id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` };
     setFiles((cur) => [...cur, item].slice(0, MAX_FILES));
   }
+
+  /* v62: ملفات مشاركة أندرويد تتحول لعناصر معاينة مرة واحدة بس */
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !seed?.length) return;
+    seeded.current = true;
+    seed.forEach((f) => {
+      const mime = f.mime || f.blob.type || '';
+      const kind: UCPick['kind'] = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'file';
+      let url: string | undefined;
+      try { url = URL.createObjectURL(f.blob); urlsRef.current.push(url); } catch { url = undefined; }
+      addPick({ name: f.name, size: f.size, kind, url, blob: f.blob, mime });
+    });
+    setHint(null);
+  }, [seed]);
 
   function dropFile(id: string) {
     setFiles((cur) => {

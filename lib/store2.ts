@@ -293,6 +293,35 @@ export async function addChat(sessionId: string, input: {
   return data as ChatRow;
 }
 
+/* v62: مرفقات الشات (chat-media) بتتسجّل كمان في session_attachments
+   عشان تظهر في قسم وعدّاد «المرفقات والمراجعة المزدوجة» جوه شيت الجلسة. */
+export async function registerChatMedia(sessionId: string, items: MediaItem[]): Promise<number> {
+  if (!items.length) return 0;
+  if (isDemo()) {
+    const st = demoState(sessionId);
+    items.forEach((it, i) => st.attachments.push({
+      id: 'cm' + Date.now() + i, session_id: sessionId, kind: it.kind, source: 'chat', title: it.name,
+      url: null, storage_path: it.path, mime_type: it.mime, size_bytes: it.size,
+      status: it.kind === 'audio' && !it.transcript ? 'transcribing' : 'ready',
+      instinct_transcript: it.transcript ?? null, gemini_review: null, final_text: null,
+      auto_approve_at: null, timer_paused: false, approved_at: null, approved_by: null, cleaned_at: null,
+      created_at: now()
+    }));
+    demoWrite(sessionId, st);
+    return items.length;
+  }
+  if (!supabase) return 0;
+  const rows = items.map((it) => ({
+    session_id: sessionId, kind: it.kind, source: 'chat', title: it.name, url: null,
+    storage_path: it.path, mime_type: it.mime, size_bytes: it.size,
+    status: it.kind === 'audio' && !it.transcript ? 'transcribing' : 'ready',
+    instinct_transcript: it.transcript ?? null
+  }));
+  const { error } = await supabase.from('session_attachments').insert(rows);
+  if (error) throw error;
+  return rows.length;
+}
+
 export async function editChat(id: string, body: string): Promise<boolean> {
   if (isDemo() || !supabase) return false;
   const { error } = await supabase.from('chat_messages').update({ body, edited_at: now() }).eq('id', id);

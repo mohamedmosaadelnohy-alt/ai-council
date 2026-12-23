@@ -55,8 +55,12 @@ const preClean = (s: string) => (s || '')
   .replace(/```[\s\S]*?```/g, ' ')
   .replace(/\[(.*?)\]\(.*?\)/g, '$1');
 
+/* v62: الشرطة (-) بتفضل زي ما هي في النص العادي («5-10 ثواني» ما تبقاش «5 10 ثواني»).
+   بنشيل بس علامات الماركداون، وبنشيل شرطة/نجمة/نقطة البند لو جاية في أول السطر كعلامة قائمة. */
+const LIST_MARK = /^[ \t]*[-*+•][ \t]+/gm;
 const stripMarks = (t: string) => t
-  .replace(/[#>*_`~\-]+/g, ' ')
+  .replace(LIST_MARK, '')
+  .replace(/[#>*_`~]+/g, ' ')
   .replace(AR_DIACRITICS, '')
   .replace(/[•·]/g, ' ');
 

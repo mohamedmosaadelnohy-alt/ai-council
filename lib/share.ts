@@ -257,3 +257,30 @@ export function recentSession(maxMinutes = RECENT_SESSION_MINUTES): LastSession 
   if (age < 0 || age > maxMinutes * 60 * 1000) return null;
   return v;
 }
+
+/* ---------- v62: ملفات مشاركة أندرويد (share_target POST) ----------
+   الـservice worker بيستقبل الفورم ويحفظ الملفات في كاش خاص، وهنا بنقراها مرة واحدة. */
+export const SHARE_CACHE = 'ai-council-share-target-v1';
+export type SharedPayload = { text: string; files: File[] };
+
+export async function takeSharedMedia(): Promise<SharedPayload | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const metaRes = await cache.match('/__share/meta');
+    if (!metaRes) return null;
+    const meta = await metaRes.json() as { text?: string; url?: string; files?: { i: number; name: string; type: string }[] };
+    const files: File[] = [];
+    for (const f of meta.files ?? []) {
+      const r = await cache.match('/__share/f' + f.i);
+      if (!r) continue;
+      const blob = await r.blob();
+      files.push(new File([blob], f.name || `ملف-${f.i + 1}`, { type: f.type || blob.type || 'application/octet-stream' }));
+      await cache.delete('/__share/f' + f.i);
+    }
+    await cache.delete('/__share/meta');
+    const text = [meta.text, meta.url].filter(Boolean).join('\n').trim();
+    if (!files.length && !text) return null;
+    return { text, files };
+  } catch { return null; }
+}
