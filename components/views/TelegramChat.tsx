@@ -339,8 +339,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [note, setNote] = useState('');
   const [menu, setMenu] = useState<{ id: string; mine: boolean } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const [downFab, setDownFab] = useState(false);
-  const [fabDir, setFabDir] = useState<'down' | 'up'>('down');
+  /* v64.2: حالة واحدة للزر (hidden/down/up) — setState بس لما الحالة الفعلية تتغير */
+  const [fab, setFab] = useState<'hidden' | 'down' | 'up'>('hidden');
+  const fabState = useRef<'hidden' | 'down' | 'up'>('hidden');
+  const fabLock = useRef(0);          // قفل تحديثات السكرول بعد الضغط (ms)
+  const upAccum = useRef(0);          // مسافة السحب لفوق المتواصلة
   const [newCount, setNewCount] = useState(0);
 
   // السحب: كل الحركة على الـDOM مباشرة (مفيش setState أثناء touchmove)
@@ -382,39 +385,49 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const restored = useRef(false);
   const seenLen = useRef(0);
 
+  /* ---------- v64.2: زر السهم — rAF + hysteresis 300px + قفل 400ms بعد الضغط ---------- */
+  const setFabIfChanged = (next: 'hidden' | 'down' | 'up') => {
+    if (fabState.current === next) return;
+    fabState.current = next;
+    setFab(next);
+  };
   useEffect(() => {
     const savePos = () => { try { localStorage.setItem(posKey, String(Math.round(window.scrollY))); } catch { /* ignore */ } };
-    /* v64: الحساب داخل requestAnimationFrame + hysteresis ثابت ٣٠٠px — الزر ما يرفّشش */
     let raf = 0;
-    const NEAR = 300;
+    const NEAR = 300;      // مسافة الظهور
+    const LOCK = 400;      // قفل بعد الضغط
+    const UP_NEED = 120;   // (محفوظ للقياس فقط — الزر بقى نزول بس)
     const compute = () => {
       raf = 0;
       const y = window.scrollY;
       const rest = document.documentElement.scrollHeight - window.innerHeight - y;
       savePos();
-      const goingUp = y < lastY.current - 2;
+      if (Date.now() < fabLock.current) { lastY.current = y; return; }
+      const dy = y - lastY.current;
       lastY.current = y;
-      if (goingUp && y > 8) {
-        setFabDir('up'); setDownFab(true);
-        if (upTimer.current) window.clearTimeout(upTimer.current);
-        upTimer.current = window.setTimeout(() => {
-          setFabDir('down');
-          setDownFab(window.scrollY + window.innerHeight < document.documentElement.scrollHeight - NEAR);
-        }, 2000);
-      } else if (rest > NEAR) {
-        if (upTimer.current) { window.clearTimeout(upTimer.current); upTimer.current = 0; }
-        setFabDir('down'); setDownFab(true);
-      } else {
-        if (upTimer.current) { window.clearTimeout(upTimer.current); upTimer.current = 0; }
-        setFabDir('down'); setDownFab(false); setNewCount(0);
-      }
+      if (dy < -2) upAccum.current += -dy;
+      else if (dy > 2) upAccum.current = 0;
+      if (rest <= 24) { setFabIfChanged('hidden'); setNewCount(0); upAccum.current = 0; return; }
+      if (rest > NEAR) { setFabIfChanged('down'); return; }
+      // بين ٢٤ و٣٠٠px: الحالة تفضل زي ما هي (hysteresis)
     };
     const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(compute); };
     lastY.current = window.scrollY;
     compute();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); if (raf) window.cancelAnimationFrame(raf); if (upTimer.current) window.clearTimeout(upTimer.current); };
+    return () => { window.removeEventListener('scroll', onScroll); if (raf) window.cancelAnimationFrame(raf); };
   }, [posKey]);
+
+  /* v64.2: ضغطة الزر = يختفي فورًا + قفل ٤٠٠ms + قفزة فورية لو المسافة كبيرة */
+  function fabJump() {
+    const doc = document.documentElement;
+    const target = doc.scrollHeight;
+    const dist = Math.abs(target - window.scrollY);
+    fabLock.current = Date.now() + 400;
+    setFabIfChanged('hidden');
+    try { window.scrollTo({ top: target, behavior: dist > 1500 ? ('instant' as ScrollBehavior) : 'smooth' }); }
+    catch { window.scrollTo(0, target); }
+  }
 
   /* عدّاد الرسايل الجديدة: بيتزوّد بس لو المستخدم طالع فوق */
   useEffect(() => {
@@ -861,10 +874,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         })}
       </div>
 
-      {downFab && (
-        <button className="tg-fab" aria-label={fabDir === 'down' ? 'نزول لآخر الشات' : 'طلوع لفوق'}
-                onClick={() => window.scrollTo({ top: fabDir === 'down' ? document.documentElement.scrollHeight : 0, behavior: 'smooth' })}>
-          {fabDir === 'down' ? (
+      {(
+        <button className={`tg-fab${fab === 'hidden' ? '' : ' on'}`} aria-hidden={fab === 'hidden'}
+                aria-label="نزول لآخر الشات"
+                onClick={fabJump}>
+          {(true) ? (
             <>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
               {newCount > 0 && <span className="n" dir="ltr">{newCount > 99 ? '99+' : newCount}</span>}
