@@ -39,31 +39,63 @@ export function bumpUsage(k: ViewKey) {
 
 const AR_DIACRITICS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 
-/** نص نضيف: بدون Markdown ولا تشكيل ولا رموز */
+/* أي رابط http/https بيفضل حرفيًا زي ما هو: مفيش شيل Markdown ولا تشكيل ولا تحويل _ أو - لمسافة.
+   utm_source تفضل utm_source، والرابط يتنسخ صح. التنسيق بيتطبق على الكلام اللي بره الروابط بس. */
+const URL_SPLIT = /(https?:\/\/[^\s]+)/g;
+
+/* علامات تنسيق ملتزقة بآخر اللينك (** أو ~~) بتتشال من الطرف بس، واللينك نفسه يفضل حرفي */
+const trimUrlMarks = (u: string) => u.replace(/[*~`]+$/, '');
+
+function outsideUrls(s: string, fn: (chunk: string) => string): string {
+  return s.split(URL_SPLIT).map((c, i) => (i % 2 ? trimUrlMarks(c) : fn(c))).join('');
+}
+
+/* خطوات مشتركة قبل حماية الروابط: كتل الكود تتشال، ولينك Markdown [نص](رابط) يفضل نصه */
+const preClean = (s: string) => (s || '')
+  .replace(/```[\s\S]*?```/g, ' ')
+  .replace(/\[(.*?)\]\(.*?\)/g, '$1');
+
+const stripMarks = (t: string) => t
+  .replace(/[#>*_`~\-]+/g, ' ')
+  .replace(AR_DIACRITICS, '')
+  .replace(/[•·]/g, ' ');
+
+/** نص نضيف: بدون Markdown ولا تشكيل ولا رموز — والروابط حرفية */
 export function plainText(s: string): string {
-  return (s || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#>*_`~\-]+/g, ' ')
-    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-    .replace(AR_DIACRITICS, '')
-    .replace(/[•·]/g, ' ')
+  return outsideUrls(preClean(s), stripMarks)
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-/** نص نضيف بسطر وفواصل محفوظة (للفقاعات): بيشيل Markdown والتشكيل ويسيب الفقرات */
+/** نص نضيف بسطر وفواصل محفوظة (للفقاعات): بيشيل Markdown والتشكيل ويسيب الفقرات — والروابط حرفية */
 export function plainLines(s: string): string {
-  return (s || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#>*_`~]+/g, ' ')
-    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-    .replace(AR_DIACRITICS, '')
-    .replace(/[•·]/g, ' ')
+  return preClean(s)
     .split('\n')
+    .map((line) => outsideUrls(line, stripMarks))
     .map((l) => l.replace(/[ \t]+/g, ' ').trim())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/* ---------------- شريط الاقتباس في الشات ---------------- */
+
+/** مرجع رسالة ممكن تتقتبس: محمد (mine) أو عضو (member) */
+export type QuoteView = { id: string; name: string; member?: string; text: string; mine?: boolean };
+
+/** أي شريط اقتباس يظهر لرسالة عضو:
+    - رسالة محمد → تظهر زي ما هي.
+    - رسالة زميل → مسموحة وتظهر زي ما هي (Claude يقتبس Instinct).
+    - اقتباس ذاتي (العضو يقتبس نفسه) → ممنوع، بنعرض مكانه رسالة محمد اللي قبله.
+    - وراثة الاقتباس اللي جوّه رسالة محمد (الكود بيرجع للرسالة اللي محمد رد عليها) → ممنوع برضه.
+    - كود مش معروف → مفيش شريط خالص. */
+export function pickQuote<T extends QuoteView>(raw: T | null | undefined, author: string, meBefore?: T | null, inheritedId?: string | null): T | null {
+  if (!raw) return null;
+  if (raw.mine) return raw;
+  const self = !!raw.member && raw.member === author;
+  const inherited = !!inheritedId && raw.id === inheritedId;
+  if (self || inherited) return meBefore ?? null;
+  return raw;
 }
 
 /** قصّ نضيف عند حد كلمة (مش في نص الكلمة) */
