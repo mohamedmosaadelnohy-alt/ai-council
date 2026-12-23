@@ -31,9 +31,11 @@ const PRIOR_EXCERPT_TIGHT = 300;
 const PRIOR_BUDGET = 4000;
 
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
+export type ChatMedia = { kind: 'audio' | 'image' | 'video' | 'file' | string; name?: string; duration?: number; transcript?: string; url?: string };
 export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string;
   /** الرسالة اللي اترد عليها */ quoteName?: string; quoteText?: string;
-  /** مين معمول له منشن في الرسالة */ targets?: string[] };
+  /** مين معمول له منشن في الرسالة */ targets?: string[];
+  /** v60: مرفقات الرسالة — التفريغ الصوتي والملفات بتدخل سياق الأعضاء هنا */ media?: ChatMedia[] };
 /** الرد على رسالة بعينها: العضو ده لوحده يرد، أو المجلس كله يبني على المقتبس */
 export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council';
   /** رسالة محمد اللي بعتها دلوقتي: هي مرجع الاقتباس المسموح لردود الأعضاء */ selfId?: string | null; selfText?: string };
@@ -103,14 +105,43 @@ const CHAT_STYLE = `قواعد الجروب (اقرأها كلها قبل ما �
 - ممنوع تقتبس رسالتك إنت (اقتباس ذاتي) مهما كان السبب.
 - ممنوع تورث الاقتباس اللي جوّه رسالة محمد: لو محمد رد على رسالة وفيها اقتباس، إنت بترد على محمد — اقتبس رسالة محمد نفسها، مش الرسالة اللي جوّه اقتباسه.`;
 
-/** سطر واحد لكل رسالة في السجل: الكود + صاحبها + الاقتباس + المنشن + نصها */
+/** مدة الميديا بالثواني: 0:07 */
+function mmss(sec?: number): string {
+  const s = Math.max(0, Math.round(sec ?? 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** سطر المرفقات: التفريغ الصوتي بنصه الكامل (مش مقتصر) عشان الأعضاء يردّوا على الكلام نفسه */
+function renderMedia(l: ChatLine): string {
+  const items = l.media ?? [];
+  if (!items.length) return '';
+  const out: string[] = [];
+  for (const m of items) {
+    const link = m.url ? ` — الملف: ${m.url}` : '';
+    if (m.kind === 'audio') {
+      const dur = m.duration ? ` (${mmss(m.duration)})` : '';
+      const txt = m.transcript ? `«${String(m.transcript).slice(0, 2000)}»` : '(التفريغ مش متاح — استمع للملف)';
+      out.push(`  🎙️ ملاحظة صوتية من محمد${dur}، تفريغها: ${txt}${link}`);
+    } else if (m.kind === 'image') {
+      out.push(`  📷 صورة مرفقة${m.name ? ` (${m.name})` : ''}${link}`);
+    } else if (m.kind === 'video') {
+      out.push(`  🎬 فيديو مرفق${m.duration ? ` (${mmss(m.duration)})` : ''}${link}`);
+    } else {
+      out.push(`  📎 ملف مرفق: ${m.name ?? 'ملف'}${link}`);
+    }
+  }
+  return '\n' + out.join('\n');
+}
+
+/** سطر واحد لكل رسالة في السجل: الكود + صاحبها + الاقتباس + المنشن + نصها + مرفقاتها */
 function renderChatLog(lines: ChatLine[], limit = 400): string {
   return lines.map((l) => {
     const code = l.id ? `[#${msgCode(l.id)}] ` : '';
     const who = l.mine ? 'محمد' : l.name;
     const q = l.quoteName ? ` (ردًا على ${l.quoteName}: «${shortenAnswer(l.quoteText ?? '', 120)}»)` : '';
     const tg = l.targets?.length ? ` (منشن لـ ${l.targets.join('، ')})` : '';
-    return `${code}${who}${q}${tg}: ${shortenAnswer(l.text, limit)}`;
+    const body = l.text?.trim() ? shortenAnswer(l.text, limit) : (l.media?.length ? '(بدون نص — المرفقات تحت)' : '');
+    return `${code}${who}${q}${tg}: ${body}${renderMedia(l)}`;
   }).join('\n');
 }
 

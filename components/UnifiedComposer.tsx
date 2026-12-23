@@ -1,25 +1,34 @@
 'use client';
-/* ================= v59: شريط الإدخال الموحّد (UnifiedComposer) =================
+/* ================= v60: شريط الإدخال الموحّد (UnifiedComposer) =================
    مكوّن واحد للشاشتين: بدء جلسة جديدة (app/page.tsx) وشات تليجرام (TelegramChat.tsx).
 
    الترتيب من اليمين للشمال (RTL):
-     [ زر الإرسال الدائري ➤ ] [ كبسولة: 📎 إرفاق + خانة نص مرنة + @اسم ] [ ☰ أدوات المجلس ]
+     [ الزر الدائري: ➤ إرسال / 🎙️ مايك / 🎥 كاميرا ] [ كبسولة: 📎 إرفاق + خانة نص + @اسم ] [ ☰ أدوات المجلس ]
 
-   - الإرسال: نفس سلوك كل شاشة بالحرف (onSubmit هو اللي بينفّذ). مفيش أي منطق توجيه هنا:
-     المكوّن بيمرّر نفس `targets` اللي بتوصله، والتوجيه الحقيقي في lib/prompt.ts زي ما هو.
-   - المرفقات: اختيار من الجهاز + معاينة مصغّرة فوق الخانة + زر × للحذف.
-     الرفع على Storage وتشغيل الصوت/الفيديو = v60؛ المكوّن بيبلّغ الشاشة بالمرفقات المختارة.
-   - ☰: كل عنصر بيفتح اللي بيخصه فعلًا (حسم الرئيس / اختيار المستهدف / شيت الإعدادات).
-   - الخانة بتتمدد لحد ٤ سطور وبعدها سكرول داخلي.
-   ================================================================================= */
-import { useCallback, useEffect, useRef, useState } from 'react';
+   v60:
+   - الزر الدائري: فاضي (مفيش نص ومفيش مرفق) = مايك أو كاميرا.
+     ضغطة قصيرة تبدّل بينهم زي تليجرام، وضغطة مطوّلة (٣٠٠ms) تسجّل صوت أو تفتح الكاميرا.
+     أول حرف أو أول مرفق يحوّله فورًا لزر إرسال ➤.
+   - تسجيل صوتي حقيقي (MediaRecorder) بمؤقت حي + إلغاء/إرسال.
+   - كاميرا حقيقية (getUserMedia): صورة أو فيديو قصير (١٥ ث) بمعاينة حية.
+   - 📎: الملفات المختارة بترجع للشاشة بـblob عشان تترفع فعليًا (مش معاينة بس).
+   - القوائم (📎/☰) بتقلب اتجاهها تلقائيًا لو المساحة فوق أقل من ارتفاعها، وخلفيتها شبه مصمتة.
+   - صفر لمس في التوجيه: نفس `targets` ونفس onSubmit زي v59 بالحرف.
+   ================================================================================ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
+import { fmtDur, transcribe } from '@/lib/media';
 
 export type UCMember = { key: string; name: string; ar?: string; color?: string };
-export type UCPick = { id: string; name: string; size: number; kind: 'image' | 'video' | 'file'; url?: string };
+export type UCPick = {
+  id: string; name: string; size: number; kind: 'image' | 'video' | 'file' | 'audio';
+  url?: string; blob?: Blob; mime?: string; duration?: number;
+};
 
 const MAX_LINES = 4;
 const MAX_FILES = 6;
+const LONG_PRESS = 300;      // ms: أقل من كده = تبديل، أكتر = تسجيل/كاميرا
+const CAM_MAX_SEC = 15;
 
 function bytes(n: number): string {
   if (!n) return '';
@@ -28,11 +37,21 @@ function bytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function audioMime(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (const m of list) {
+    try { if (MediaRecorder.isTypeSupported(m)) return m; } catch { /* ignore */ }
+  }
+  return '';
+}
+
 export function UnifiedComposer({
   value, onChange, onSubmit, placeholder, busy, offline, sendDisabled,
   members = [], targets = [], onTargets, onFinal, onSettings, settingsLabel,
   top, sendOnEnter = false, autoMention = false, variant = 'home',
-  sendLabel = 'إرسال', inputId, inputRef, autoFocus, minTargets = 0
+  sendLabel = 'إرسال', inputId, inputRef, autoFocus, minTargets = 0,
+  onVoice
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -57,6 +76,9 @@ export function UnifiedComposer({
   autoFocus?: boolean;
   /** أقل عدد مستهدفين مسموح بيهم (شاشة البدء: الجلسة محتاجة عضويّن على الأقل) */
   minTargets?: number;
+  /** v60: لو موجودة، الملاحظة الصوتية تتسلّم للشاشة (رفع + تفريغ + إرسال).
+      لو مش موجودة (شاشة البدء)، بنفرّغها هنا ونحط النص في الخانة. */
+  onVoice?: (blob: Blob, secs: number) => Promise<void> | void;
 }) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const imgRef = useRef<HTMLInputElement | null>(null);
@@ -65,6 +87,36 @@ export function UnifiedComposer({
   const [files, setFiles] = useState<UCPick[]>([]);
   const [menu, setMenu] = useState<'none' | 'attach' | 'tools'>('none');
   const [hint, setHint] = useState<string | null>(null);
+
+  /* ---------- v60: الزر الدائري (مايك/كاميرا/إرسال) ---------- */
+  const [mode, setMode] = useState<'mic' | 'cam'>('mic');
+  const [rec, setRec] = useState<'idle' | 'rec' | 'work'>('idle');
+  const [secs, setSecs] = useState(0);
+  const [recErr, setRecErr] = useState<string | null>(null);
+  const recRef = useRef<{ mr: MediaRecorder | null; chunks: Blob[]; stream: MediaStream | null; timer: number; started: number }>({ mr: null, chunks: [], stream: null, timer: 0, started: 0 });
+  const pressRef = useRef<{ long: boolean; timer: number }>({ long: false, timer: 0 });
+
+  /* ---------- v60: الكاميرا ---------- */
+  const camVideoRef = useRef<HTMLVideoElement | null>(null);
+  const camStreamRef = useRef<MediaStream | null>(null);
+  const camRecRef = useRef<{ mr: MediaRecorder | null; chunks: Blob[]; timer: number; started: number }>({ mr: null, chunks: [], timer: 0, started: 0 });
+  const [cam, setCam] = useState<{ open: boolean; kind: 'photo' | 'video'; err: string | null; rec: boolean; secs: number; ready: boolean }>({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false });
+
+  /* ---------- v60: اتجاه القائمة (فوق/تحت) ---------- */
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [popDown, setPopDown] = useState(variant === 'home');
+
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem('ai-council-uc-mode');
+      if (m === 'cam' || m === 'mic') setMode(m);
+    } catch { /* ignore */ }
+  }, []);
+
+  function setModeAndSave(m: 'mic' | 'cam') {
+    setMode(m);
+    try { localStorage.setItem('ai-council-uc-mode', m); } catch { /* ignore */ }
+  }
 
   /* الخانة تتمدد لحد ٤ سطور، وبعدها سكرول داخلي (نفس أسلوب تليجرام) */
   const grow = useCallback((el: HTMLTextAreaElement | null) => {
@@ -87,25 +139,35 @@ export function UnifiedComposer({
     return () => window.clearTimeout(t);
   }, [autoFocus]);
 
-  // تنظيف روابط المعاينة عند الخروج
-  useEffect(() => () => { urlsRef.current.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* ignore */ } }); }, []);
+  // تنظيف روابط المعاينة والمايك/الكاميرا عند الخروج
+  useEffect(() => () => {
+    urlsRef.current.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* ignore */ } });
+    stopStream(recRef.current.stream);
+    stopStream(camStreamRef.current);
+    if (recRef.current.timer) window.clearInterval(recRef.current.timer);
+    if (camRecRef.current.timer) window.clearInterval(camRecRef.current.timer);
+  }, []);
 
+  /* ---------- الملفات ---------- */
   function addFiles(list: FileList | null) {
     if (!list || !list.length) return;
     const next: UCPick[] = [];
     Array.from(list).slice(0, MAX_FILES).forEach((f, i) => {
-      const kind: UCPick['kind'] = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : 'file';
+      const kind: UCPick['kind'] = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'file';
       let url: string | undefined;
-      if (kind !== 'file') {
-        try { url = URL.createObjectURL(f); urlsRef.current.push(url); } catch { url = undefined; }
-      }
-      next.push({ id: `f-${Date.now()}-${i}`, name: f.name, size: f.size, kind, url });
+      try { url = URL.createObjectURL(f); urlsRef.current.push(url); } catch { url = undefined; }
+      next.push({ id: `f-${Date.now()}-${i}`, name: f.name, size: f.size, kind, url, blob: f, mime: f.type });
     });
     setFiles((cur) => [...cur, ...next].slice(0, MAX_FILES));
     setHint(null);
     setMenu('none');
     if (imgRef.current) imgRef.current.value = '';
     if (docRef.current) docRef.current.value = '';
+  }
+
+  function addPick(p: Omit<UCPick, 'id'>) {
+    const item: UCPick = { ...p, id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` };
+    setFiles((cur) => [...cur, item].slice(0, MAX_FILES));
   }
 
   function dropFile(id: string) {
@@ -119,21 +181,179 @@ export function UnifiedComposer({
     });
   }
 
-  const canSend = !busy && !offline && !sendDisabled && !(targets.length > 0 && targets.length < minTargets)
-    && (!!value.trim() || files.length > 0);
+  /* ---------- تسجيل صوتي ---------- */
+  function stopStream(s: MediaStream | null) {
+    try { s?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+  }
 
-  async function submit() {
-    if (!canSend) return;
-    const text = value.trim();
-    if (!text && files.length) {
-      setHint('المرفق لوحده مش هيتبعت — اكتب نص معاه. رفع المرفقات نفسها بييجي في v60.');
+  async function startRec() {
+    if (rec !== 'idle' || busy || offline) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setHint('المتصفح ده مش بيدعم التسجيل — جرّب كروم أو افتح الموقع على https.');
       return;
     }
+    setRecErr(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const mime = audioMime();
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.start(250);
+      const started = Date.now();
+      const timer = window.setInterval(() => setSecs(Math.round((Date.now() - started) / 1000)), 250);
+      recRef.current = { mr, chunks, stream, timer, started };
+      setSecs(0);
+      setRec('rec');
+      try { navigator.vibrate?.(12); } catch { /* ignore */ }
+    } catch (e) {
+      const name = (e as { name?: string })?.name ?? '';
+      setHint(name === 'NotAllowedError' ? 'المايك مقفول — اسمح للميكروفون من إعدادات المتصفح.' : 'مش قادر أفتح المايك على الجهاز ده.');
+      setRec('idle');
+    }
+  }
+
+  function cancelRec() {
+    const r = recRef.current;
+    if (r.timer) window.clearInterval(r.timer);
+    try { r.mr?.state !== 'inactive' && r.mr?.stop(); } catch { /* ignore */ }
+    stopStream(r.stream);
+    recRef.current = { mr: null, chunks: [], stream: null, timer: 0, started: 0 };
+    setRec('idle'); setSecs(0);
+  }
+
+  async function sendRec() {
+    const r = recRef.current;
+    if (!r.mr) return;
+    if (r.timer) window.clearInterval(r.timer);
+    const total = Math.max(1, Math.round((Date.now() - r.started) / 1000));
+    const blob = await new Promise<Blob>((resolve) => {
+      const mr = r.mr!;
+      mr.onstop = () => resolve(new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' }));
+      try { if (mr.state !== 'inactive') mr.stop(); else resolve(new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' })); }
+      catch { resolve(new Blob(r.chunks, { type: 'audio/webm' })); }
+    });
+    stopStream(r.stream);
+    recRef.current = { mr: null, chunks: [], stream: null, timer: 0, started: 0 };
+    if (!blob.size) { setRec('idle'); setSecs(0); setHint('التسجيل فاضي — جرّب تاني.'); return; }
+    setRec('work');
     setHint(null);
     try {
-      await onSubmit(text, targets, files);
-      if (files.length) setHint('النص اتبعت — المرفقات لسه في المعاينة (الرفع على Storage في v60).');
-    } catch { /* الشاشة بتعرض رسايلها بنفسها */ }
+      if (onVoice) {
+        await onVoice(blob, total);
+      } else {
+        /* شاشة البدء: بنفرّغ الصوت ونحط النص في الخانة، والمستخدم يبعت الجلسة بنفسه */
+        const t = await transcribe(blob);
+        if (t.ok && t.text) onChange((value ? value.trim() + ' ' : '') + t.text);
+        else setHint(`تعذّر التفريغ — ${t.error ?? 'جرّب تاني'}`);
+      }
+    } catch (e) {
+      setHint((e as Error).message || 'تعذّر إرسال الملاحظة الصوتية');
+    } finally {
+      setRec('idle'); setSecs(0);
+    }
+  }
+
+  /* ---------- الكاميرا ---------- */
+  async function openCam(kind: 'photo' | 'video') {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setHint('المتصفح ده مش بيدعم الكاميرا — افتح الموقع على https من الموبايل.');
+      return;
+    }
+    setCam({ open: true, kind, err: null, rec: false, secs: 0, ready: false });
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: kind === 'video' });
+      camStreamRef.current = stream;
+      setCam((c) => ({ ...c, ready: true }));
+      window.setTimeout(() => {
+        if (camVideoRef.current) { camVideoRef.current.srcObject = stream; void camVideoRef.current.play().catch(() => { /* ignore */ }); }
+      }, 30);
+    } catch (e) {
+      const name = (e as { name?: string })?.name ?? '';
+      setCam((c) => ({ ...c, err: name === 'NotAllowedError' ? 'الكاميرا مقفولة — اسمح للمتصفح بالكاميرا.' : 'مفيش كاميرا متاحة على الجهاز ده.' }));
+    }
+  }
+
+  function closeCam() {
+    const r = camRecRef.current;
+    if (r.timer) window.clearInterval(r.timer);
+    try { if (r.mr && r.mr.state !== 'inactive') r.mr.stop(); } catch { /* ignore */ }
+    camRecRef.current = { mr: null, chunks: [], timer: 0, started: 0 };
+    stopStream(camStreamRef.current);
+    camStreamRef.current = null;
+    setCam({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false });
+  }
+
+  async function shoot() {
+    const v = camVideoRef.current;
+    if (!v) return;
+    const w = v.videoWidth || 720;
+    const h = v.videoHeight || 720;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(v, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((res) => cv.toBlob((b) => res(b), 'image/jpeg', 0.9));
+    if (!blob) { setCam((c) => ({ ...c, err: 'تعذّر التقاط الصورة' })); return; }
+    addPick({ name: `صورة-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.jpg`, size: blob.size, kind: 'image', blob, mime: 'image/jpeg' });
+    closeCam();
+  }
+
+  function startCamRec() {
+    const stream = camStreamRef.current;
+    if (!stream) return;
+    const mime = typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    let mr: MediaRecorder;
+    try { mr = new MediaRecorder(stream, { mimeType: mime }); }
+    catch { try { mr = new MediaRecorder(stream); } catch { setCam((c) => ({ ...c, err: 'التسجيل مش مدعوم على المتصفح ده' })); return; } }
+    const chunks: Blob[] = [];
+    mr.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+    mr.start(250);
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const s = Math.round((Date.now() - started) / 1000);
+      setCam((c) => ({ ...c, secs: s }));
+      if (s >= CAM_MAX_SEC) void stopCamRec();
+    }, 250);
+    camRecRef.current = { mr, chunks, timer, started };
+    setCam((c) => ({ ...c, rec: true, secs: 0 }));
+  }
+
+  async function stopCamRec() {
+    const r = camRecRef.current;
+    if (!r.mr) return;
+    if (r.timer) window.clearInterval(r.timer);
+    const secs = Math.max(1, Math.round((Date.now() - r.started) / 1000));
+    const blob = await new Promise<Blob>((resolve) => {
+      const mr = r.mr!;
+      mr.onstop = () => resolve(new Blob(r.chunks, { type: mr.mimeType || 'video/webm' }));
+      try { if (mr.state !== 'inactive') mr.stop(); else resolve(new Blob(r.chunks, { type: 'video/webm' })); }
+      catch { resolve(new Blob(r.chunks, { type: 'video/webm' })); }
+    });
+    camRecRef.current = { mr: null, chunks: [], timer: 0, started: 0 };
+    if (blob.size) addPick({ name: `فيديو-${Date.now().toString().slice(-6)}.webm`, size: blob.size, kind: 'video', blob, mime: 'video/webm', duration: secs || undefined });
+    closeCam();
+  }
+
+  /* ---------- الإرسال ---------- */
+  const canSend = !busy && !offline && !sendDisabled && !(targets.length > 0 && targets.length < minTargets);
+  const hasContent = !!value.trim() || files.length > 0;
+
+  async function submit() {
+    if (!canSend || !hasContent) return;
+    const text = value.trim();
+    const sending = files;
+    setHint(null);
+    /* المعاينة تتنضف فورًا زي تليجرام، وترجع لو الإرسال نفسه فشل */
+    setFiles([]);
+    urlsRef.current = [];
+    try {
+      await onSubmit(text, targets, sending);
+    } catch (e) {
+      console.warn('[v60] send failed:', (e as Error)?.message || e);
+      setFiles(sending);
+    }
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -144,6 +364,33 @@ export function UnifiedComposer({
     if (!sendOnEnter || e.shiftKey || coarse) return;   // سطر جديد
     e.preventDefault();
     void submit();
+  }
+
+  /* ---------- ضغطة قصيرة = تبديل، مطوّلة = تسجيل/كاميرا ---------- */
+  function modeDown(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pressRef.current.long = false;
+    if (pressRef.current.timer) window.clearTimeout(pressRef.current.timer);
+    pressRef.current.timer = window.setTimeout(() => {
+      pressRef.current.long = true;
+      if (mode === 'mic') void startRec();
+      else void openCam('photo');
+    }, LONG_PRESS);
+  }
+
+  function modeUp() {
+    if (pressRef.current.timer) window.clearTimeout(pressRef.current.timer);
+    pressRef.current.timer = 0;
+    if (pressRef.current.long) { pressRef.current.long = false; return; }  // التسجيل/الكاميرا بدأت بالفعل
+    setModeAndSave(mode === 'mic' ? 'cam' : 'mic');
+    setHint(null);
+    try { navigator.vibrate?.(6); } catch { /* ignore */ }
+  }
+
+  function modeCancel() {
+    if (pressRef.current.timer) window.clearTimeout(pressRef.current.timer);
+    pressRef.current.timer = 0;
+    pressRef.current.long = false;
   }
 
   /* @اسم — في الشات عند الشات نفسه (بنفس منطق العزل الحالي)، وهنا لشاشة البدء */
@@ -175,6 +422,22 @@ export function UnifiedComposer({
 
   const close = () => setMenu('none');
 
+  /* القائمة بتفتح لفوق افتراضيًا، وبس لو المساحة فوق أقل من ارتفاعها بتقلب لتحت.
+     في شاشة البدء (الشريط قريب من نص الشاشة) بنفضّل تحت أصلًا. */
+  useLayoutEffect(() => {
+    if (menu === 'none') return;
+    const el = popRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const h = r.height || 220;
+    const above = r.top;
+    const below = window.innerHeight - r.bottom;
+    const want = variant === 'home' ? (below >= h || below >= above) : (above < h + 8 && below > above);
+    setPopDown(want);
+  }, [menu, variant, members.length]);
+
+  const recLine = rec !== 'idle';
+
   return (
     <div className={`uc uc-${variant}`} dir="rtl">
       {top}
@@ -187,12 +450,16 @@ export function UnifiedComposer({
                 ? <img src={f.url} alt={f.name} />
                 : f.kind === 'video' && f.url
                   ? <video src={f.url} muted playsInline />
-                  : <span className="uc-fic" aria-hidden>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}
-                           strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
-                    </span>}
+                  : f.kind === 'audio'
+                    ? <span className="uc-fic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><circle cx="12" cy="18" r="3" /><path d="M12 3a4 4 0 0 1 4 4v2" /></svg>
+                      </span>
+                    : <span className="uc-fic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}
+                             strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
+                      </span>}
               <span className="uc-fname">{f.name}</span>
-              {f.kind === 'file' && f.size ? <span className="uc-fsize">{bytes(f.size)}</span> : null}
+              {f.kind !== 'image' && f.size ? <span className="uc-fsize">{bytes(f.size)}</span> : null}
               <button type="button" className="uc-x" aria-label={`حذف ${f.name}`} onClick={() => dropFile(f.id)}>×</button>
             </div>
           ))}
@@ -201,6 +468,7 @@ export function UnifiedComposer({
 
       {belowMin && <div className="uc-hint">الحد الأدنى {minTargets} أعضاء في الجلسة.</div>}
       {hint && <div className="uc-hint">{hint}</div>}
+      {recErr && <div className="uc-hint">{recErr}</div>}
 
       {acList.length > 0 && (
         <div className="uc-ac">
@@ -212,102 +480,180 @@ export function UnifiedComposer({
         </div>
       )}
 
-      <div className="uc-row">
-        <button type="button" className="uc-send" aria-label={sendLabel} title={sendLabel}
-                disabled={!canSend} onClick={() => void submit()}>
-          {busy ? <span className="spin" /> : <span className="uc-plane" aria-hidden>➤</span>}
-        </button>
+      {recLine ? (
+        /* شريط التسجيل: نقطة حمراء + مؤقت حي + إلغاء/إرسال */
+        <div className="uc-rec" role="group" aria-label="تسجيل صوتي">
+          <span className={`uc-recdot${rec === 'rec' ? ' on' : ''}`} aria-hidden />
+          <span className="uc-rect" dir="ltr">{fmtDur(secs)}</span>
+          {rec === 'rec' ? (
+            <span className="uc-wav" aria-hidden>
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <i key={i} style={{ animationDelay: `${i * 90}ms` }} />)}
+            </span>
+          ) : (
+            <span className="uc-recw">جارٍ رفع الملاحظة وتفريغها…</span>
+          )}
+          <span style={{ flex: 1 }} />
+          {rec === 'rec' ? (
+            <>
+              <button type="button" className="uc-recb" onClick={cancelRec}>إلغاء</button>
+              <button type="button" className="uc-recs" onClick={() => void sendRec()} aria-label="إرسال الملاحظة الصوتية">
+                <span className="uc-plane" aria-hidden>➤</span>
+              </button>
+            </>
+          ) : <span className="spin" />}
+        </div>
+      ) : (
+        <div className="uc-row">
+          {hasContent ? (
+            <button type="button" className="uc-send" aria-label={sendLabel} title={sendLabel}
+                    disabled={!canSend} onClick={() => void submit()}>
+              {busy ? <span className="spin" /> : <span className="uc-plane" aria-hidden>➤</span>}
+            </button>
+          ) : (
+            <button type="button" className={`uc-send uc-mode ${mode}`} aria-label={mode === 'mic' ? 'مايك — ضغطة مطوّلة تسجّل، وضغطة قصيرة تحوّل للكاميرا' : 'كاميرا — ضغطة مطوّلة تفتح الكاميرا، وضغطة قصيرة تحوّل للمايك'}
+                    title={mode === 'mic' ? 'اضغط مطوّل للتسجيل · ضغطة قصيرة للكاميرا' : 'اضغط مطوّل للكاميرا · ضغطة قصيرة للمايك'}
+                    disabled={busy || offline}
+                    onPointerDown={modeDown} onPointerUp={modeUp} onPointerCancel={modeCancel} onPointerLeave={modeCancel}
+                    onContextMenu={(e) => e.preventDefault()}>
+              {mode === 'mic' ? (
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <rect x="9" y="2.5" width="6" height="11.5" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" /><path d="M12 18v3.5" />
+                </svg>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <rect x="2.5" y="6" width="13.5" height="12" rx="3" /><path d="M16 11l5.5-3.2v8.4L16 13z" />
+                </svg>
+              )}
+            </button>
+          )}
 
-        <div className="uc-cap">
-          <div className="uc-attwrap">
-            <button type="button" className="uc-att" aria-label="إرفاق" aria-expanded={menu === 'attach'}
-                    onClick={() => setMenu((m) => (m === 'attach' ? 'none' : 'attach'))}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+          <div className="uc-cap">
+            <div className="uc-attwrap">
+              <button type="button" className="uc-att" aria-label="إرفاق" aria-expanded={menu === 'attach'}
+                      onClick={() => setMenu((m) => (m === 'attach' ? 'none' : 'attach'))}>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                     strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.7-8.7a3.3 3.3 0 0 1 4.7 4.7l-8.7 8.7a1.7 1.7 0 0 1-2.4-2.4l8-8" />
+                </svg>
+              </button>
+              {menu === 'attach' && (
+                <>
+                  <div className="uc-scrim" onClick={close} />
+                  <div className={`uc-pop uc-pop-att${popDown ? ' down' : ''}`} role="menu" ref={popRef}>
+                    <button type="button" role="menuitem" onClick={() => imgRef.current?.click()}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                             strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M4 17l5-5 4 4 3-3 4 4" /></svg>
+                      </span> معرض صور وفيديو
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => docRef.current?.click()}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                             strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
+                      </span> ملفات ومستندات
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { close(); void openCam('photo'); }}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                             strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 8z" /><circle cx="12" cy="13.5" r="3.4" /></svg>
+                      </span> كاميرا
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <textarea ref={(el) => { taRef.current = el; if (inputRef) inputRef.current = el; }}
+                      id={inputId} className="uc-in" rows={1} value={value}
+                      spellCheck={false} autoCorrect="off" autoCapitalize="off" enterKeyHint="enter"
+                      placeholder={placeholder}
+                      onChange={(e) => { onChange(e.target.value); grow(e.target); }}
+                      onKeyDown={onKeyDown} />
+          </div>
+
+          <div className="uc-toolswrap">
+            <button type="button" className="uc-menu-btn" aria-label="أدوات المجلس" aria-expanded={menu === 'tools'}
+                    onClick={() => setMenu((m) => (m === 'tools' ? 'none' : 'tools'))}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
                    strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.7-8.7a3.3 3.3 0 0 1 4.7 4.7l-8.7 8.7a1.7 1.7 0 0 1-2.4-2.4l8-8" />
+                <path d="M4 6.5h16M4 12h16M4 17.5h10" />
               </svg>
             </button>
-            {menu === 'attach' && (
+            {menu === 'tools' && (
               <>
                 <div className="uc-scrim" onClick={close} />
-                <div className="uc-pop uc-pop-att" role="menu">
-                  <button type="button" role="menuitem" onClick={() => imgRef.current?.click()}>
-                    <span className="uc-ic" aria-hidden>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
-                           strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M4 17l5-5 4 4 3-3 4 4" /></svg>
-                    </span> معرض صور وفيديو
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => docRef.current?.click()}>
-                    <span className="uc-ic" aria-hidden>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
-                           strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
-                    </span> ملفات ومستندات
-                  </button>
+                <div className={`uc-pop uc-pop-tools${popDown ? ' down' : ''}`} role="menu" ref={popRef}>
+                  {onFinal && (
+                    <button type="button" role="menuitem" onClick={() => { close(); onFinal(); }}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                             strokeLinecap="round" strokeLinejoin="round"><path d="M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-1.6 10.2H4.6L3 8z" /><path d="M4.6 18.2h14.8" /></svg>
+                      </span> حسم الرئيس
+                    </button>
+                  )}
+                  {members.length > 0 && onTargets && (
+                    <div className="uc-tblock">
+                      <span className="uc-lbl">المستهدف</span>
+                      <div className="uc-tchips">
+                        <button type="button" className={allTargets ? 'on' : ''} onClick={() => onTargets([])}>المجلس</button>
+                        {members.map((m) => (
+                          <button key={m.key} type="button" className={targets.includes(m.key) ? 'on' : ''}
+                                  style={{ ['--mc' as string]: m.color ?? 'var(--gold)' }}
+                                  onClick={() => toggleTarget(m.key)}>
+                            <MemberLogo k={m.key} size={12} /><span>{m.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {onSettings && (
+                    <button type="button" role="menuitem" onClick={() => { close(); onSettings(); }}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}
+                             strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+                      </span> {settingsLabel ?? 'إعدادات الجلسة'}
+                    </button>
+                  )}
                 </div>
               </>
             )}
           </div>
-
-          <textarea ref={(el) => { taRef.current = el; if (inputRef) inputRef.current = el; }}
-                    id={inputId} className="uc-in" rows={1} value={value}
-                    spellCheck={false} autoCorrect="off" autoCapitalize="off" enterKeyHint="enter"
-                    placeholder={placeholder}
-                    onChange={(e) => { onChange(e.target.value); grow(e.target); }}
-                    onKeyDown={onKeyDown} />
         </div>
+      )}
 
-        <div className="uc-toolswrap">
-          <button type="button" className="uc-menu-btn" aria-label="أدوات المجلس" aria-expanded={menu === 'tools'}
-                  onClick={() => setMenu((m) => (m === 'tools' ? 'none' : 'tools'))}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
-                 strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M4 6.5h16M4 12h16M4 17.5h10" />
-            </svg>
-          </button>
-          {menu === 'tools' && (
-            <>
-              <div className="uc-scrim" onClick={close} />
-              <div className="uc-pop uc-pop-tools" role="menu">
-                {onFinal && (
-                  <button type="button" role="menuitem" onClick={() => { close(); onFinal(); }}>
-                    <span className="uc-ic" aria-hidden>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
-                           strokeLinecap="round" strokeLinejoin="round"><path d="M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-1.6 10.2H4.6L3 8z" /><path d="M4.6 18.2h14.8" /></svg>
-                    </span> حسم الرئيس
-                  </button>
-                )}
-                {members.length > 0 && onTargets && (
-                  <div className="uc-tblock">
-                    <span className="uc-lbl">المستهدف</span>
-                    <div className="uc-tchips">
-                      <button type="button" className={allTargets ? 'on' : ''} onClick={() => onTargets([])}>المجلس</button>
-                      {members.map((m) => (
-                        <button key={m.key} type="button" className={targets.includes(m.key) ? 'on' : ''}
-                                style={{ ['--mc' as any]: m.color ?? 'var(--gold)' }}
-                                onClick={() => toggleTarget(m.key)}>
-                          <MemberLogo k={m.key} size={12} /><span>{m.name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {onSettings && (
-                  <button type="button" role="menuitem" onClick={() => { close(); onSettings(); }}>
-                    <span className="uc-ic" aria-hidden>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}
-                           strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
-                    </span> {settingsLabel ?? 'إعدادات الجلسة'}
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      <input ref={imgRef} type="file" accept="image/*,video/*" multiple hidden
+      <input ref={imgRef} type="file" accept="image/*,video/*,audio/*" multiple hidden
              onChange={(e) => addFiles(e.target.files)} />
       <input ref={docRef} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+
+      {/* ---------- v60: شيت الكاميرا ---------- */}
+      {cam.open && (
+        <div className="uc-camwrap" role="dialog" aria-label="الكاميرا">
+          <div className="uc-cam">
+            <div className="uc-cam-head">
+              <span>{cam.kind === 'photo' ? 'كاميرا · صورة' : 'كاميرا · فيديو قصير'}</span>
+              <button type="button" className="uc-camx" onClick={closeCam} aria-label="إغلاق">✕</button>
+            </div>
+            {cam.err ? (
+              <div className="uc-camerr">{cam.err}</div>
+            ) : (
+              <>
+                <video ref={camVideoRef} className="uc-camv" playsInline muted autoPlay />
+                {cam.rec && <div className="uc-camrec"><span className="uc-recdot on" aria-hidden /> <span dir="ltr">{fmtDur(cam.secs)}</span> / {fmtDur(CAM_MAX_SEC)}</div>}
+                <div className="uc-cam-bar">
+                  <button type="button" className={`uc-camk${cam.kind === 'photo' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('photo'); }}>صورة</button>
+                  <button type="button" className={`uc-camk${cam.kind === 'video' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('video'); }}>فيديو</button>
+                  {cam.kind === 'photo' ? (
+                    <button type="button" className="uc-shutter" aria-label="التقاط" onClick={() => void shoot()} disabled={!cam.ready} />
+                  ) : (
+                    <button type="button" className={`uc-shutter rec${cam.rec ? ' on' : ''}`} aria-label={cam.rec ? 'إيقاف التسجيل' : 'ابدأ التسجيل'}
+                            onClick={() => (cam.rec ? void stopCamRec() : startCamRec())} disabled={!cam.ready} />
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

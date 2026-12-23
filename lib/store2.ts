@@ -8,6 +8,8 @@ import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
 import { buildPrompt, buildFinalPrompt, routeAudience, type PromptOpts, type ChatLine } from './prompt';
+import * as media from './media';
+import type { MediaItem } from './media';
 import { buildReportMarkdown } from './report';
 export { buildReportMarkdown } from './report';
 
@@ -199,17 +201,23 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
 export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
   if (isDemo() || !supabase) return [];
   const [{ data: chat }, { data: ans }] = await Promise.all([
-    supabase.from('chat_messages').select('id,body,created_at,deleted_at,quote_member,quote_text,targets').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(18),
+    supabase.from('chat_messages').select('id,body,created_at,deleted_at,quote_member,quote_text,targets,media').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(18),
     supabase.from('messages').select('id,member_key,content,captured_at').eq('session_id', session.id).eq('role', 'answer').order('captured_at', { ascending: false }).limit(18)
   ]);
+  /* v60: المرفقات (والتفريغ الصوتي) بتدخل سياق الأعضاء بنصها. بنوقّع لها URLs مؤقتة
+     عشان الأعضاء يقدروا يفتحوا الصورة/الملف اللي محمد بعته، والـbucket يفضل خاص. */
+  const rows = (chat ?? []) as { id: string; body: string; created_at: string; quote_member: string | null; quote_text: string | null; targets: string[] | null; media: MediaItem[] | null }[];
+  const paths = rows.flatMap((r) => (r.media ?? []).map((m) => m.path)).filter(Boolean);
+  const signed = paths.length ? await media.signPaths(paths).catch(() => ({} as Record<string, string>)) : {};
   const lines: ChatLine[] = [
     // سؤال محمد اللي فتح الجلسة: معرّفه هو نصه، فالكود ثابت ومطابق للبرومبت
     { at: session.created_at, name: 'محمد', text: session.task_text, mine: true, id: session.task_text },
-    ...((chat ?? []) as { id: string; body: string; created_at: string; quote_member: string | null; quote_text: string | null; targets: string[] | null }[]).map((r) => ({
+    ...rows.map((r) => ({
       at: r.created_at, name: 'محمد', text: r.body, mine: true, id: r.id,
       quoteName: r.quote_member ? (r.quote_member === 'user' ? 'محمد' : (memberByKey(r.quote_member)?.name ?? r.quote_member)) : undefined,
       quoteText: r.quote_text ?? undefined,
-      targets: (r.targets ?? []).map((k) => memberByKey(k)?.name ?? k)
+      targets: (r.targets ?? []).map((k) => memberByKey(k)?.name ?? k),
+      media: (r.media ?? []).map((m) => ({ kind: m.kind, name: m.name, duration: m.duration, transcript: m.transcript, url: signed[m.path] }))
     })),
     ...((ans ?? []) as { id: string; member_key: string; content: string; captured_at: string }[]).map((r) => ({
       at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content, id: r.id, member: r.member_key
@@ -253,13 +261,15 @@ export type ChatRow = {
   id: string; session_id: string; round_id: string | null; body: string;
   quote_id: string | null; quote_member: string | null; quote_text: string | null;
   targets: string[]; edited_at: string | null; deleted_at: string | null; created_at: string;
+  /** v60: مرفقات الرسالة (صوت/صورة/فيديو/ملف) */
+  media?: MediaItem[];
 };
 
 /** رسائلي من القاعدة. null = مفيش سيرفر/فشل الطلب، فالواجهة تقرأ النسخة المحلية كـfallback للقراءة بس */
 export async function listChat(sessionId: string): Promise<ChatRow[] | null> {
   if (isDemo() || !supabase) return null;
   const { data, error } = await supabase.from('chat_messages')
-    .select('id,session_id,round_id,body,quote_id,quote_member,quote_text,targets,edited_at,deleted_at,created_at')
+    .select('id,session_id,round_id,body,quote_id,quote_member,quote_text,targets,edited_at,deleted_at,created_at,media')
     .eq('session_id', sessionId).is('deleted_at', null)
     .order('created_at', { ascending: true }).limit(200);
   if (error) return null;
@@ -269,12 +279,14 @@ export async function listChat(sessionId: string): Promise<ChatRow[] | null> {
 export async function addChat(sessionId: string, input: {
   body: string; roundId?: string | null; targets?: string[];
   quote?: { id: string; member: string; text: string } | null;
+  /** v60: مرفقات مرفوعة فعلاً على Storage */ media?: MediaItem[];
 }): Promise<ChatRow | null> {
   if (isDemo() || !supabase) return null;
   const row = {
     session_id: sessionId, round_id: input.roundId ?? null, body: input.body,
     targets: input.targets ?? [], quote_id: input.quote?.id ?? null,
-    quote_member: input.quote?.member ?? null, quote_text: input.quote?.text ?? null
+    quote_member: input.quote?.member ?? null, quote_text: input.quote?.text ?? null,
+    media: input.media ?? []
   };
   const { data, error } = await supabase.from('chat_messages').insert(row).select('*').single();
   if (error) return null;

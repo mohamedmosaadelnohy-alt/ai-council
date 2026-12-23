@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Login } from '@/components/Login';
 import { NewSessionSheet } from '@/components/NewSessionSheet';
 import { UnifiedComposer } from '@/components/UnifiedComposer';
+import type { UCPick } from '@/components/UnifiedComposer';
+import * as media from '@/lib/media';
+import type { MediaItem } from '@/lib/media';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { PushToggle } from '@/components/PushToggle';
@@ -224,7 +227,7 @@ export default function Page() {
     });
   }, [shown, activeFolder, q]);
 
-  async function startQuick(explicit?: string) {
+  async function startQuick(explicit?: string, files: UCPick[] = []) {
     const text = (explicit ?? task).trim();
     if (!text) {
       document.getElementById('composer-in')?.focus();
@@ -236,7 +239,7 @@ export default function Page() {
     await addSession({
       folder_id: activeFolder, title: '', task_text: text, rounds: 2,
       member_keys: memberKeys.length ? memberKeys : MEMBERS.map((m) => m.key)
-    });
+    }, files);
   }
 
   async function signOut() {
@@ -253,7 +256,7 @@ export default function Page() {
     } catch (e: any) { say(e?.message ?? 'تعذّر إنشاء المجلد', 'err'); }
   }
 
-  async function addSession(input: store.NewSessionInput) {
+  async function addSession(input: store.NewSessionInput, files: UCPick[] = []) {
     if (busy) return;
     setBusy(true);
     let createdId: string | null = null;
@@ -269,6 +272,30 @@ export default function Page() {
       createdId = row.id;
       if (privDef.incognito || privDef.neutral) {
         try { vault.setPriv(row.id, privDef); } catch { /* ignore */ }
+      }
+
+      /* ٢.٥) v60: مرفقات شاشة البدء تترفع فعليًا وتتحفظ كأول رسالة في الشات،
+         قبل بدء التشغيل، عشان تبقى موجودة في سياق الأعضاء من أول جولة بعدها. */
+      if (files.length) {
+        try {
+          const uploaded: MediaItem[] = [];
+          for (const f of files) {
+            if (!f.blob) continue;
+            const item = await media.uploadMedia(row.id, f.blob, {
+              name: f.name, mime: f.mime || f.blob.type || 'application/octet-stream',
+              kind: f.kind === 'audio' ? 'audio' : undefined, duration: f.duration
+            });
+            if (!item) continue;
+            if (item.kind === 'audio' && !item.transcript) {
+              const tr = await media.transcribe(f.blob);
+              if (tr.ok && tr.text) item.transcript = tr.text;
+            }
+            uploaded.push(item);
+          }
+          if (uploaded.length) await store2.addChat(row.id, { body: '', targets: [], media: uploaded });
+        } catch (e: any) {
+          say(`الجلسة اتفتحت، لكن رفع المرفقات فشل — ${(e as Error).message}`, 'err');
+        }
       }
 
       // ٣) بدء التشغيل — لو فشل، الجلسة تفضل مسودة في القائمة بزر «أكمل التشغيل»
@@ -357,7 +384,7 @@ export default function Page() {
               inputId="composer-in"
               value={task}
               onChange={setTask}
-              onSubmit={(text) => startQuick(text)}
+              onSubmit={(text, _targets, files) => startQuick(text, files)}
               placeholder="اكتب طلبك هنا…"
               busy={busy}
               offline={offlineMode}

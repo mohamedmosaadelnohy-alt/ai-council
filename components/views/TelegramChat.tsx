@@ -11,6 +11,9 @@ import { memberByKey, MEMBERS } from '@/lib/types';
 import { plainText, plainLines, cut, pickQuote } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
+import * as mediaLib from '@/lib/media';
+import type { MediaItem } from '@/lib/media';
+import type { UCPick } from '@/components/UnifiedComposer';
 import type { Job, Msg } from '@/lib/types2';
 
 /** أفاتار محمد في الشات: صورته من public/avatar-user.webp بنفس مقاس أفاتار الأعضاء (30px)،
@@ -103,13 +106,14 @@ function splitQuote(text: string): { code: string | null; body: string } {
   return { code: m[1].toLowerCase(), body: (text || '').slice(m[0].length) };
 }
 
-type SentMsg = { id: string; sid?: string | null; roundId: string | null; text: string; at: string; quote?: string | null; quoteId?: string | null; quoteText?: string | null; targets?: string[]; edited?: boolean };
+type SentMsg = { id: string; sid?: string | null; roundId: string | null; text: string; at: string; quote?: string | null; quoteId?: string | null; quoteText?: string | null; targets?: string[]; edited?: boolean; media?: MediaItem[] };
 
 /** صف السيرفر → شكل الواجهة */
 function fromRow(r: store2.ChatRow): SentMsg {
   return {
     id: r.id, sid: r.id, roundId: r.round_id, text: r.body, at: r.created_at,
-    quote: r.quote_member, quoteId: r.quote_id, quoteText: r.quote_text, targets: r.targets ?? [], edited: !!r.edited_at
+    quote: r.quote_member, quoteId: r.quote_id, quoteText: r.quote_text, targets: r.targets ?? [], edited: !!r.edited_at,
+    media: r.media ?? []
   };
 }
 
@@ -174,6 +178,124 @@ function Ticks({ state }: { state: TickState }) {
 
 const SWIPE_MAX = 56;      // عتبة التفعيل بالبكسل
 const SWIPE_DEAD = 8;      // أقل حركة قبل ما نقرر الاتجاه
+
+/* ================= v60: ميديا الرسائل (صوت / صورة / فيديو / ملف) =================
+   الملفات على bucket خاص، فالولاية بتتوقّع من مساراتها وتتعرض بـsigned URL مؤقت.
+   الكاش في الذاكرة عشان ما نطلبش نفس الـURL مع كل رسم. */
+const signedCache = new Map<string, { url: string; at: number }>();
+const SIGN_TTL = 6 * 24 * 60 * 60 * 1000;
+
+function useSigned(paths: string[]): Record<string, string> {
+  const key = paths.filter(Boolean).join('|');
+  const [map, setMap] = useState<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    for (const p of paths) {
+      const hit = signedCache.get(p);
+      if (hit && Date.now() - hit.at < SIGN_TTL) out[p] = hit.url;
+    }
+    return out;
+  });
+  useEffect(() => {
+    const missing = paths.filter((p) => p && !signedCache.has(p));
+    if (!missing.length) return;
+    let alive = true;
+    (async () => {
+      const got = await mediaLib.signPaths(missing);
+      if (!alive) return;
+      for (const [p, u] of Object.entries(got)) signedCache.set(p, { url: u, at: Date.now() });
+      if (Object.keys(got).length) setMap((m) => ({ ...m, ...got }));
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return map;
+}
+
+/** أعمدة الويفورم: ارتفاع ثابت مشتق من معرّف المرفق (مش عشوائي كل رسم) */
+function barsOf(id: string, n = 28): number[] {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) { h = Math.imul(h ^ (i + 7), 16777619); out.push(28 + (Math.abs(h >>> 8) % 72)); }
+  return out;
+}
+
+function AudioBubble({ item, url }: { item: MediaItem; url?: string }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [cur, setCur] = useState(0);
+  const [dur, setDur] = useState(item.duration ?? 0);
+  const bars = useMemo(() => barsOf(item.id), [item.id]);
+  const pct = dur ? Math.min(1, cur / dur) : 0;
+
+  function toggle() {
+    const el = ref.current;
+    if (!el) return;
+    if (el.paused) { void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false)); }
+    else { el.pause(); setPlaying(false); }
+  }
+
+  function seek(e: React.MouseEvent<HTMLDivElement>) {
+    const el = ref.current;
+    if (!el || !dur) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    try { el.currentTime = x * dur; setCur(x * dur); } catch { /* ignore */ }
+  }
+
+  return (
+    <div className="tg-audio" dir="ltr">
+      <button type="button" className="tg-aplay" onClick={toggle} aria-label={playing ? 'إيقاف مؤقت' : 'تشغيل الملاحظة الصوتية'} disabled={!url}>
+        {playing
+          ? <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
+          : <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M8 5.5v13l11-6.5z" /></svg>}
+      </button>
+      <div className="tg-abars" onClick={seek} role="presentation">
+        {bars.map((h, i) => (
+          <i key={i} style={{ height: `${h}%` }} className={i / bars.length < pct ? 'on' : ''} />
+        ))}
+      </div>
+      <span className="tg-atime">{mediaLib.fmtDur(playing || cur ? cur : dur)}</span>
+      {url ? (
+        <audio ref={ref} src={url} preload="metadata"
+               onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); }}
+               onTimeUpdate={(e) => setCur(e.currentTarget.currentTime)}
+               onEnded={() => { setPlaying(false); setCur(0); }} />
+      ) : null}
+    </div>
+  );
+}
+
+function ChatMedia({ items }: { items: MediaItem[] }) {
+  const paths = useMemo(() => items.map((m) => m.path), [items]);
+  const urls = useSigned(paths);
+  if (!items.length) return null;
+  return (
+    <div className="tg-media">
+      {items.map((m) => (
+        <div key={m.id} className={`tg-m ${m.kind}`}>
+          {m.kind === 'audio' && <AudioBubble item={m} url={urls[m.path]} />}
+          {m.kind === 'image' && (urls[m.path]
+            ? <a href={urls[m.path]} target="_blank" rel="noreferrer" className="tg-imgw"><img className="tg-img" src={urls[m.path]} alt={m.name} /></a>
+            : <div className="tg-imgw load" aria-hidden />)}
+          {m.kind === 'video' && (urls[m.path]
+            ? <video className="tg-vid" src={urls[m.path]} controls playsInline preload="metadata" />
+            : <div className="tg-imgw load" aria-hidden />)}
+          {m.kind === 'file' && (
+            <a className="tg-file" href={urls[m.path] ?? '#'} target="_blank" rel="noreferrer">
+              <span className="tg-fic" aria-hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
+              </span>
+              <span className="tg-fn">{m.name}</span>
+              <span className="tg-fs">{mediaLib.fmtSize(m.size)}</span>
+            </a>
+          )}
+          {m.transcript ? <p className="tg-tr">{m.transcript}</p> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, busy, offline }: {
   msgs: Msg[];
@@ -435,9 +557,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-60))); } catch { /* ignore */ }
   }
 
-  async function send() {
+  async function send(files: UCPick[] = []) {
     const text = stripIso(draft).trim();
-    if (!text || busy || offline) return;
+    if ((!text && !files.length) || busy || offline) return;
     const roundId = null; // الجولة الحقيقية بتيجي من السيرفر بعد الإرسال
     const ref = replyTo;
     /* خطاب جمع واضح في رسالتي (أنتوا/أنتم/كلكم/يا جماعة/يا شباب/رأيكم/مالكم) = الرسالة للمجلس كله
@@ -447,19 +569,50 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     const to = ref && scopeNow === 'member' && ref.member ? [ref.member] : (targets.length ? targets : undefined);
     const quotedName = ref ? (ref.member ? (memberByKey(ref.member)?.name ?? ref.name) : 'محمد') : null;
     const quotedText = ref ? cut(ref.text, 90) : null;
+
+    /* v60: رفع حقيقي للمرفقات على Storage + تفريغ صوتي عربي قبل ما الرسالة تتحفظ،
+       عشان التفريغ يدخل في سياق الأعضاء من أول لحظة (addRound بيقرأ من القاعدة). */
+    const uploaded: MediaItem[] = [];
+    if (files.length) {
+      setNote('جارٍ رفع المرفقات…');
+      for (const f of files) {
+        if (!f.blob) continue;
+        try {
+          const item = await mediaLib.uploadMedia(sessionId, f.blob, {
+            name: f.name, mime: f.mime || f.blob.type || 'application/octet-stream',
+            kind: f.kind === 'audio' ? 'audio' : undefined, duration: f.duration
+          });
+          if (!item) continue;
+          if (item.kind === 'audio' && !item.transcript) {
+            setNote('جارٍ تفريغ الملاحظة الصوتية…');
+            const tr = await mediaLib.transcribe(f.blob);
+            if (tr.ok && tr.text) item.transcript = tr.text;
+            else setNote(`الصوت اترفع، لكن التفريغ فشل — ${tr.error ?? 'جرّب تاني'}`);
+          }
+          uploaded.push(item);
+        } catch (e) {
+          setNote(`فشل رفع ${f.name} — ${(e as Error).message}`);
+        }
+      }
+      if (!uploaded.length && !text) { setNote('مفيش أي مرفق اترفع — الرسالة ما اتبعتتش.'); return; }
+    }
+
     const entry: SentMsg = {
       id: 'me-' + Date.now(), roundId, text, at: new Date().toISOString(),
-      quote: quotedName, quoteId: ref?.id ?? null, quoteText: quotedText, targets: to
+      quote: quotedName, quoteId: ref?.id ?? null, quoteText: quotedText, targets: to,
+      media: uploaded
     };
-    setDraft(''); setReplyTo(null); setPicked([]); setNote('');
+    setDraft(''); setReplyTo(null); setPicked([]);
     if (boxRef.current) { boxRef.current.style.height = 'auto'; }
     persist([...sent, entry]);
     const saved = await store2.addChat(sessionId, {
       body: stripIso(text), roundId, targets: to ?? [],
-      quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null
+      quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null,
+      media: uploaded
     });
     if (saved) {
       persist([...sent, { ...entry, id: saved.id, sid: saved.id, at: saved.created_at }]);
+      setNote('');
     } else {
       setNote('الرسالة محفوظة على الجهاز بس — مفيش اتصال بالسيرفر دلوقتي.');
     }
@@ -530,6 +683,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                     </button>
                   )}
                   <p className="tg-me-tx"><Body text={isoMentions(plainLines(s.text))} /></p>
+                  {s.media?.length ? <ChatMedia items={s.media} /> : null}
                   {editing === s.id ? (
                     <div className="tg-edit">
                       <textarea rows={2} value={editText} onChange={(e) => setEditText(e.target.value)} />
@@ -651,7 +805,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           variant="chat"
           value={draft}
           onChange={(v) => setDraft(isoAt(v))}
-          onSubmit={() => send()}
+          onSubmit={(_text, _targets, files) => send(files)}
+          onVoice={async (blob, secs) => {
+            await send([{ id: `v-${Date.now()}`, name: `ملاحظة-صوتية-${Date.now().toString().slice(-5)}.webm`, size: blob.size, kind: 'audio', blob, mime: blob.type, duration: secs }]);
+          }}
           placeholder="إلى كل الأعضاء — اكتب @اسم..."
           busy={busy}
           offline={offline}
