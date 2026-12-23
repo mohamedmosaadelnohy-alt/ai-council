@@ -1888,7 +1888,7 @@ main.wrap:not(.chatmode){padding-top:10px}
 .topbar-in{padding:9px 12px}
 
 /* (٢) زر ⌄ العايم: بعيد عن كرسي DeepSeek في شاشة الطاولة (كان متداخل 8.4×14.6px) */
-.scrollfab{bottom:calc(118px + env(safe-area-inset-bottom))}
+.scrollfab{bottom:calc(108px + env(safe-area-inset-bottom))}
 
 /* (٣) شيت الجلسة: العنوان يمين و«إغلاق» أقصى الشمال، والزرين تحت بالتساوي */
 .tree-sheet-head{justify-content:space-between}
