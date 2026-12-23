@@ -134,6 +134,43 @@ function MeHead() {
   );
 }
 
+/** لون اسم العضو (v58): توكن نصّي منفصل عن لون الفقاعة، عشان الثيم الفاتح يقدر يغمّق
+    الاسم لوحده من غير ما يلمس لون الحدود/الأفاتار. القيم في globals.css. */
+const mcTextOf = (k?: string | null) => `var(--m-${k ?? 'gold'}-tx, var(--mc))`;
+
+/** علامة حالة الرسالة (v58): SVG زي تليجرام/واتساب بدل الحروف النصية.
+    - read: صحتين متداخلتين بلون واضح (الرد وصل).
+    - sent: صح واحدة بلون هادي (الرسالة وصلت/في الطابور).
+    - pending: ساعة رفيعة (لسه ما اتبعتتش). */
+type TickState = 'read' | 'sent' | 'pending';
+
+function Ticks({ state }: { state: TickState }) {
+  if (state === 'pending') {
+    return (
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
+           strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.4V12l3.1 1.9" />
+      </svg>
+    );
+  }
+  if (state === 'sent') {
+    return (
+      <svg width="12" height="10" viewBox="0 0 13 10" fill="none" stroke="currentColor" strokeWidth={1.6}
+           strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M.9 5.4 4.1 8.6 12 .9" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="17" height="10" viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth={1.6}
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M.9 5.4 4.1 8.6 12 .9" />
+      <path d="M5.2 5.4 8.4 8.6 16.3 .9" />
+    </svg>
+  );
+}
+
 const COARSE = () => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return true; } };
 
 const SWIPE_MAX = 56;      // عتبة التفعيل بالبكسل
@@ -268,12 +305,13 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return map;
   }, [timeline, taskText]);
 
-  /** علامات القراءة: وصلها رد بعد وقتها؟ فيه مهمة شغالة عليها؟ */
-  const ticksOf = (s: SentMsg) => {
+  /** علامات القراءة: وصلها رد بعد وقتها؟ فيه مهمة شغالة عليها؟
+      (v58: نفس الشرطين بالحرف — اللي اتغير إن الناتج حالة للـSVG مش حروف) */
+  const ticksOf = (s: SentMsg): TickState => {
     const answered = ordered.some((m) => (s.roundId ? m.round_id === s.roundId : m.captured_at >= s.at));
-    if (answered) return '✓✓';
+    if (answered) return 'read';
     const working = jobs.some((j) => (s.roundId ? j.round_id === s.roundId : true) && (j.status === 'queued' || j.status === 'running'));
-    return working ? '✓' : '🕒';
+    return working ? 'sent' : 'pending';
   };
 
   function cancelLong() {
@@ -502,7 +540,12 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                   <div className="tg-me-f">
                     {s.targets?.length ? <span className="tg-to">{s.targets.map((k) => memberByKey(k)?.name ?? k).join(' · ')}</span> : null}
                     {s.edited ? <span className="tg-ed">معدّلة</span> : null}
-                    <span className="tg-tm">{time(s.at)}</span><span className="tg-ticks" aria-label="حالة الرسالة">{ticksOf(s)}</span>
+                    <span className="tg-stampwrap">
+                      <span className="tg-stamp">
+                        <span className="tg-tm">{time(s.at)}</span>
+                        <span className={`tg-ticks ${ticksOf(s)}`} aria-label="حالة الرسالة"><Ticks state={ticksOf(s)} /></span>
+                      </span>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -526,7 +569,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           return (
             <div key={m.id} id={`tg-${m.id}`} className={flash === m.id ? 'tg-flash' : undefined}>
               <div className={`tg-msg${newRun ? ' run' : ''}`}
-                   style={{ ['--mc' as any]: mcOf(m.member_key) }}
+                   style={{ ['--mc' as any]: mcOf(m.member_key), ['--mctx' as any]: mcTextOf(m.member_key) }}
                    onPointerDown={(e) => onDown(e, target)}
                    onPointerMove={onMove}
                    onPointerUp={(e) => onUp(e, target)}

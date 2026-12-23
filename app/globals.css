@@ -1558,3 +1558,39 @@ main.chatmode .tg-composer{margin-top:auto}
 :root{--slate:#A7B0C0}
 
 [data-theme="warm"]{--slate:#4E5768}
+
+/* ================= v58: علامات صح SVG (تليجرام/واتساب) + تباين الثيم الفاتح ================= */
+
+/* (١) الوقت + العلامات = وحدة واحدة في سطر واحد، في زاوية الفقاعة.
+   الاتجاه LTR جوّه الوحدة بس: الوقت الأول والعلامات على يمينه زي تليجرام،
+   من غير أي لمس لاتجاه الفقاعة أو نص الرسالة. */
+/* الغلاف بياخد الهامش الأوتوماتيك بالاتجاه العربي (فيدفع الوحدة لآخر السطر = يسار الفقاعة)،
+   والوحدة جوّاه باتجاه LTR بس عشان ترتيب الوقت ثم العلامات يفضل ثابت. */
+.tg-stampwrap{display:inline-flex;flex:0 0 auto;margin-inline-start:auto}
+
+.tg-stamp{display:inline-flex;align-items:center;gap:4px;direction:ltr;unicode-bidi:isolate;line-height:1}
+
+.tg-stamp .tg-tm{font-size:10px;line-height:1;color:var(--faint);font-variant-numeric:tabular-nums}
+
+.tg-ticks{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  margin:0;line-height:0;color:var(--tick-sent)}
+
+.tg-ticks.read{color:var(--tick-read)}
+
+.tg-ticks.pending{color:var(--tick-pending)}
+
+.tg-ticks svg{display:block}
+
+/* ألوان العلامات: صح واحدة هادية، وصحتين بلون واضح — في الثيمين */
+:root{ --tick-sent:#8B9AB0; --tick-read:#38BDF8; --tick-pending:#8B9AB0;
+  /* اسم Gemini في الداكن كان ٣.٩٦:١ — بقى ٥.٢٦:١ */
+  --m-gemini-tx:#5B9BFF }
+
+[data-theme="warm"]{ --tick-sent:#6B5F4E; --tick-read:#0A6BA0; --tick-pending:#7A6E5E;
+  --m-gemini-tx:#1D4ED8; --m-chatgpt-tx:#046B4B; --m-claude-tx:#A63608; --m-deepseek-tx:#0B6277 }
+
+/* (٢) أسماء الأعضاء: توكن نصّي مستقل عن لون الفقاعة/الأفاتار، فالفاتح يغمّق الاسم لوحده */
+.tg-name b{color:var(--mctx,var(--mc))}
+
+/* (٣) بادجات الأدوار (المنسق/محلل/ناقد/أفكار/منطق): كانت ٣.٢–٣.٥:١ في الفاتح */
+[data-theme="warm"] .tg-tag{color:#5B5044;border-color:rgba(60,40,20,.3)}
