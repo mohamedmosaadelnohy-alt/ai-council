@@ -857,7 +857,7 @@ export default function SessionPage() {
     if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setBusy(true);
     try {
-      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets, replyTo, attachmentIds: replyTo?.mediaIds, linkedId });
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets, replyTo, attachmentIds: (replyTo as (ReplyRef & { mediaIds?: string[] }) | undefined)?.mediaIds, linkedId });
       await load(session.id);
       const who = replyTo?.scope === 'member' && replyTo.member ? (memberByKey(replyTo.member)?.name ?? replyTo.name) : null;
       say(who
