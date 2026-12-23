@@ -1484,3 +1484,11 @@ main.chatmode .tg-composer{margin-top:auto}
   border:1px solid color-mix(in srgb,var(--gold) 30%,transparent);
   border-radius:999px;padding:1px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tg-to::before{content:'←';font-size:9px;opacity:.7;line-height:1}
+
+/* ===== دفعة v54: اللينك الطويل يفضل جوه حدود الفقاعة ===== */
+/* ١) الفقاعة عنصر flex: min-width:0 عشان عرض المحتوى ما يمدّهاش بره الحد (الحد الأقصى كان بيتغلب) */
+.tg-bubble,.tg-me-b{min-width:0}
+/* ٢) نص الرسالة والاقتباس يتكسر عند أي حرف لما الكلمة أطول من السطر (لينك إنستجرام مثلاً) */
+.tg-tx,.tg-me-tx,.tg-q,.tg-q b,.tg-q span{overflow-wrap:anywhere;word-break:break-word}
+/* ٣) اللينك نفسه وحدة LTR معزولة (dir="auto" من المكوّن) عشان علامات الـURL ما تتقلبش وسط العربي */
+.tg-url{unicode-bidi:isolate}

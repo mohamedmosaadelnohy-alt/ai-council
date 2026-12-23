@@ -4,13 +4,28 @@
    - الاقتباس حقيقي: كل رسالة ليها كود، والعضو بيبدأ رده بـ ↩#كود، والواجهة بتحوّله لشريط اقتباس.
    - كبسولة الاقتباس: [اسم العضو] = العضو ده لوحده يرد، أو «+ المجلس» = الكل يبني على المقتبس.
    - السحب للرد: translate3d على الـDOM بس، من غير أي setState أثناء الحركة. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey, MEMBERS } from '@/lib/types';
 import { plainText, plainLines, cut } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
 import type { Job, Msg } from '@/lib/types2';
+
+/** نص الرسالة زي ما هو، بس اللينك يبقى عنصر مستقل باتجاهه (dir="auto")
+    عشان علامات الـURL ما تتقلبش وسط العربي، والكسر يفضل جوه الفقاعة. مفيش أي تغيير في النص نفسه. */
+const URL_SPLIT = /(https?:\/\/[^\s]+)/g;
+function Body({ text }: { text: string }) {
+  const parts = text.split(URL_SPLIT);
+  if (parts.length === 1) return <>{text}</>;
+  return (
+    <>
+      {parts.map((p, i) => (i % 2
+        ? <span key={i} dir="auto" className="tg-url">{p}</span>
+        : <Fragment key={i}>{p}</Fragment>))}
+    </>
+  );
+}
 
 const time = (iso?: string | null) => {
   if (!iso) return '';
@@ -402,7 +417,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد */}
         <div className="tg-me tg-open" id={`tg-open`}>
           <div className="tg-me-b">
-            <p className="tg-me-tx">{isoMentions(plainLines(taskText))}</p>
+            <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
           </div>
         </div>
 
@@ -421,7 +436,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{qq.name}</b><span>{cut(qq.text, 70)}</span>
                     </button>
                   )}
-                  <p className="tg-me-tx">{isoMentions(plainLines(s.text))}</p>
+                  <p className="tg-me-tx"><Body text={isoMentions(plainLines(s.text))} /></p>
                   {editing === s.id ? (
                     <div className="tg-edit">
                       <textarea rows={2} value={editText} onChange={(e) => setEditText(e.target.value)} />
@@ -485,7 +500,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{quoted.name}</b><span>{cut(quoted.text, 64)}</span>
                     </button>
                   )}
-                  <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}>{isoMentions(plainLines(body))}</p>
+                  <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}><Body text={isoMentions(plainLines(body))} /></p>
                   <div className="tg-foot">
                     {long && (
                       <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>
