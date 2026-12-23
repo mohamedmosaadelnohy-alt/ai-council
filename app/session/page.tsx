@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import type { SessionRow } from '@/lib/types';
 import type { Attachment, Job, Msg, Round } from '@/lib/types2';
 import * as store2 from '@/lib/store2';
+import * as store from '@/lib/store';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { isDemo } from '@/lib/store';
 import { LockButton } from '@/components/LockButton';
@@ -554,6 +555,12 @@ export default function SessionPage() {
   const [attOpen, setAttOpen] = useState(false);
   /* v62: ملفات جاية من مشاركة أندرويد (?media=1) — تتضاف لمعاينة الشريط الموحّد */
   const [seed, setSeed] = useState<{ name: string; size: number; blob: Blob; mime?: string }[]>([]);
+  /* v63: «ربط جلسة سابقة» — الوعي عبر الجلسات */
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkQ, setLinkQ] = useState('');
+  const [linkList, setLinkList] = useState<{ id: string; title: string; rounds: number }[]>([]);
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const [linkedTitle, setLinkedTitle] = useState<string | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
   const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
@@ -579,6 +586,11 @@ export default function SessionPage() {
       try { window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : '')); } catch { /* ignore */ }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!linkOpen) return;
+    void store.listSessions().then((rows) => setLinkList(rows.map((r) => ({ id: r.id, title: r.title, rounds: r.rounds })))).catch(() => setLinkList([]));
+  }, [linkOpen]);
 
   useEffect(() => {
     setDemo(isDemo());
@@ -788,7 +800,7 @@ export default function SessionPage() {
   }, [priv.incognito, inVault, lock.unlocked, session?.id, msgs.length, atts.length, report]);
 
   // أي شيت مفتوح: نخفي شريط الأسفل والزر العائم تحته (كانا يغطّون زر الإرسال)
-  const sheetOpen = !!(settingsOpen || attOpen || paste || guide || finalOpen || actionsOpen);
+  const sheetOpen = !!(settingsOpen || attOpen || paste || guide || finalOpen || actionsOpen || linkOpen);
 
   // المرحلة الحقيقية: طرح -> مناظرة -> تعديل -> قرار
   const phase = !rounds.length ? 1 : decided ? 4 : (complete && currentRound && currentRound.idx >= (session?.rounds ?? 1) - 1) ? 3 : 2;
@@ -845,7 +857,7 @@ export default function SessionPage() {
     if (offlineMode) { say('أوفلاين — وضع القراءة. الإرسال متوقف لحد ما النت يرجع.', 'err'); return; }
     setBusy(true);
     try {
-      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets, replyTo, attachmentIds: replyTo?.mediaIds });
+      await store2.addRound(session, (currentRound?.idx ?? 0) + 1, msgs, { honesty, guidance, flags, targets, replyTo, attachmentIds: replyTo?.mediaIds, linkedId });
       await load(session.id);
       const who = replyTo?.scope === 'member' && replyTo.member ? (memberByKey(replyTo.member)?.name ?? replyTo.name) : null;
       say(who
@@ -1069,7 +1081,9 @@ export default function SessionPage() {
                         onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}
                         onSettings={() => setChatSheet(true)}
                         onMediaSaved={() => { void load(session.id); }}
-                        seed={seed} />
+                        seed={seed}
+                        onLinkSession={() => setLinkOpen(true)}
+                        linkedLabel={linkedTitle} />
         ) : (
         <>
         {offlineMode && (
@@ -1270,6 +1284,30 @@ export default function SessionPage() {
         </>
         )}
       </main>
+
+      {linkOpen && (
+        <Sheet title="ربط جلسة سابقة" onClose={() => setLinkOpen(false)}>
+          <p className="hint" style={{ marginBottom: 10 }}>اختار جلسة قديمة، والأعضاء هيشوفوا آخر رسايلها في الجولة الجاية كسياق.</p>
+          <input className="input" placeholder="ابحث بعنوان الجلسة…" value={linkQ} onChange={(e) => setLinkQ(e.target.value)} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12, maxHeight: '46dvh', overflowY: 'auto' }}>
+            {linkList
+              .filter((x) => x.id !== session?.id && (!linkQ.trim() || x.title.includes(linkQ.trim())))
+              .map((x) => (
+                <button key={x.id} className={`linkrow${linkedId === x.id ? ' on' : ''}`}
+                        onClick={() => { setLinkedId(x.id); setLinkedTitle(x.title); setLinkOpen(false); say('اتربطت الجلسة — سياقها هيروح للأعضاء في الجولة الجاية.', 'ok'); }}>
+                  <b>{x.title}</b>
+                  <span>{ar(x.rounds)} جولات{linkedId === x.id ? ' · مربوطة' : ''}</span>
+                </button>
+              ))}
+            {linkList.filter((x) => x.id !== session?.id && (!linkQ.trim() || x.title.includes(linkQ.trim()))).length === 0 && (
+              <p className="hint">مفيش جلسات تانية بالاسم ده.</p>
+            )}
+          </div>
+          {linkedId && (
+            <button className="btn small ghost" style={{ marginTop: 12 }} onClick={() => { setLinkedId(null); setLinkedTitle(null); setLinkOpen(false); }}>إلغاء الربط</button>
+          )}
+        </Sheet>
+      )}
 
       {chatSheet && (
         <div className="tree-sheet" role="dialog" aria-modal="true" onClick={() => setChatSheet(false)}>

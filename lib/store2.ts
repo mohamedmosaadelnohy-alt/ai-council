@@ -336,7 +336,7 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const sessionIndex = opts.sessionIndex ?? await recentSessionIndex(session.id).catch(() => []);
   const linkedSession = opts.linkedSession !== undefined
     ? opts.linkedSession
-    : await linkedSessionContext(session, opts.guidance).catch(() => null);
+    : await linkedSessionContext(session, opts.guidance, opts.linkedId).catch(() => null);
   const peers = all.map((k) => ({ key: k, name: memberByKey(k)?.name ?? k }));
   await insertJobs(
     audience.map((k) => ({

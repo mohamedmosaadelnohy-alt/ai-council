@@ -1917,3 +1917,13 @@ main.wrap:not(.chatmode){padding-top:10px}
 
 /* (٦) قائمة 📎: مربوطة بأيقونة الدبوس على اليمين بمسافة فصل 6px، وما بترحّلش شمال فوق ☰ */
 .uc-pop-att{inset-inline-start:0;margin-inline-start:6px}
+
+/* ================= v63: ربط جلسة سابقة ================= */
+.linkrow{display:flex;flex-direction:column;gap:2px;text-align:start;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit}
+.linkrow b{font-size:13px;font-weight:700;line-height:1.5}
+.linkrow span{font-size:11px;color:var(--muted)}
+.linkrow.on{border-color:var(--gold);background:var(--goldbg)}
+[data-theme="warm"] .linkrow{background:#FFFDF8;border-color:#E5DAC6}
+.uc-linknow{margin-inline-start:auto;font-size:10px;color:var(--gold);max-width:112px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}

@@ -36,7 +36,9 @@ export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; f
   /** v63: فهرس خفيف بأحدث الجلسات التانية (عنوان + ملخص) — وعي عبر الجلسات */
   sessionIndex?: { title: string; summary: string }[];
   /** v63: جلسة سابقة محمد بيشاور عليها — رسايلها المختصرة */
-  linkedSession?: { title: string; lines: { name: string; text: string }[] } | null };
+  linkedSession?: { title: string; lines: { name: string; text: string }[] } | null;
+  /** v63: id الجلسة المربوطة صراحةً من واجهة «ربط جلسة سابقة» */
+  linkedId?: string | null };
 
 /** v63: بلوك الوعي عبر الجلسات — فهرس قصير، وتفاصيل الجلسة المربوطة لو موجودة */
 function crossSessionBlock(opts: PromptOpts): string {
@@ -286,7 +288,7 @@ ${CHAT_STYLE}`;
 
 موضوع الجلسة: ${session.task_text}
 
-${rules}${guidance}${targets}${reply}
+${rules}${guidance}${targets}${reply}${crossSessionBlock(opts)}
 
 اللي الأعضاء قالوه قبل كده:
 ${priorText}

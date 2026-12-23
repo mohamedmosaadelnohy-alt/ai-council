@@ -298,7 +298,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, busy, offline }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, linkedLabel, busy, offline }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -314,6 +314,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   onMediaSaved?: () => void;
   /** v62: ملفات مشاركة أندرويد تتضاف لمعاينة الشريط */
   seed?: { name: string; size: number; blob: Blob; mime?: string }[];
+  /** v63: ربط جلسة سابقة */
+  onLinkSession?: () => void;
+  linkedLabel?: string | null;
   busy: boolean;
   offline: boolean;
 }) {
@@ -894,6 +897,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           onSettings={onSettings}
           settingsLabel="شيت إعدادات الجلسة"
           seed={seed}
+          onLinkSession={onLinkSession}
+          linkedLabel={linkedLabel}
           top={<>
         {replyTo && (
           <div className="tg-qbar">

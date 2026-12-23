@@ -62,7 +62,7 @@ export function UnifiedComposer({
   members = [], targets = [], onTargets, onFinal, onSettings, settingsLabel,
   top, sendOnEnter = false, autoMention = false, variant = 'home',
   sendLabel = 'إرسال', inputId, inputRef, autoFocus, minTargets = 0,
-  onVoice, seed
+  onVoice, seed, onLinkSession, linkedLabel
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -92,6 +92,10 @@ export function UnifiedComposer({
   onVoice?: (blob: Blob, secs: number) => Promise<void> | void;
   /** v62: ملفات جاهزة (مثل مشاركة أندرويد) تتضاف لمعاينة المرفقات أول ما الشريط يفتح */
   seed?: { name: string; size: number; blob: Blob; mime?: string }[];
+  /** v63: «ربط جلسة سابقة» من قائمة ☰ */
+  onLinkSession?: () => void;
+  /** v63: اسم الجلسة المربوطة دلوقتي (بيبان جنب البند) */
+  linkedLabel?: string | null;
 }) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const imgRef = useRef<HTMLInputElement | null>(null);
@@ -676,6 +680,15 @@ export function UnifiedComposer({
                         ))}
                       </div>
                     </div>
+                  )}
+                  {onLinkSession && (
+                    <button type="button" role="menuitem" onClick={() => { close(); onLinkSession(); }}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                             strokeLinecap="round" strokeLinejoin="round"><path d="M10 13.5a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7L11.4 6.4" /><path d="M14 10.5a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.2-1.2" /></svg>
+                      </span> ربط جلسة سابقة
+                      {linkedLabel ? <span className="uc-linknow">{linkedLabel}</span> : null}
+                    </button>
                   )}
                   {onSettings && (
                     <button type="button" role="menuitem" onClick={() => { close(); onSettings(); }}>
