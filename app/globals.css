@@ -1802,3 +1802,82 @@ html[data-zoom="sm"] .uc-in{font-size:14px}
 .tg-tr{font-size:11.5px;line-height:1.6;color:var(--muted);margin:5px 0 0;padding-inline-start:8px;
   border-inline-start:2px solid color-mix(in srgb,var(--gold) 60%,transparent);white-space:pre-wrap}
 [data-theme="warm"] .tg-tr{color:#4A4038}
+
+/* ================= v61: كاميرا (شاتر/قلب/سيلفي) + معرض 📎 + شيت الإعدادات الفاتح + شاشة الطاولة =================
+   بلوك مستقل في آخر الملف. كل اللي تحته بياخد أولوية على بلوكات v60 وأقدم (نفس التحديد، متأخر في الترتيب). */
+
+/* (١) قوائم 📎/☰ مصمتة تمامًا في الثيمين — مفيش شفافية تخلّي اللي وراها (شريط الإدخال، الإشعارات) يتشوّش */
+:root{ --popbg:#161B24; --sheetbg:#11151C; --sheetfg:#EDF2F7; }
+[data-theme="warm"]{ --popbg:#FFFDF8; --sheetbg:#FFFDF8; --sheetfg:#1F1A17; }
+
+/* (٢) الزر الدائري (مايك/كاميرا): نفس مقاس زر الإرسال، وبتعبئة ذهبية واضحة بدل الإطار الفاضي */
+.uc-send.uc-mode{
+  background:linear-gradient(160deg,#f2cd88,#d9a24e);
+  border:1px solid rgba(226,181,103,.65);
+  color:#1a1206;
+  box-shadow:0 8px 18px -12px rgba(212,175,55,.95);
+}
+[data-theme="warm"] .uc-send.uc-mode{background:linear-gradient(160deg,#f2cd88,#d9a24e);border-color:rgba(169,118,42,.6);color:#1a1206}
+.uc-send.uc-mode.cam{color:#1a1206}
+[data-theme="warm"] .uc-send.uc-mode.cam{color:#1a1206}
+
+/* (٣) شيت الكاميرا: شاتر عالي التباين + زر قلب الكاميرا + مرآة للسيلفي فقط */
+.uc-cam-head{gap:8px}
+.uc-camface{font-size:10px;line-height:1;padding:3px 8px;border-radius:999px;
+  border:1px solid var(--line2);color:var(--muted);margin-inline-start:auto;margin-inline-end:6px;white-space:nowrap}
+/* المعاينة الأمامية بس هي اللي معكوسة (مرآة) — الخلفية زي ما هي */
+.uc-camv.mirror{transform:scaleX(-1)}
+/* الشاتر: حلقة غامقة خارجية + حلقة ذهبية + قلب فاتح — بيبان في الثيم الفاتح والغامق */
+.uc-shutter{
+  width:60px;height:60px;border-radius:50%;padding:0;cursor:pointer;
+  background:#F7F2E6;
+  border:4px solid #0E1116;
+  box-shadow:inset 0 0 0 3px #D4AF37, 0 4px 14px -6px rgba(0,0,0,.9);
+}
+.uc-shutter:disabled{opacity:.45;cursor:not-allowed}
+.uc-shutter.rec{background:#C0392B;box-shadow:inset 0 0 0 3px #F6C9C2, 0 4px 14px -6px rgba(0,0,0,.9)}
+.uc-shutter.rec.on{border-radius:14px;background:#E23B2E;box-shadow:inset 0 0 0 3px #FFE0DB, 0 4px 14px -6px rgba(0,0,0,.9)}
+/* قلب الكاميرا: زر دايرة واضح على طرف الشريط */
+.uc-camflip{
+  width:44px;height:44px;border-radius:50%;flex:0 0 auto;margin-inline-start:auto;padding:0;
+  border:1.5px solid #D4AF37;background:rgba(255,255,255,.07);color:#F7F2E6;
+  display:grid;place-items:center;cursor:pointer;
+}
+.uc-camflip:disabled{opacity:.45;cursor:not-allowed}
+[data-theme="warm"] .uc-camflip{background:#FBF6EC;color:#1F1A17;border-color:#B89130}
+
+/* (٤) شيت الإعدادات (درج الجلسة): مربوط بمتغيرات الثيم بدل الأسود الثابت */
+.tree-sheet{background:rgba(4,6,10,.74)}
+[data-theme="warm"] .tree-sheet{background:rgba(30,24,16,.42)}
+.tree-sheet-card{
+  background:var(--sheetbg);
+  color:var(--sheetfg);
+  border-top:1px solid color-mix(in srgb,var(--gold) 55%,transparent);
+}
+.tree-sheet-head strong{color:var(--sheetfg)}
+.tree-sheet-head em{color:var(--gold)}
+.tree-sheet-x{background:color-mix(in srgb,var(--sheetfg) 7%,var(--sheetbg));color:var(--sheetfg);border:1px solid var(--line2)}
+.tree-sheet-body{color:var(--sheetfg)}
+.tree-sheet-grab{background:color-mix(in srgb,var(--gold) 65%,transparent)}
+/* «كلمة المرور» وبوكسها جوه الشيت */
+.pw-box{background:color-mix(in srgb,var(--sheetfg) 5%,var(--sheetbg));border:1px solid var(--line2)}
+.pw-h b{color:var(--sheetfg)}
+[data-theme="warm"] .pw-box{background:#FBF6EC;border-color:#E5DAC6}
+
+/* (٥) شاشة الطاولة: مساحة علوية لصف الأيقونات + شريط التنقل بلا قصّ + أسماء الأعضاء في كبسولة */
+main.wrap:not(.chatmode){padding-top:10px}
+.avatars{padding-top:12px;scroll-margin-top:64px}
+@media(max-width:560px){
+  .membernav{gap:6px;flex-wrap:nowrap}
+  .mn-tabs{flex-wrap:wrap;overflow:visible;justify-content:center;row-gap:6px;column-gap:5px;padding:2px 0}
+  .mn-tab{font-size:11px;padding:5px 9px;min-height:30px}
+  .mn-arrow{width:30px;height:30px;font-size:12px}
+}
+.seat-n{
+  top:100%;margin-top:6px;font-size:8.5px;line-height:1.5;padding:1px 6px;border-radius:999px;
+  background:color-mix(in srgb,var(--panel3) 88%,#000);
+  border:1px solid var(--line2);color:var(--text);
+  box-shadow:0 2px 6px -3px rgba(0,0,0,.85);
+}
+[data-theme="warm"] .seat-n{background:#FFFDF8;border-color:#D8C9AE;color:#1F1A17}
+.seat.on .seat-n{top:auto;bottom:100%;margin-top:0;margin-bottom:6px}

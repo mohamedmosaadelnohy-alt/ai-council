@@ -805,6 +805,8 @@ export default function SessionPage() {
 
   function switchView(next: View) {
     setView(next);
+    /* v61: تغيير الواجهة بيبدأ من أول الصفحة — عشان صف أيقونات الأعضاء ما يفتحش مقصوص تحت الهيدر */
+    try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch { /* ignore */ }
     if (demo) return;                 // وضع المعاينة: مفيش عدّاد ولا حفظ
     bumpUsage(next);
     setUsage(readUsage());

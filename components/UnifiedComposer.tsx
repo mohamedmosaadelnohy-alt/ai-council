@@ -30,6 +30,17 @@ const MAX_FILES = 6;
 const LONG_PRESS = 300;      // ms: أقل من كده = تبديل، أكتر = تسجيل/كاميرا
 const CAM_MAX_SEC = 15;
 
+/* v61: كاميرا خلفية افتراضيًا، وآخر اختيار بيتحفظ على الجهاز */
+type CamFacing = 'environment' | 'user';
+const FACING_KEY = 'ai-council-cam-facing';
+function savedFacing(): CamFacing {
+  try { return localStorage.getItem(FACING_KEY) === 'user' ? 'user' : 'environment'; }
+  catch { return 'environment'; }
+}
+function saveFacing(f: CamFacing) {
+  try { localStorage.setItem(FACING_KEY, f); } catch { /* ignore */ }
+}
+
 function bytes(n: number): string {
   if (!n) return '';
   if (n < 1024) return `${n} B`;
@@ -82,6 +93,7 @@ export function UnifiedComposer({
 }) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const imgRef = useRef<HTMLInputElement | null>(null);
+  const vidRef = useRef<HTMLInputElement | null>(null);
   const docRef = useRef<HTMLInputElement | null>(null);
   const urlsRef = useRef<string[]>([]);
   const [files, setFiles] = useState<UCPick[]>([]);
@@ -100,7 +112,7 @@ export function UnifiedComposer({
   const camVideoRef = useRef<HTMLVideoElement | null>(null);
   const camStreamRef = useRef<MediaStream | null>(null);
   const camRecRef = useRef<{ mr: MediaRecorder | null; chunks: Blob[]; timer: number; started: number }>({ mr: null, chunks: [], timer: 0, started: 0 });
-  const [cam, setCam] = useState<{ open: boolean; kind: 'photo' | 'video'; err: string | null; rec: boolean; secs: number; ready: boolean }>({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false });
+  const [cam, setCam] = useState<{ open: boolean; kind: 'photo' | 'video'; err: string | null; rec: boolean; secs: number; ready: boolean; facing: CamFacing }>({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false, facing: 'environment' });
 
   /* ---------- v60: اتجاه القائمة (فوق/تحت) ---------- */
   const popRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +174,7 @@ export function UnifiedComposer({
     setHint(null);
     setMenu('none');
     if (imgRef.current) imgRef.current.value = '';
+    if (vidRef.current) vidRef.current.value = '';
     if (docRef.current) docRef.current.value = '';
   }
 
@@ -254,24 +267,57 @@ export function UnifiedComposer({
     }
   }
 
-  /* ---------- الكاميرا ---------- */
-  async function openCam(kind: 'photo' | 'video') {
+  /* ---------- الكاميرا (v61: خلفية افتراضيًا + قلب + سيلفي غير معكوس) ---------- */
+  async function startStream(kind: 'photo' | 'video', facing: CamFacing): Promise<boolean> {
+    stopStream(camStreamRef.current);
+    camStreamRef.current = null;
+    const want = { video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: kind === 'video' };
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(want);
+      camStreamRef.current = stream;
+      setCam((c) => ({ ...c, ready: true, err: null }));
+      window.setTimeout(() => {
+        if (camVideoRef.current) { camVideoRef.current.srcObject = stream; void camVideoRef.current.play().catch(() => { /* ignore */ }); }
+      }, 30);
+      return true;
+    } catch (e) {
+      const name = (e as { name?: string })?.name ?? '';
+      /* لو الجهاز ما عندهوش الكاميرا المطلوبة، نجرب التانية مرة واحدة قبل ما نستسلم */
+      const other: CamFacing = facing === 'environment' ? 'user' : 'environment';
+      if (name !== 'NotAllowedError' && name !== 'SecurityError') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: other }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: kind === 'video' });
+          camStreamRef.current = stream;
+          saveFacing(other);
+          setCam((c) => ({ ...c, facing: other, ready: true, err: null }));
+          window.setTimeout(() => {
+            if (camVideoRef.current) { camVideoRef.current.srcObject = stream; void camVideoRef.current.play().catch(() => { /* ignore */ }); }
+          }, 30);
+          return true;
+        } catch { /* ignore */ }
+      }
+      setCam((c) => ({ ...c, err: name === 'NotAllowedError' ? 'الكاميرا مقفولة — اسمح للمتصفح بالكاميرا.' : 'مفيش كاميرا متاحة على الجهاز ده.' }));
+      return false;
+    }
+  }
+
+  async function openCam(kind: 'photo' | 'video', facing?: CamFacing) {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setHint('المتصفح ده مش بيدعم الكاميرا — افتح الموقع على https من الموبايل.');
       return;
     }
-    setCam({ open: true, kind, err: null, rec: false, secs: 0, ready: false });
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: kind === 'video' });
-      camStreamRef.current = stream;
-      setCam((c) => ({ ...c, ready: true }));
-      window.setTimeout(() => {
-        if (camVideoRef.current) { camVideoRef.current.srcObject = stream; void camVideoRef.current.play().catch(() => { /* ignore */ }); }
-      }, 30);
-    } catch (e) {
-      const name = (e as { name?: string })?.name ?? '';
-      setCam((c) => ({ ...c, err: name === 'NotAllowedError' ? 'الكاميرا مقفولة — اسمح للمتصفح بالكاميرا.' : 'مفيش كاميرا متاحة على الجهاز ده.' }));
-    }
+    const face = facing ?? savedFacing();
+    setCam({ open: true, kind, err: null, rec: false, secs: 0, ready: false, facing: face });
+    await startStream(kind, face);
+  }
+
+  /* قلب الكاميرا: بيحفظ الاختيار وبيعيد فتح الستريم بالوش التاني */
+  async function flipCam() {
+    if (cam.rec) return;
+    const next: CamFacing = cam.facing === 'environment' ? 'user' : 'environment';
+    saveFacing(next);
+    setCam((c) => ({ ...c, facing: next, ready: false, err: null }));
+    await startStream(cam.kind, next);
   }
 
   function closeCam() {
@@ -281,7 +327,7 @@ export function UnifiedComposer({
     camRecRef.current = { mr: null, chunks: [], timer: 0, started: 0 };
     stopStream(camStreamRef.current);
     camStreamRef.current = null;
-    setCam({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false });
+    setCam({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false, facing: 'environment' });
   }
 
   async function shoot() {
@@ -293,6 +339,8 @@ export function UnifiedComposer({
     cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
+    /* السيلفي بيتحفظ زي ما المستخدم شايفه بالظبط (المعاينة الأمامية معكوسة مرآة) */
+    if (cam.facing === 'user') { ctx.translate(w, 0); ctx.scale(-1, 1); }
     ctx.drawImage(v, 0, 0, w, h);
     const blob = await new Promise<Blob | null>((res) => cv.toBlob((b) => res(b), 'image/jpeg', 0.9));
     if (!blob) { setCam((c) => ({ ...c, err: 'تعذّر التقاط الصورة' })); return; }
@@ -544,13 +592,19 @@ export function UnifiedComposer({
                       <span className="uc-ic" aria-hidden>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
                              strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M4 17l5-5 4 4 3-3 4 4" /></svg>
-                      </span> معرض صور وفيديو
+                      </span> صور من المعرض
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => vidRef.current?.click()}>
+                      <span className="uc-ic" aria-hidden>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
+                             strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="13.5" height="12" rx="3" /><path d="M16 11l5.5-3.2v8.4L16 13z" /></svg>
+                      </span> فيديو من المعرض
                     </button>
                     <button type="button" role="menuitem" onClick={() => docRef.current?.click()}>
                       <span className="uc-ic" aria-hidden>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
                              strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
-                      </span> ملفات ومستندات
+                      </span> ملفات وصوت
                     </button>
                     <button type="button" role="menuitem" onClick={() => { close(); void openCam('photo'); }}>
                       <span className="uc-ic" aria-hidden>
@@ -621,33 +675,47 @@ export function UnifiedComposer({
         </div>
       )}
 
-      <input ref={imgRef} type="file" accept="image/*,video/*,audio/*" multiple hidden
+      {/* v61: مداخل منفصلة — صور image/* وفيديو video/* وملفات/صوت، وكلها **من غير capture**
+          (وجود capture أو خلط الأنواع بيخلّي أندرويد يفتح منتقي الملفات/الكاميرا بدل معرض الصور). */}
+      <input ref={imgRef} type="file" accept="image/*" multiple hidden
              onChange={(e) => addFiles(e.target.files)} />
-      <input ref={docRef} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+      <input ref={vidRef} type="file" accept="video/*" multiple hidden
+             onChange={(e) => addFiles(e.target.files)} />
+      <input ref={docRef} type="file" accept="audio/*,.pdf,.txt,.doc,.docx" multiple hidden
+             onChange={(e) => addFiles(e.target.files)} />
 
-      {/* ---------- v60: شيت الكاميرا ---------- */}
+      {/* ---------- v61: شيت الكاميرا (شاتر عالي التباين + قلب كاميرا + سيلفي غير معكوس) ---------- */}
       {cam.open && (
         <div className="uc-camwrap" role="dialog" aria-label="الكاميرا">
           <div className="uc-cam">
             <div className="uc-cam-head">
               <span>{cam.kind === 'photo' ? 'كاميرا · صورة' : 'كاميرا · فيديو قصير'}</span>
+              <span className="uc-camface">{cam.facing === 'environment' ? 'خلفية' : 'أمامية'}</span>
               <button type="button" className="uc-camx" onClick={closeCam} aria-label="إغلاق">✕</button>
             </div>
             {cam.err ? (
               <div className="uc-camerr">{cam.err}</div>
             ) : (
               <>
-                <video ref={camVideoRef} className="uc-camv" playsInline muted autoPlay />
+                <video ref={camVideoRef} className={`uc-camv${cam.facing === 'user' ? ' mirror' : ''}`} playsInline muted autoPlay />
                 {cam.rec && <div className="uc-camrec"><span className="uc-recdot on" aria-hidden /> <span dir="ltr">{fmtDur(cam.secs)}</span> / {fmtDur(CAM_MAX_SEC)}</div>}
                 <div className="uc-cam-bar">
-                  <button type="button" className={`uc-camk${cam.kind === 'photo' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('photo'); }}>صورة</button>
-                  <button type="button" className={`uc-camk${cam.kind === 'video' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('video'); }}>فيديو</button>
+                  <button type="button" className={`uc-camk${cam.kind === 'photo' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('photo', cam.facing); }}>صورة</button>
+                  <button type="button" className={`uc-camk${cam.kind === 'video' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('video', cam.facing); }}>فيديو</button>
                   {cam.kind === 'photo' ? (
-                    <button type="button" className="uc-shutter" aria-label="التقاط" onClick={() => void shoot()} disabled={!cam.ready} />
+                    <button type="button" className="uc-shutter" aria-label="التقاط" title="التقاط" onClick={() => void shoot()} disabled={!cam.ready} />
                   ) : (
                     <button type="button" className={`uc-shutter rec${cam.rec ? ' on' : ''}`} aria-label={cam.rec ? 'إيقاف التسجيل' : 'ابدأ التسجيل'}
                             onClick={() => (cam.rec ? void stopCamRec() : startCamRec())} disabled={!cam.ready} />
                   )}
+                  <button type="button" className="uc-camflip" aria-label="قلب الكاميرا" title="قلب الكاميرا"
+                          onClick={() => void flipCam()} disabled={!cam.ready || cam.rec}>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
+                         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M20 11a8 8 0 0 0-13.7-5.3L4 8" /><path d="M4 4.5V8h3.5" />
+                      <path d="M4 13a8 8 0 0 0 13.7 5.3L20 16" /><path d="M20 19.5V16h-3.5" />
+                    </svg>
+                  </button>
                 </div>
               </>
             )}
