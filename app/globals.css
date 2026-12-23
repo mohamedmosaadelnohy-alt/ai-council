@@ -1142,15 +1142,40 @@ button,a,[role="button"],input,select,textarea,label,summary,
 /* ===== شات المجلس الحي ===== */
 .tg-live{margin:5px 0 0;min-height:17px}
 
-.tg-typing{display:inline-flex;gap:2px;margin-inline-end:5px;vertical-align:middle}
+/* ===== دفعة v56: مؤشر «يكتب الآن» — كبسولة واحدة على سطر ثابت فوق خانة الكتابة ===== */
+/* الأفاتارز في صف أفقي واحد بتداخل بسيط (-6px) وحد رفيع بلون الخلفية بيفصلهم،
+   وممنوع يركبوا فوق بعض عموديًا: row + nowrap + flex-shrink:0. */
+.tg-typing{display:flex;flex-direction:row;align-items:center;flex-wrap:nowrap;
+  width:fit-content;max-width:100%;flex-shrink:0;
+  gap:7px;margin:0 1px 5px;padding:3px 9px;border-radius:999px;
+  background:var(--panel2);border:1px solid var(--line);
+  color:var(--muted);white-space:nowrap;overflow:hidden;
+  animation:tg-typing-in .18s ease-out both}
 
-.tg-typing i{width:4px;height:4px;border-radius:50%;background:var(--ok);opacity:.35;animation:tgdots 1s infinite}
+.tg-typing-av{display:flex;flex-direction:row;align-items:center;flex-wrap:nowrap;flex-shrink:0}
 
-.tg-typing i:nth-child(2){animation-delay:.15s}
+.tg-typing-av i{display:grid;place-items:center;width:18px;height:18px;flex:0 0 18px;border-radius:50%;
+  background:var(--panel2);box-shadow:0 0 0 2px var(--bg)}
 
-.tg-typing i:nth-child(3){animation-delay:.3s}
+.tg-typing-av i+i{margin-inline-start:-6px}
 
-@keyframes tgdots{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+.tg-typing-b{display:inline-flex;flex-direction:row;align-items:center;gap:2px;flex:0 0 auto;height:8px}
+
+.tg-typing-b i{width:3px;height:3px;border-radius:50%;background:var(--ok);opacity:.4;
+  animation:tg-typing-dot 1.15s ease-in-out infinite}
+
+.tg-typing-b i:nth-child(2){animation-delay:.16s}
+
+.tg-typing-b i:nth-child(3){animation-delay:.32s}
+
+.tg-typing-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  font-size:10px;line-height:1.4;color:var(--muted);letter-spacing:0}
+
+@keyframes tg-typing-dot{0%,60%,100%{opacity:.32;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+
+@keyframes tg-typing-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+
+@media (prefers-reduced-motion:reduce){.tg-typing-b i{animation:none;opacity:.65}}
 
 .tg-chips{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:7px;padding-bottom:2px}
 
@@ -1187,9 +1212,9 @@ button,a,[role="button"],input,select,textarea,label,summary,
 
 .tg-reply{background:none;border:0;color:var(--gold);font-size:11px;cursor:pointer;padding:2px 4px}
 
-.tg-me{display:flex;justify-content:flex-start;margin:6px 0}
+.tg-me{display:flex;align-items:flex-end;gap:7px;justify-content:flex-start;margin:6px 0}
 
-.tg-me-b{max-width:86%;border-radius:14px;border-start-start-radius:4px;padding:7px 10px 6px;
+.tg-me-b{max-width:min(86%,calc(100% - 37px));border-radius:14px;border-start-start-radius:4px;padding:7px 10px 6px;
   background:linear-gradient(160deg,rgba(212,175,55,.22),rgba(212,175,55,.1));
   border:1px solid rgba(226,181,103,.45)}
 
@@ -1319,7 +1344,7 @@ button,a,[role="button"],input,select,textarea,label,summary,
 /* سؤال محمد اللي فتح الجلسة */
 .tg-open{margin:2px 0 10px}
 
-.tg-open .tg-me-b{max-width:92%}
+.tg-open .tg-me-b{max-width:min(92%,calc(100% - 37px))}
 
 
 /* شريط الاقتباس فوق خانة الكتابة + كبسولة التبديل */
@@ -1492,3 +1517,14 @@ main.chatmode .tg-composer{margin-top:auto}
 .tg-tx,.tg-me-tx,.tg-q,.tg-q b,.tg-q span{overflow-wrap:anywhere;word-break:break-word}
 /* ٣) اللينك نفسه وحدة LTR معزولة (dir="auto" من المكوّن) عشان علامات الـURL ما تتقلبش وسط العربي */
 .tg-url{unicode-bidi:isolate}
+
+/* ===== دفعة v56: أفاتار محمد في الشات ===== */
+/* دايرة بنفس مقاس أفاتار الأعضاء (30px)، والصورة object-fit:cover مع object-position
+   بتوسّط الوش في الدايرة. لو الصورة مش موجودة أو فشلت: حرف «م» في نفس الدايرة. */
+.tg-av-me{overflow:hidden;flex:0 0 30px;
+  background:color-mix(in srgb,var(--gold) 14%,var(--panel2));
+  border:1px solid color-mix(in srgb,var(--gold) 42%,var(--line2))}
+
+.tg-me-img{width:100%;height:100%;display:block;object-fit:cover;object-position:center 22%}
+
+.tg-me-fb{font-style:normal;font-weight:800;font-size:12px;line-height:1;color:var(--gold)}

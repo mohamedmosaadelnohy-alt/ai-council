@@ -7,10 +7,23 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey, MEMBERS } from '@/lib/types';
-import { plainText, plainLines, cut } from '@/lib/views';
+import { plainText, plainLines, cut, pickQuote } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
 import type { Job, Msg } from '@/lib/types2';
+
+/** أفاتار محمد في الشات: صورته من public/avatar-user.webp بنفس مقاس أفاتار الأعضاء (30px)،
+    ولو الصورة مش موجودة أو فشل تحميلها بيرجع لحرف «م» في دايرة زيها. */
+function MeAvatar() {
+  const [bad, setBad] = useState(false);
+  return (
+    <span className="tg-avb tg-av-me" aria-hidden>
+      {bad
+        ? <i className="tg-me-fb">م</i>
+        : <img className="tg-me-img" src="/avatar-user.webp" alt="" onError={() => setBad(true)} />}
+    </span>
+  );
+}
 
 /** نص الرسالة زي ما هو، بس اللينك يبقى عنصر مستقل باتجاهه (dir="auto")
     عشان علامات الـURL ما تتقلبش وسط العربي، والكسر يفضل جوه الفقاعة. مفيش أي تغيير في النص نفسه. */
@@ -221,13 +234,19 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     return items.sort((a, b) => (a.at < b.at ? -1 : 1));
   }, [ordered, sent]);
 
-  /** رسالة محمد الأخيرة قبل كل رسالة عضو — المرجع الوحيد المسموح لاقتباس ردود الأعضاء */
+  /** رسالة محمد الأخيرة قبل كل رسالة عضو + الرسالة اللي محمد رد عليها (اللي جوّه اقتباسه).
+      دول مرجع الاقتباس: رسالة محمد مسموحة، والرسالة اللي جوّه اقتباسه ممنوعة (وراثة). */
   const meBefore = useMemo(() => {
-    const map: Record<string, QuoteTarget> = {};
+    const map: Record<string, { me: QuoteTarget; inner: string | null }> = {};
     let last: QuoteTarget = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' };
+    let inner: string | null = null;
     for (const it of timeline) {
-      if (it.kind === 'me') { last = { id: it.s.id, name: 'محمد', text: it.s.text, color: 'var(--gold)' }; continue; }
-      map[it.m.id] = last;
+      if (it.kind === 'me') {
+        last = { id: it.s.id, name: 'محمد', text: it.s.text, color: 'var(--gold)' };
+        inner = it.s.quoteId ?? null;
+        continue;
+      }
+      map[it.m.id] = { me: last, inner };
     }
     return map;
   }, [timeline, taskText]);
@@ -429,6 +448,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       <div className="tg-scroll">
         {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد */}
         <div className="tg-me tg-open" id={`tg-open`}>
+          <MeAvatar />
           <div className="tg-me-b">
             <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
           </div>
@@ -442,6 +462,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             const qq = q ?? (s.quote ? { name: s.quote, text: s.quoteText ?? '', color: 'var(--gold)' } : null);
             return (
               <div key={s.id} id={`tg-${s.id}`} className={`tg-me${flash === s.id ? ' flash' : ''}`}>
+                <MeAvatar />
                 <div className="tg-me-b">
                   {qq && (
                     <button type="button" className="tg-q" style={{ ['--qc' as any]: qq.color }}
@@ -474,11 +495,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           const isOpen = !!open[m.id];
           const l = live[m.member_key] ?? 'online';
           const parsed = splitQuote(m.content);
-          /* قاعدة الاقتباس: رد العضو ممنوع يورث اقتباس جوّه رسالة محمد (فما يطلعش رد لنفسه).
-             الاقتباس المسموح هو رسالة محمد بس؛ لو الكود راجع لرسالة عضو (نفسه أو زميله)
-             بنعرض مكانه رسالة محمد اللي قبله، ولو الكود مش معروف مفيش شريط خالص. */
+          /* قاعدة الاقتباس (v56): اقتباس محمد أو زميل يظهر زي ما هو، والاقتباس الذاتي
+             ووراثة الاقتباس اللي جوّه رسالة محمد بيتحوّلوا لرسالة محمد اللي قبله. */
           const raw = parsed.code ? byCode[parsed.code] : null;
-          const quoted = !parsed.code ? null : (raw && raw.mine ? raw : (raw ? (meBefore[m.id] ?? null) : null));
+          const around = meBefore[m.id];
+          const quoted = parsed.code ? pickQuote(raw, m.member_key, around?.me ?? null, around?.inner ?? null) : null;
           const body = parsed.code ? parsed.body : m.content;
           const lines = plainLines(body).split('\n').length;
           const long = lines > 15 || plainText(body).length > 900;
@@ -530,22 +551,6 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             </div>
           );
         })}
-
-        {typing.length > 0 && (
-          <div className="tg-typing" aria-live="polite">
-            <span className="tg-typing-av">
-              {typing.slice(0, 3).map((k, i) => (
-                <i key={k} style={{ zIndex: 3 - i }}><MemberLogo k={k} size={16} /></i>
-              ))}
-            </span>
-            <span className="tg-typing-b"><i /><i /><i /></span>
-            <span className="tg-typing-t">
-              {typing.length === 1
-                ? `${memberByKey(typing[0])?.name ?? typing[0]} يكتب الآن...`
-                : `${typing.slice(0, 2).map((k) => memberByKey(k)?.name ?? k).join(' و ')}${typing.length > 2 ? ` و${typing.length - 2} آخرين` : ''} يكتبان الآن...`}
-            </span>
-          </div>
-        )}
       </div>
 
       {downFab && (
@@ -612,6 +617,23 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           </div>
         ) : null}
         {note ? <div className="tg-note">{note}</div> : null}
+        {/* مؤشر «يكتب الآن» (v56): سطر واحد ثابت فوق خانة الكتابة —
+            أفاتارز أفقية بتداخل بسيط وحد رفيع بلون الخلفية، و٣ نقط متحركة جوه كبسولة هادية. */}
+        {typing.length > 0 && (
+          <div className="tg-typing" aria-live="polite">
+            <span className="tg-typing-av">
+              {typing.slice(0, 3).map((k, i) => (
+                <i key={k} style={{ zIndex: 3 - i }}><MemberLogo k={k} size={14} /></i>
+              ))}
+            </span>
+            <span className="tg-typing-t">
+              {typing.length === 1
+                ? `${memberByKey(typing[0])?.name ?? typing[0]} يكتب الآن`
+                : `${typing.slice(0, 2).map((k) => memberByKey(k)?.name ?? k).join(' و ')}${typing.length > 2 ? ` و${typing.length - 2} آخرين` : ''} يكتبان الآن`}
+            </span>
+            <span className="tg-typing-b" aria-hidden><i /><i /><i /></span>
+          </div>
+        )}
         <div className="tg-crow">
           <textarea ref={boxRef} className="tg-input" rows={1} value={draft}
                     spellCheck={false} autoCorrect="off" autoCapitalize="off"
