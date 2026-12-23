@@ -1927,3 +1927,14 @@ main.wrap:not(.chatmode){padding-top:10px}
 [data-theme="warm"] .linkrow{background:#FFFDF8;border-color:#E5DAC6}
 .uc-linknow{margin-inline-start:auto;font-size:10px;color:var(--gold);max-width:112px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
+
+/* v63.1: بند «ربط جلسة سابقة» في سطر واحد + اسم الجلسة المربوطة تحته كشيب + إلغاء الربط */
+.uc-pop > button.uc-linkbtn{flex-wrap:nowrap}
+.uc-linktxt{white-space:nowrap;flex:0 0 auto}
+.uc-linkrow{display:flex;align-items:center;gap:8px;padding:0 10px 6px;min-width:0}
+.uc-linknow{font-size:10.5px;line-height:1.6;color:var(--gold);background:var(--goldbg);
+  border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);border-radius:999px;padding:1px 9px;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-theme="warm"] .uc-linknow{color:#7a5518;background:rgba(184,145,48,.16);border-color:rgba(169,118,42,.5)}
+.uc-unlink{flex:0 0 auto;background:none;border:0;color:var(--muted);font:inherit;font-size:10.5px;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0;white-space:nowrap}

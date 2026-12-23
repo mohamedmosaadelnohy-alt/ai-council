@@ -1083,6 +1083,7 @@ export default function SessionPage() {
                         onMediaSaved={() => { void load(session.id); }}
                         seed={seed}
                         onLinkSession={() => setLinkOpen(true)}
+                        onUnlinkSession={() => { setLinkedId(null); setLinkedTitle(null); }}
                         linkedLabel={linkedTitle} />
         ) : (
         <>

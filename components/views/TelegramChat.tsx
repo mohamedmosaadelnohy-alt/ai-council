@@ -298,7 +298,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, linkedLabel, busy, offline }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -316,6 +316,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   seed?: { name: string; size: number; blob: Blob; mime?: string }[];
   /** v63: ربط جلسة سابقة */
   onLinkSession?: () => void;
+  onUnlinkSession?: () => void;
   linkedLabel?: string | null;
   busy: boolean;
   offline: boolean;
@@ -898,6 +899,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           settingsLabel="شيت إعدادات الجلسة"
           seed={seed}
           onLinkSession={onLinkSession}
+          onUnlinkSession={onUnlinkSession}
           linkedLabel={linkedLabel}
           top={<>
         {replyTo && (
