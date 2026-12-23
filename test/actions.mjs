@@ -4,6 +4,7 @@
  * التشغيل: npx tsx test/actions.mjs
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { signAction, verifyAction } from '../supabase/functions/push/token.ts';
 import { actionsFor, TOKEN_TTL_SECONDS } from '../supabase/functions/push/buttons.ts';
 import { buildSummary, firstSentence, ar, cleanSummary } from '../supabase/functions/push/summary.ts';
@@ -11,7 +12,7 @@ import { buildPrompt as fnPrompt } from '../supabase/functions/push/prompts.ts';
 import { buildReportMarkdown as fnReport } from '../supabase/functions/push/report.ts';
 import { pickIconMember } from '../supabase/functions/push/icon.ts';
 import { sinceLabel } from '../lib/time.ts';
-import { buildPrompt as appPrompt } from '../lib/prompt.ts';
+import { buildPrompt as appPrompt, msgCode } from '../lib/prompt.ts';
 import { buildReportMarkdown as appReport } from '../lib/report.ts';
 
 const SECRET = 'test-secret-not-real';
@@ -264,6 +265,48 @@ await test('تقرير الفنكشن مطابق لتقرير الواجهة', (
     { kind: 'link', title: 'مسودة', url: 'https://x.test', status: 'draft' }
   ];
   assert.equal(fnReport(session, msgs, atts), appReport(session, msgs, atts));
+});
+
+/* ---------- v56: قاعدة اقتباس الزملاء ---------- */
+const chatLog = [
+  { at: '2026-12-23T13:00:00Z', name: 'محمد', text: 'أفضل طريقة لإطلاق قناة يوتيوب', mine: true, id: 'm-0' },
+  { at: '2026-12-23T13:01:00Z', name: 'Instinct', member: 'instinct', text: 'ابدأ بفيديو أسبوعي.', id: 'm-1' }
+];
+const chatOpts = {
+  chatLog,
+  self: { key: 'claude', name: 'Claude' },
+  peers: [
+    { key: 'instinct', name: 'Instinct' }, { key: 'gemini', name: 'Gemini Pro' },
+    { key: 'chatgpt', name: 'ChatGPT' }, { key: 'deepseek', name: 'DeepSeek' }
+  ]
+};
+
+await test('البرومبت: اقتباس الزميل مسموح، والذاتي والوراثة ممنوعين', () => {
+  for (const p of [appPrompt(session, 'debate', null, chatOpts), fnPrompt(session, 'debate', null, chatOpts)]) {
+    assert.ok(p.includes('اقتباس زميلك مسموح عادي'), 'الزميل مش مسموح');
+    assert.ok(p.includes('ممنوع تقتبس رسالتك إنت (اقتباس ذاتي)'), 'الذاتي مش ممنوع');
+    assert.ok(p.includes('ممنوع تورث الاقتباس اللي جوّه رسالة محمد'), 'الوراثة مش ممنوعة');
+    assert.ok(!p.includes('الاقتباس يكون لرسالة محمد بس'), 'القاعدة القديمة لسه موجودة');
+  }
+});
+
+await test('replyBlock: بيقتبس رسالة محمد نفسها (selfId) مش اللي هو رد عليها', () => {
+  const replyTo = { id: 'm-1', name: 'Instinct', member: 'instinct', text: 'ابدأ بفيديو أسبوعي.', scope: 'member',
+    selfId: 'me-77', selfText: 'ركّزوا على الوقت' };
+  const opts = { ...chatOpts, guidance: 'ركّزوا على الوقت', replyTo };
+  for (const p of [appPrompt(session, 'debate', null, opts), fnPrompt(session, 'debate', null, opts)]) {
+    assert.ok(p.includes(`↩#${msgCode('me-77')}`), 'مفيش كود رسالة محمد');
+    assert.ok(!p.includes(`↩#${msgCode('m-1')}`), 'بيورث كود الرسالة اللي محمد رد عليها');
+    assert.ok(p.includes('اقتباس زميل تاني مسموح لو بتصحّحه'), 'مفيش استثناء تصحيح الزميل');
+  }
+});
+
+await test('prompts.ts (الفنكشن) مرآة حرفية لـlib/prompt.ts', () => {
+  const mark = 'const ANTI_SYCOPHANCY';
+  const appSrc = readFileSync(new URL('../lib/prompt.ts', import.meta.url), 'utf8');
+  const fnSrc = readFileSync(new URL('../supabase/functions/push/prompts.ts', import.meta.url), 'utf8');
+  assert.ok(appSrc.includes(mark) && fnSrc.includes(mark));
+  assert.equal(fnSrc.slice(fnSrc.indexOf(mark)), appSrc.slice(appSrc.indexOf(mark)));
 });
 
 console.log(`\n${passed} اختبار نجح`);
