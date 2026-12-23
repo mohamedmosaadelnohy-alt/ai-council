@@ -1528,3 +1528,33 @@ main.chatmode .tg-composer{margin-top:auto}
 .tg-me-img{width:100%;height:100%;display:block;object-fit:cover;object-position:center 22%}
 
 .tg-me-fb{font-style:normal;font-weight:800;font-size:12px;line-height:1;color:var(--gold)}
+
+/* ===== دفعة v57: اتجاه الفقاعات (محمد شمال / الأعضاء يمين) + هيدر «محمد مسعد» وبادج «العمدة» ===== */
+/* ١) محمد على الشمال بالكامل: صورة البروفايل على شمال الفقاعة، والمساحة الفاضية على اليمين.
+   row-reverse بيحط الأفاتار أول عنصر من ناحية الشمال من غير ما نغيّر ترتيب الـDOM. */
+.tg-me{flex-direction:row-reverse;justify-content:flex-start}
+
+/* ٢) ذيل الفقاعة يفضل عند الأفاتار: فوق شمال بدل فوق يمين */
+.tg-me-b{border-radius:14px;border-start-start-radius:14px;border-start-end-radius:4px}
+
+/* ٣) النص العربي جوه فقاعة محمد زي ما هو: rtl ومحاذاة يمين — الفقاعة نفسها بس اللي اتنقلت شمال */
+.tg-me-tx{direction:rtl;text-align:right}
+
+/* ٤) هيدر فقاعة محمد: نفس مقاس وخط هيدر الأعضاء، والبادج نفس مقاس/إطار بادج «المنسق/ناقد/محلل»
+   بس بلون متناسق مع ذهبي فقاعة محمد في الفاتح والداكن. */
+.tg-me-name{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+
+.tg-me-name b{color:var(--gold);font-size:12px}
+
+.tg-mayor{font-size:9.5px;color:var(--gold);border:1px solid rgba(226,181,103,.5);
+  background:rgba(212,175,55,.14);border-radius:999px;padding:0 6px;white-space:nowrap}
+
+[data-theme="warm"] .tg-me-name b{color:#7d5417}
+
+[data-theme="warm"] .tg-mayor{color:#7d5417;border-color:rgba(169,118,42,.5);background:rgba(169,118,42,.13)}
+
+/* ٥) لون فقاعة Instinct (v57): الذهبي يبقى لمحمد بس — Instinct رمادي فحمي/فضلي محايد.
+   القيمة بتتغيّر مع الثيم عشان الاسم يفضل ≥ ٤.٥:١ على خلفية فقاعته في الفاتح والداكن. */
+:root{--slate:#A7B0C0}
+
+[data-theme="warm"]{--slate:#4E5768}

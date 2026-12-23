@@ -117,6 +117,23 @@ export type QuoteTarget = { id: string; name: string; member?: string; text: str
 /* selfId/selfText = رسالة محمد اللي هو بعتها دلوقتي. الرد لازم يقتبسها هي، مش الرسالة اللي هو رد عليها. */
 export type ReplyPayload = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council'; selfId?: string | null; selfText?: string };
 
+/** لون فقاعة العضو في الشات (v57): الذهبي لمحمد بس — فقاعة Instinct رمادي فحمي/فضلي محايد
+    عشان ما تبقاش شبه فقاعة «العمدة»، والباقي بألوانهم زي ما هي. اللون الفعلي في CSS: --slate. */
+const mcOf = (k?: string | null) => (k === 'instinct' ? 'var(--slate)' : (memberByKey(k ?? '')?.color ?? 'var(--gold)'));
+
+/** هيدر فقاعة محمد (v57): الاسم + بادج «العمدة» بنفس تنسيق هيدر الأعضاء */
+const ME_NAME = 'محمد مسعد';
+const ME_BADGE = 'العمدة';
+
+function MeHead() {
+  return (
+    <div className="tg-me-name">
+      <b>{ME_NAME}</b>
+      <span className="tg-mayor">{ME_BADGE}</span>
+    </div>
+  );
+}
+
 const COARSE = () => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return true; } };
 
 const SWIPE_MAX = 56;      // عتبة التفعيل بالبكسل
@@ -217,7 +234,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       map[msgCode(m.id)] = {
         id: m.id, name: memberByKey(m.member_key)?.name ?? m.member_key, member: m.member_key,
         // النص من غير كود الاقتباس: الاقتباس بيترسم شريط، ما يتكررش جوه الكلام
-        text: plainText(splitQuote(m.content).body), color: memberByKey(m.member_key)?.color ?? 'var(--gold)', mine: false
+        text: plainText(splitQuote(m.content).body), color: mcOf(m.member_key), mine: false
       };
     }
     for (const s of sent) {
@@ -450,6 +467,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         <div className="tg-me tg-open" id={`tg-open`}>
           <MeAvatar />
           <div className="tg-me-b">
+            <MeHead />
             <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
           </div>
         </div>
@@ -464,6 +482,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
               <div key={s.id} id={`tg-${s.id}`} className={`tg-me${flash === s.id ? ' flash' : ''}`}>
                 <MeAvatar />
                 <div className="tg-me-b">
+                  <MeHead />
                   {qq && (
                     <button type="button" className="tg-q" style={{ ['--qc' as any]: qq.color }}
                             onClick={() => s.quoteId && jumpTo(s.quoteId === taskText ? 'open' : s.quoteId)}>
@@ -503,11 +522,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           const body = parsed.code ? parsed.body : m.content;
           const lines = plainLines(body).split('\n').length;
           const long = lines > 15 || plainText(body).length > 900;
-          const target: QuoteTarget = { id: m.id, name: mm?.name ?? m.member_key, member: m.member_key, text: plainText(body), color: mm?.color ?? 'var(--gold)' };
+          const target: QuoteTarget = { id: m.id, name: mm?.name ?? m.member_key, member: m.member_key, text: plainText(body), color: mcOf(m.member_key) };
           return (
             <div key={m.id} id={`tg-${m.id}`} className={flash === m.id ? 'tg-flash' : undefined}>
               <div className={`tg-msg${newRun ? ' run' : ''}`}
-                   style={{ ['--mc' as any]: mm?.color ?? 'var(--gold)' }}
+                   style={{ ['--mc' as any]: mcOf(m.member_key) }}
                    onPointerDown={(e) => onDown(e, target)}
                    onPointerMove={onMove}
                    onPointerUp={(e) => onUp(e, target)}
@@ -573,7 +592,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
               <>
                 <button onClick={() => {
                   const mm = memberByKey((menuTarget as Msg).member_key);
-                  startReply({ id: (menuTarget as Msg).id, name: mm?.name ?? '', member: (menuTarget as Msg).member_key, text: plainText((menuTarget as Msg).content), color: mm?.color ?? 'var(--gold)' });
+                  startReply({ id: (menuTarget as Msg).id, name: mm?.name ?? '', member: (menuTarget as Msg).member_key, text: plainText((menuTarget as Msg).content), color: mcOf((menuTarget as Msg).member_key) });
                 }}>رد</button>
                 <button onClick={() => { void navigator.clipboard?.writeText(plainText((menuTarget as Msg).content)); setMenu(null); }}>نسخ</button>
               </>
