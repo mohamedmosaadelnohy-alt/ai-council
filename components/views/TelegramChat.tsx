@@ -121,7 +121,7 @@ function fromRow(r: store2.ChatRow): SentMsg {
 /** مرجع رسالة يتقتبس: رد على عضو، على رسالتي، أو على سؤال الجلسة */
 export type QuoteTarget = { id: string; name: string; member?: string; text: string; color: string };
 /* selfId/selfText = رسالة محمد اللي هو بعتها دلوقتي. الرد لازم يقتبسها هي، مش الرسالة اللي هو رد عليها. */
-export type ReplyPayload = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council'; selfId?: string | null; selfText?: string };
+export type ReplyPayload = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council'; selfId?: string | null; selfText?: string; mediaIds?: string[] };
 
 /** لون فقاعة العضو في الشات (v57): الذهبي لمحمد بس — فقاعة Instinct رمادي فحمي/فضلي محايد
     عشان ما تبقاش شبه فقاعة «العمدة»، والباقي بألوانهم زي ما هي. اللون الفعلي في CSS: --slate. */
@@ -667,8 +667,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       media: uploaded
     });
     /* v62: نفس المرفقات بتتسجّل في session_attachments كمان، فتظهر في «المرفقات والمراجعة المزدوجة» */
+    let mediaIds: string[] = [];
     if (uploaded.length) {
-      try { await store2.registerChatMedia(sessionId, uploaded); onMediaSaved?.(); }
+      try { mediaIds = await store2.registerChatMedia(sessionId, uploaded); onMediaSaved?.(); }
       catch { /* التسجيل فشل — الرسالة نفسها محفوظة بمرفقاتها */ }
     }
     if (saved) {
@@ -677,9 +678,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     } else {
       setNote('الرسالة محفوظة على الجهاز بس — مفيش اتصال بالسيرفر دلوقتي.');
     }
-    const payload: ReplyPayload | null = ref
-      ? { id: ref.id, name: quotedName ?? 'محمد', member: ref.member, text: ref.text, scope: scopeNow,
-          selfId: saved?.id ?? null, selfText: text }
+    const payload: ReplyPayload | null = (ref || mediaIds.length)
+      ? { id: ref?.id ?? (saved?.id ?? ''), name: quotedName ?? 'محمد', member: ref?.member, text: ref?.text ?? '',
+          scope: scopeNow, selfId: saved?.id ?? null, selfText: text, mediaIds }
       : null;
     try { await onSend(text, to, payload); } catch { /* الرسالة محفوظة بالفعل */ }
   }

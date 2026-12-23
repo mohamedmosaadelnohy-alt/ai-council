@@ -76,12 +76,12 @@ export async function uploadMedia(sessionId: string, blob: Blob, opts: { name: s
 }
 
 /** signed URLs لمجموعة مسارات (bucket خاص). الـURL صالح ٧ أيام، والملف نفسه مش عام. */
-export async function signPaths(paths: string[]): Promise<Record<string, string>> {
+export async function signPaths(paths: string[], days = 7): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   if (!supabase || !paths.length) return out;
   const uniq = [...new Set(paths.filter(Boolean))];
   if (!uniq.length) return out;
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(uniq, 60 * 60 * 24 * 7);
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(uniq, 60 * 60 * 24 * Math.max(1, Math.min(30, days)));
   if (error || !data) return out;
   for (const row of data as { path: string | null; signedUrl?: string; signedURL?: string }[]) {
     const p = row.path ?? '';

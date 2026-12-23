@@ -30,7 +30,28 @@ export type ChatLine = { at: string; name: string; text: string; mine?: boolean;
 export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council';
   /** رسالة محمد اللي بعتها دلوقتي: هي مرجع الاقتباس المسموح لردود الأعضاء */ selfId?: string | null; selfText?: string };
 export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef;
-  /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[] };
+  /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[];
+  /** v63: ids مرفقات الرسالة في session_attachments — تتسجّل في jobs.attachment_id */
+  attachmentIds?: string[];
+  /** v63: فهرس خفيف بأحدث الجلسات التانية (عنوان + ملخص) — وعي عبر الجلسات */
+  sessionIndex?: { title: string; summary: string }[];
+  /** v63: جلسة سابقة محمد بيشاور عليها — رسايلها المختصرة */
+  linkedSession?: { title: string; lines: { name: string; text: string }[] } | null };
+
+/** v63: بلوك الوعي عبر الجلسات — فهرس قصير، وتفاصيل الجلسة المربوطة لو موجودة */
+function crossSessionBlock(opts: PromptOpts): string {
+  const idx = (opts.sessionIndex ?? []).filter((x) => x.title).slice(0, 6);
+  const linked = opts.linkedSession;
+  if (!idx.length && !linked) return '';
+  const lines: string[] = ['', 'جلسات تانية على نفس الجهاز (للسياق بس — متخلطهمش بجلسة النهارده):'];
+  idx.forEach((x) => lines.push(`- «${x.title}»${x.summary ? ` — ${x.summary}` : ''}`));
+  if (linked) {
+    lines.push('', `محمد بيشاور جلسة سابقة اسمها «${linked.title}». دي آخر رسايلها:`);
+    linked.lines.slice(-14).forEach((l) => lines.push(`  ${l.name}: ${l.text}`));
+  }
+  lines.push('لو محمد سأل عن جلسة تانية، استخدم اللي فوق، وقول بصراحة لو التفاصيل مش متاحة.');
+  return lines.join('\n');
+}
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -237,7 +258,7 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
 [#${qCode}] محمد: ${session.task_text}
 
 ${rules}
-${guidance}${targets}${reply}
+${guidance}${targets}${reply}${crossSessionBlock(opts)}
 
 ${CHAT_STYLE}
 
@@ -255,7 +276,7 @@ ${rules}
 
 دي آخر رسائل الجروب بالترتيب من الأقدم للأحدث، وقبل كل رسالة كودها:
 ${log}
-${guidance}${targets}${reply}
+${guidance}${targets}${reply}${crossSessionBlock(opts)}
 
 ${CHAT_STYLE}`;
   }

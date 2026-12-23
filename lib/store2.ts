@@ -158,7 +158,8 @@ export async function startEngine(session: SessionRow, flags: JobFlags = {}): Pr
   const have = new Set(jobs.filter((j) => j.round_id === roundId).map((j) => j.member_key));
   const missing = session.member_keys.filter((k) => !have.has(k));
   if (missing.length) {
-    const prompt = buildPrompt(session, 'round0', null);
+    const sessionIndex = await recentSessionIndex(session.id).catch(() => []);
+    const prompt = buildPrompt(session, 'round0', null, { sessionIndex });
     await insertJobs(missing.map((k) => ({
       session_id: session.id, round_id: roundId, member_key: k, kind: 'member_answer', prompt, status: 'queued',
       incognito: !!flags.incognito, neutral_context: !!flags.neutral
@@ -208,7 +209,8 @@ export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
      عشان الأعضاء يقدروا يفتحوا الصورة/الملف اللي محمد بعته، والـbucket يفضل خاص. */
   const rows = (chat ?? []) as { id: string; body: string; created_at: string; quote_member: string | null; quote_text: string | null; targets: string[] | null; media: MediaItem[] | null }[];
   const paths = rows.flatMap((r) => (r.media ?? []).map((m) => m.path)).filter(Boolean);
-  const signed = paths.length ? await media.signPaths(paths).catch(() => ({} as Record<string, string>)) : {};
+  /* v63: ٣٠ يوم — الرابط fallback نصي بس، والمرفق نفسه بيتقرا من attachment_id */
+  const signed = paths.length ? await media.signPaths(paths, 30).catch(() => ({} as Record<string, string>)) : {};
   const lines: ChatLine[] = [
     // سؤال محمد اللي فتح الجلسة: معرّفه هو نصه، فالكود ثابت ومطابق للبرومبت
     { at: session.created_at, name: 'محمد', text: session.task_text, mine: true, id: session.task_text },
@@ -226,6 +228,96 @@ export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
   return lines.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-18);
 }
 
+
+/* ---------- v63: الوعي عبر الجلسات ---------- */
+export type SessionIndexItem = { title: string; summary: string };
+
+/** فهرس خفيف بأحدث الجلسات التانية (عنوان + ملخص) — يدخل البرومبت كسياق */
+export async function recentSessionIndex(excludeId: string, limit = 6): Promise<SessionIndexItem[]> {
+  const flat = (t?: string | null) => (t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      return ((db.sessions ?? []) as { id: string; title: string; task_text: string }[])
+        .filter((x) => x.id !== excludeId).slice(0, limit)
+        .map((x) => ({ title: x.title, summary: flat(x.task_text) }));
+    } catch { return []; }
+  }
+  if (!supabase) return [];
+  const { data } = await supabase.from('sessions').select('id,title,task_text,updated_at')
+    .neq('id', excludeId).order('updated_at', { ascending: false }).limit(limit);
+  return ((data ?? []) as { title: string; task_text: string }[]).map((x) => ({ title: x.title, summary: flat(x.task_text) }));
+}
+
+/** الجلسة اللي محمد بيشاور عليها: صريحة بالـid، أو بالاسم/الموضوع اللي في كلامه */
+export async function linkedSessionContext(
+  session: SessionRow, guidance?: string, linkedId?: string | null
+): Promise<{ title: string; lines: { name: string; text: string }[] } | null> {
+  const norm = (t: string) => (t || '').replace(/[\u00AB\u00BB"'\s]+/g, ' ').trim();
+  const said = norm(guidance ?? '');
+  if (linkedId && linkedId !== session.id) {
+    const picked = await sessionById(linkedId);
+    if (picked) return { title: picked.title, lines: await sessionLines(picked.id) };
+  }
+  if (said.length >= 4) {
+    const idx = await recentSessionIndex(session.id, 8);
+    const hit = idx.find((x) => x.title && said.includes(norm(x.title)));
+    if (hit) {
+      const found = await sessionByTitle(session.id, hit.title);
+      if (found) return { title: found.title, lines: await sessionLines(found.id) };
+    }
+  }
+  return null;
+}
+
+async function sessionById(id: string): Promise<{ id: string; title: string } | null> {
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      const row = (db.sessions ?? []).find((x: { id: string }) => x.id === id);
+      return row ? { id: row.id, title: row.title } : null;
+    } catch { return null; }
+  }
+  if (!supabase) return null;
+  const { data } = await supabase.from('sessions').select('id,title').eq('id', id).maybeSingle();
+  return (data as { id: string; title: string } | null) ?? null;
+}
+
+async function sessionByTitle(excludeId: string, title: string): Promise<{ id: string; title: string } | null> {
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      const row = (db.sessions ?? []).find((x: { id: string; title: string }) => x.id !== excludeId && x.title === title);
+      return row ? { id: row.id, title: row.title } : null;
+    } catch { return null; }
+  }
+  if (!supabase) return null;
+  const { data } = await supabase.from('sessions').select('id,title').neq('id', excludeId).eq('title', title).limit(1);
+  const row = ((data ?? []) as { id: string; title: string }[])[0];
+  return row ?? null;
+}
+
+/** آخر رسايل جلسة سابقة (شات + ردود) بشكل مختصر يدخل سياق الجولة */
+async function sessionLines(id: string, limit = 20): Promise<{ name: string; text: string }[]> {
+  const cut = (t: string, n = 220) => (t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  if (isDemo()) {
+    try {
+      const st = demoState(id);
+      return st.messages.filter((m) => m.role === 'answer').map((m) => ({ name: memberByKey(m.member_key)?.name ?? m.member_key, text: cut(m.content) })).slice(-limit);
+    } catch { return []; }
+  }
+  if (!supabase) return [];
+  const [{ data: chat }, { data: ans }] = await Promise.all([
+    supabase.from('chat_messages').select('body,created_at').eq('session_id', id).is('deleted_at', null).order('created_at', { ascending: false }).limit(limit),
+    supabase.from('messages').select('member_key,content,captured_at').eq('session_id', id).eq('role', 'answer').order('captured_at', { ascending: false }).limit(limit)
+  ]);
+  const rows = [
+    ...((chat ?? []) as { body: string; created_at: string }[]).map((r) => ({ at: r.created_at, name: 'محمد', text: cut(r.body) })),
+    ...((ans ?? []) as { member_key: string; content: string; captured_at: string }[]).map((r) => ({ at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: cut(r.content) }))
+  ].sort((a, b) => (a.at < b.at ? -1 : 1));
+  return rows.map(({ name, text }) => ({ name, text })).slice(-limit);
+}
+
 export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
   if (isDemo()) { const st = demoState(session.id); st.rounds.push({ id: 'r' + idx, session_id: session.id, idx, kind: 'debate', started_at: now(), closed_at: null }); demoWrite(session.id, st); return 'r' + idx; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
@@ -240,16 +332,23 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const audience = routeAudience(all, { guidance: opts.guidance, targets: opts.targets, replyTo: reply ?? null });
   const narrowed = audience.length < all.length;
   const chatLog = opts.chatLog ?? await recentChatLog(session).catch(() => []);
+  /* v63: وعي عبر الجلسات — فهرس خفيف + تفاصيل الجلسة اللي محمد بيشاور عليها */
+  const sessionIndex = opts.sessionIndex ?? await recentSessionIndex(session.id).catch(() => []);
+  const linkedSession = opts.linkedSession !== undefined
+    ? opts.linkedSession
+    : await linkedSessionContext(session, opts.guidance).catch(() => null);
   const peers = all.map((k) => ({ key: k, name: memberByKey(k)?.name ?? k }));
   await insertJobs(
     audience.map((k) => ({
       session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', status: 'queued',
       prompt: buildPrompt(session, 'debate', prior, {
-        ...opts, chatLog, replyTo: reply,
+        ...opts, chatLog, replyTo: reply, sessionIndex, linkedSession,
         targets: narrowed ? audience : undefined,
         self: { key: k, name: memberByKey(k)?.name ?? k },
         peers
       }),
+      /* v63: مرفقات الرسالة بترتبط بالـjob — الـrunner بيقراها كصورة فعلية مش لينك نص */
+      attachment_id: opts.attachmentIds?.[0] ?? null,
       incognito: !!opts.flags?.incognito, neutral_context: !!opts.flags?.neutral
     }))
   );
@@ -295,8 +394,8 @@ export async function addChat(sessionId: string, input: {
 
 /* v62: مرفقات الشات (chat-media) بتتسجّل كمان في session_attachments
    عشان تظهر في قسم وعدّاد «المرفقات والمراجعة المزدوجة» جوه شيت الجلسة. */
-export async function registerChatMedia(sessionId: string, items: MediaItem[]): Promise<number> {
-  if (!items.length) return 0;
+export async function registerChatMedia(sessionId: string, items: MediaItem[]): Promise<string[]> {
+  if (!items.length) return [];
   if (isDemo()) {
     const st = demoState(sessionId);
     items.forEach((it, i) => st.attachments.push({
@@ -308,18 +407,18 @@ export async function registerChatMedia(sessionId: string, items: MediaItem[]): 
       created_at: now()
     }));
     demoWrite(sessionId, st);
-    return items.length;
+    return st.attachments.slice(-items.length).map((a) => a.id);
   }
-  if (!supabase) return 0;
+  if (!supabase) return [];
   const rows = items.map((it) => ({
     session_id: sessionId, kind: it.kind, source: 'chat', title: it.name, url: null,
     storage_path: it.path, mime_type: it.mime, size_bytes: it.size,
     status: it.kind === 'audio' && !it.transcript ? 'transcribing' : 'ready',
     instinct_transcript: it.transcript ?? null
   }));
-  const { error } = await supabase.from('session_attachments').insert(rows);
+  const { data, error } = await supabase.from('session_attachments').insert(rows).select('id');
   if (error) throw error;
-  return rows.length;
+  return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }
 
 export async function editChat(id: string, body: string): Promise<boolean> {
