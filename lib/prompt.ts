@@ -6,6 +6,10 @@ import { MEMBERS } from './types';
 
 const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
 
+/* قاعدة المصدر: ممنوع ادعاء قراءة لينك أو صورة أو ملف مش متأكد إنك فتحته.
+   جت بعد واقعة جولة ادّعى فيها أعضاء إنهم قرأوا بوست إنستجرام وهو ما اتفتحش أصلًا. */
+const SOURCE_HONESTY = `قاعدة المصدر (إلزامية): لو مش متأكد إنك فتحت اللينك أو الصورة أو الملف بنفسك، قول ده صريح من الأول ومتخمّنش. ممنوع تكتب محتوى أو أسماء أو أرقام أو تفاصيل كأنك قرأتها من مصدر ما شفتهوش. اللي جايبه من معرفتك العامة قول عليه صراحة «ده من معرفتي العامة، مش من اللينك»، ولو المرفق مش ظاهر قدامك قول «مش شايف المرفق». الاعتراف بالنقص أولى من معلومة مخترعة، ومحاولة تغطية الفجوة بتخمين أسوأ من قول «مش عارف».`;
+
 /* كود قصير للرسالة: ٦ حروف من أول المعرّف — يتكتب في البرومبت ويتقرأ في الواجهة */
 export function msgCode(id: string): string {
   /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
@@ -245,8 +249,8 @@ export function routeAudience(memberKeys: string[], opts: { guidance?: string; t
 export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = strict
-    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
-    : ANTI_SYCOPHANCY;
+    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.\n${SOURCE_HONESTY}`
+    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`;
   const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
   const targets = opts.targets?.length ? `\nمحمد موجّه الكلام لـ: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على اللي طلبه منهم تحديدًا.` : '';
   const reply = opts.replyTo ? `\n${replyBlock(opts.replyTo)}` : '';
@@ -307,8 +311,8 @@ export const FINAL_SECTIONS = [
 export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = strict
-    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.`
-    : ANTI_SYCOPHANCY;
+    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.\n${SOURCE_HONESTY}`
+    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`;
   const priorText = buildPriorBlock(prior);
   const priorPart = priorText ? `الآراء السابقة:\n${priorText}\n\n` : '';
   return `المهمة: ${session.task_text}

@@ -16,6 +16,10 @@ const MEMBERS: Member[] = [
 
 const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
 
+/* قاعدة المصدر: ممنوع ادعاء قراءة لينك أو صورة أو ملف مش متأكد إنك فتحته.
+   جت بعد واقعة جولة ادّعى فيها أعضاء إنهم قرأوا بوست إنستجرام وهو ما اتفتحش أصلًا. */
+const SOURCE_HONESTY = `قاعدة المصدر (إلزامية): لو مش متأكد إنك فتحت اللينك أو الصورة أو الملف بنفسك، قول ده صريح من الأول ومتخمّنش. ممنوع تكتب محتوى أو أسماء أو أرقام أو تفاصيل كأنك قرأتها من مصدر ما شفتهوش. اللي جايبه من معرفتك العامة قول عليه صراحة «ده من معرفتي العامة، مش من اللينك»، ولو المرفق مش ظاهر قدامك قول «مش شايف المرفق». الاعتراف بالنقص أولى من معلومة مخترعة، ومحاولة تغطية الفجوة بتخمين أسوأ من قول «مش عارف».`;
+
 /* كود قصير للرسالة: ٦ حروف من أول المعرّف — يتكتب في البرومبت ويتقرأ في الواجهة */
 export function msgCode(id: string): string {
   /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
@@ -41,12 +45,16 @@ export type ReplyRef = { id: string; name: string; member?: string; text: string
   /** رسالة محمد اللي بعتها دلوقتي: هي مرجع الاقتباس المسموح لردود الأعضاء */ selfId?: string | null; selfText?: string };
 export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef;
   /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[];
+  /** v63: ids مرفقات الرسالة في session_attachments — تتسجّل في jobs.attachment_id */
+  attachmentIds?: string[];
   /** v63: فهرس خفيف بأحدث الجلسات التانية (عنوان + ملخص) — وعي عبر الجلسات */
   sessionIndex?: { title: string; summary: string }[];
   /** v63: جلسة سابقة محمد بيشاور عليها — رسايلها المختصرة */
-  linkedSession?: { title: string; lines: { name: string; text: string }[] } | null };
+  linkedSession?: { title: string; lines: { name: string; text: string }[] } | null;
+  /** v63: id الجلسة المربوطة صراحةً من واجهة «ربط جلسة سابقة» */
+  linkedId?: string | null };
 
-/** v63: بلوك الوعي عبر الجلسات — نفس بلوك lib/prompt.ts بالحرف */
+/** v63: بلوك الوعي عبر الجلسات — فهرس قصير، وتفاصيل الجلسة المربوطة لو موجودة */
 function crossSessionBlock(opts: PromptOpts): string {
   const idx = (opts.sessionIndex ?? []).filter((x) => x.title).slice(0, 6);
   const linked = opts.linkedSession;
@@ -251,8 +259,8 @@ export function routeAudience(memberKeys: string[], opts: { guidance?: string; t
 export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = strict
-    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
-    : ANTI_SYCOPHANCY;
+    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.\n${SOURCE_HONESTY}`
+    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`;
   const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
   const targets = opts.targets?.length ? `\nمحمد موجّه الكلام لـ: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على اللي طلبه منهم تحديدًا.` : '';
   const reply = opts.replyTo ? `\n${replyBlock(opts.replyTo)}` : '';
@@ -313,8 +321,8 @@ export const FINAL_SECTIONS = [
 export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = strict
-    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.`
-    : ANTI_SYCOPHANCY;
+    ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.\n${SOURCE_HONESTY}`
+    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`;
   const priorText = buildPriorBlock(prior);
   const priorPart = priorText ? `الآراء السابقة:\n${priorText}\n\n` : '';
   return `المهمة: ${session.task_text}
