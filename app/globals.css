@@ -2031,3 +2031,11 @@ body.cam-open { overflow: hidden; }
 .tg-fab::after{content:'';position:absolute;inset:-4px;border-radius:50%;background:transparent}
 .tg-fab svg{width:15px;height:15px}
 .tg-fab .n{top:-5px;inset-inline-end:-5px}
+
+/* ===== v64.5: زر ↓ فوق زر المايك/الإرسال الذهبي (right:16px) — محمد قبل التراكب مع عمود الأفاتار ===== */
+.tg-fab{
+  left:auto;
+  right:16px;
+  bottom:calc(92px + env(safe-area-inset-bottom));
+  width:36px;height:36px;
+}
