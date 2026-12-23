@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Login } from '@/components/Login';
 import { NewSessionSheet } from '@/components/NewSessionSheet';
+import { UnifiedComposer } from '@/components/UnifiedComposer';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { PushToggle } from '@/components/PushToggle';
@@ -48,6 +49,8 @@ export default function Page() {
   const [drawer, setDrawer] = useState(false);
   const [privOpen, setPrivOpen] = useState(false);
   const [task, setTask] = useState('');
+  /* v59: المستهدف اللي هيتبني عليه الجلسة — فاضي = المجلس كله */
+  const [memberKeys, setMemberKeys] = useState<string[]>([]);
   const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
   const [q, setQ] = useState('');
   const [netOffline, setNetOffline] = useState(false);
@@ -71,7 +74,7 @@ export default function Page() {
       const st = peekShare();
       if (st) setTask((cur) => (cur.trim() ? cur : st.text));
       cleanShareParams();
-      window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.composer-in')?.focus(), 250);
+      window.setTimeout(() => document.getElementById('composer-in')?.focus(), 250);
       return;
     }
 
@@ -221,17 +224,19 @@ export default function Page() {
     });
   }, [shown, activeFolder, q]);
 
-  async function startQuick() {
-    const text = task.trim();
+  async function startQuick(explicit?: string) {
+    const text = (explicit ?? task).trim();
     if (!text) {
-      const el = document.querySelector<HTMLTextAreaElement>('.composer-in');
-      el?.focus();
+      document.getElementById('composer-in')?.focus();
       say('اكتب طلبك الأول.', 'err');
       return;
     }
     if (busy) return;
     setTask('');
-    await addSession({ folder_id: activeFolder, title: '', task_text: text, rounds: 2, member_keys: MEMBERS.map((m) => m.key) });
+    await addSession({
+      folder_id: activeFolder, title: '', task_text: text, rounds: 2,
+      member_keys: memberKeys.length ? memberKeys : MEMBERS.map((m) => m.key)
+    });
   }
 
   async function signOut() {
@@ -347,23 +352,33 @@ export default function Page() {
           <h2>بماذا نبدأ؟</h2>
           <p>اكتب طلبك مرة واحدة، والمجلس يوزّعه على الأعضاء ويجمع الحسم.</p>
           <div className="composer">
-            <textarea className="composer-in" rows={3} value={task} placeholder="اكتب طلبك هنا…"
-                      onChange={(e) => setTask(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void startQuick(); }} />
-            <div className="composer-bar">
-              <button className="btn small ghost" onClick={() => setNewOpen(true)}>خيارات الجلسة</button>
-              <span style={{ flex: 1 }} />
-              <button className="btn primary" onClick={() => void startQuick()}>
-                ابدأ الجلسة
-              </button>
-            </div>
+            <UnifiedComposer
+              variant="home"
+              inputId="composer-in"
+              value={task}
+              onChange={setTask}
+              onSubmit={(text) => startQuick(text)}
+              placeholder="اكتب طلبك هنا…"
+              busy={busy}
+              offline={offlineMode}
+              sendLabel="ابدأ الجلسة"
+              autoMention
+              members={MEMBERS.map((m) => ({ key: m.key, name: m.name, ar: m.ar, color: m.color }))}
+              targets={memberKeys}
+              onTargets={setMemberKeys}
+              minTargets={2}
+              onSettings={() => setNewOpen(true)}
+              settingsLabel="شيت إعدادات الجلسة"
+            />
           </div>
           <PushToggle compact hideWhenOn />
           <div className="nc-members">
-            {MEMBERS.map((m) => (
+            {(memberKeys.length ? MEMBERS.filter((m) => memberKeys.includes(m.key)) : MEMBERS).map((m) => (
               <span key={m.key} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span>
             ))}
-            <span className="hint" style={{ margin: 0 }}>٥ أعضاء · جولتان</span>
+            <span className="hint" style={{ margin: 0 }}>
+              {memberKeys.length ? `${['٠', '١', '٢', '٣', '٤', '٥'][memberKeys.length] ?? memberKeys.length} أعضاء · جولتان` : '٥ أعضاء · جولتان'}
+            </span>
           </div>
         </section>
 

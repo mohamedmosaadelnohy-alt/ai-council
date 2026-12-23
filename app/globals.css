@@ -1594,3 +1594,115 @@ main.chatmode .tg-composer{margin-top:auto}
 
 /* (٣) بادجات الأدوار (المنسق/محلل/ناقد/أفكار/منطق): كانت ٣.٢–٣.٥:١ في الفاتح */
 [data-theme="warm"] .tg-tag{color:#5B5044;border-color:rgba(60,40,20,.3)}
+
+/* ================= v59: شريط الإدخال الموحّد (UnifiedComposer) ================= */
+/* بلوك مستقل في آخر الملف — مفيش أي تعديل على بلوكات v56/v57/v58.
+   الترتيب من اليمين للشمال: [ زر الإرسال الدائري ] [ الكبسولة: 📎 + النص ] [ ☰ ]
+   المكوّن واحد في شاشة البدء والشات، والفرق بس في الغلاف اللي حواليه. */
+
+.uc{position:relative;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:6px}
+
+.uc-row{display:flex;align-items:flex-end;gap:6px;min-width:0}
+
+/* (١) زر الإرسال: دايرة بارزة على أقصى اليمين */
+.uc-send{width:40px;height:40px;flex:0 0 auto;border-radius:50%;
+  border:1px solid rgba(226,181,103,.6);background:linear-gradient(160deg,#f2cd88,#d9a24e);
+  color:#1a1206;cursor:pointer;display:grid;place-items:center;font-size:15px;line-height:1;
+  box-shadow:0 8px 18px -12px rgba(212,175,55,.95);padding:0}
+.uc-send:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+.uc-send .spin{border-color:rgba(26,18,6,.25);border-top-color:#1a1206}
+.uc-plane{display:block;line-height:1;transform:translateX(-1px)}
+[data-theme="warm"] .uc-send{border-color:rgba(169,118,42,.55)}
+
+/* (٢) الكبسولة: 📎 + خانة نص مرنة (٤ سطور ثم سكرول داخلي) */
+.uc-cap{flex:1 1 auto;min-width:0;display:flex;align-items:flex-end;gap:2px;
+  background:var(--panel2);border:1px solid var(--line);border-radius:22px;padding:2px}
+.uc-cap:focus-within{border-color:color-mix(in srgb,var(--gold) 42%,var(--line))}
+
+.uc-attwrap{position:relative;flex:0 0 auto;display:flex}
+.uc-att{width:32px;height:32px;border-radius:50%;border:0;background:transparent;color:var(--muted);
+  display:grid;place-items:center;cursor:pointer;flex:0 0 auto;padding:0}
+.uc-att:hover,.uc-att[aria-expanded="true"]{color:var(--gold)}
+
+.uc-in{flex:1 1 0%;min-width:0;width:auto;resize:none;border:0;background:transparent;color:var(--text);
+  font-family:inherit;font-size:13.5px;line-height:1.5;padding:8px 2px;min-height:36px;
+  display:block;overflow-y:hidden}
+.uc-in::placeholder{color:var(--faint)}
+.uc-in:focus{outline:none}
+[data-theme="warm"] .uc-in{color:var(--text)}
+
+/* (٣) ☰ أدوات المجلس على أقصى الشمال */
+.uc-toolswrap{position:relative;flex:0 0 auto;display:flex}
+.uc-menu-btn{width:36px;height:36px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);
+  color:var(--muted);display:grid;place-items:center;cursor:pointer;flex:0 0 auto;padding:0}
+.uc-menu-btn:hover,.uc-menu-btn[aria-expanded="true"]{color:var(--gold);
+  border-color:color-mix(in srgb,var(--gold) 42%,var(--line2))}
+
+/* معاينة المرفقات فوق الخانة */
+.uc-prev{display:flex;gap:6px;overflow-x:auto;padding:1px 1px 0;scrollbar-width:none}
+.uc-prev::-webkit-scrollbar{display:none}
+.uc-thumb{position:relative;flex:0 0 auto;width:54px;height:54px;border-radius:12px;overflow:hidden;
+  border:1px solid var(--line2);background:var(--panel3);display:grid;place-items:center}
+.uc-thumb img,.uc-thumb video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.uc-thumb.file{width:auto;min-width:54px;max-width:148px;height:54px;padding:6px 7px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.uc-fic{color:var(--muted);display:grid;place-items:center;line-height:1}
+.uc-thumb:not(.file) .uc-fname{display:none}
+.uc-fname{font-size:9px;line-height:1.35;color:var(--muted);max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uc-fsize{font-size:8.5px;line-height:1.2;color:var(--faint)}
+.uc-x{position:absolute;top:2px;inset-inline-end:2px;width:18px;height:18px;border-radius:50%;border:0;
+  background:rgba(10,13,18,.82);color:#fff;font-size:12px;line-height:1;display:grid;place-items:center;
+  cursor:pointer;padding:0}
+[data-theme="warm"] .uc-x{background:rgba(31,26,23,.82)}
+
+/* تنبيه صغير (مرفق لوحده / المرفقات في v60) */
+.uc-hint{font-size:10.5px;line-height:1.5;color:var(--warn);padding:0 4px}
+
+/* @اسم */
+.uc-ac{display:flex;flex-wrap:wrap;gap:6px;padding:1px}
+.uc-ac button{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:9px;
+  border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:inherit;font-size:11px;cursor:pointer}
+
+/* القوائم السريعة: 📎 و ☰ */
+.uc-scrim{position:fixed;inset:0;z-index:70;background:transparent}
+.uc-pop{position:absolute;bottom:calc(100% + 8px);z-index:71;
+  min-width:196px;max-width:min(282px,calc(100vw - 24px));
+  background:var(--panel3);border:1px solid var(--line2);border-radius:14px;padding:6px;
+  box-shadow:0 20px 44px -20px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:2px}
+.uc-pop-att{inset-inline-start:0}
+.uc-pop-tools{inset-inline-end:0}
+.uc-pop>button{display:flex;align-items:center;gap:8px;width:100%;text-align:start;background:none;border:0;
+  color:var(--text);font:inherit;font-size:12.5px;padding:9px 10px;border-radius:10px;cursor:pointer}
+.uc-pop>button:hover{background:var(--goldbg)}
+
+.uc-tblock{padding:6px 6px 4px;border-top:1px solid var(--line);margin-top:4px}
+.uc-lbl{font-size:10px;color:var(--faint);display:block;margin-bottom:6px}
+.uc-tchips{display:flex;flex-wrap:wrap;gap:5px}
+.uc-tchips button{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:999px;
+  border:1px solid var(--line2);background:var(--panel2);color:var(--muted);font:inherit;font-size:10.5px;cursor:pointer}
+.uc-tchips button.on{color:var(--mc,var(--gold));
+  border-color:color-mix(in srgb,var(--mc,var(--gold)) 45%,transparent);
+  background:color-mix(in srgb,var(--mc,var(--gold)) 14%,transparent)}
+
+/* ٣٦٠px مع data-zoom="lg": نصغر الأزرار درجة عشان الكبسولة تفضل واسعة بلا أي تمدد أفقي */
+html[data-zoom="lg"] .uc-send{width:36px;height:36px;font-size:14px}
+html[data-zoom="lg"] .uc-menu-btn{width:33px;height:33px;border-radius:11px}
+html[data-zoom="lg"] .uc-att{width:29px;height:29px}
+html[data-zoom="lg"] .uc-in{font-size:12.5px}
+html[data-zoom="sm"] .uc-in{font-size:14px}
+
+/* على شاشة البدء الكبسولة جوه كارت «بماذا نبدأ؟» — نفس المقاسات بلا أي إطار زيادة */
+.uc-home{width:100%}
+
+/* الشات: الغلاف .tg-composer هو اللي شايل التثبيت زي ما هو — إحنا بس بنشيل الحشو الزيادة */
+.uc-chat .uc-in{font-size:13px}
+
+/* (v59) أيقونات SVG جوه قوائم ☰ و 📎 — مفيش إيموجي عشان تبان على كل الأجهزة */
+.uc-ic{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--gold);opacity:.92}
+
+/* مقاس الملف بالاتجاه اللاتيني عشان «19 KB» ما تتقلبش في RTL */
+.uc-fsize{direction:ltr;unicode-bidi:isolate}
+
+/* سطر «٥ أعضاء · جولتان» تحت الكبسولة في شاشة البدء: سطر واحد، ما يتقصّش */
+.nc-members .hint{white-space:nowrap}

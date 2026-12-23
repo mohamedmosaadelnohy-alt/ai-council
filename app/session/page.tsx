@@ -1050,7 +1050,8 @@ export default function SessionPage() {
                           await load(session.id);
                           return res;
                         }}
-                        onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }} />
+                        onFinal={() => { setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}
+                        onSettings={() => setChatSheet(true)} />
         ) : (
         <>
         {offlineMode && (

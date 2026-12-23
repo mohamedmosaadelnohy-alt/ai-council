@@ -6,6 +6,7 @@
    - السحب للرد: translate3d على الـDOM بس، من غير أي setState أثناء الحركة. */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
+import { UnifiedComposer } from '@/components/UnifiedComposer';
 import { memberByKey, MEMBERS } from '@/lib/types';
 import { plainText, plainLines, cut, pickQuote } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
@@ -171,12 +172,10 @@ function Ticks({ state }: { state: TickState }) {
   );
 }
 
-const COARSE = () => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return true; } };
-
 const SWIPE_MAX = 56;      // عتبة التفعيل بالبكسل
 const SWIPE_DEAD = 8;      // أقل حركة قبل ما نقرر الاتجاه
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, busy, offline }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, busy, offline }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -186,6 +185,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   onSend: (text: string, targets: string[] | undefined, reply: ReplyPayload | null) => Promise<void> | void;
   onUndo?: (roundId: string | null) => Promise<'ok' | 'answered' | 'none'>;
   onFinal: () => void;
+  /** v59: يفتح شيت إعدادات الجلسة من قائمة ☰ في الشريط الموحّد */
+  onSettings?: () => void;
   busy: boolean;
   offline: boolean;
 }) {
@@ -250,7 +251,15 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
   const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
   const typing = memberKeys.filter((k) => live[k] === 'typing');
-  const targets = useMemo(() => mentionedKeys(draft, memberKeys), [draft, memberKeys]);
+  /* v59: المستهدف بيتحدد بطريقتين — @اسم في النص، أو اختيار صريح من قائمة ☰.
+     الاتنين بيتجمّعوا في نفس المصفوفة `targets` اللي كانت موجودة، فمنطق التوجيه ما اتغيّرش. */
+  const [picked, setPicked] = useState<string[]>([]);
+  const mentioned = useMemo(() => mentionedKeys(draft, memberKeys), [draft, memberKeys]);
+  const targets = useMemo(() => {
+    const out = [...mentioned];
+    for (const k of picked) if (!out.includes(k)) out.push(k);
+    return out;
+  }, [mentioned, picked]);
   const acMatch = /@([^@]*)$/.exec(stripIso(draft));
   const acList = useMemo(() => {
     if (!acMatch) return [];
@@ -442,7 +451,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       id: 'me-' + Date.now(), roundId, text, at: new Date().toISOString(),
       quote: quotedName, quoteId: ref?.id ?? null, quoteText: quotedText, targets: to
     };
-    setDraft(''); setReplyTo(null); setNote('');
+    setDraft(''); setReplyTo(null); setPicked([]); setNote('');
     if (boxRef.current) { boxRef.current.style.height = 'auto'; }
     persist([...sent, entry]);
     const saved = await store2.addChat(sessionId, {
@@ -486,13 +495,6 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   function pick(m: { name: string }) {
     setDraft((d) => stripIso(d).replace(/@([^@]*)$/, '\u2066@' + m.name + '\u2069 '));
     boxRef.current?.focus();
-  }
-
-  function grow(el: HTMLTextAreaElement) {
-    el.style.height = 'auto';
-    const line = 20;
-    el.style.height = Math.min(el.scrollHeight, line * 5 + 14) + 'px';
-    el.style.overflowY = el.scrollHeight > line * 5 + 14 ? 'auto' : 'hidden';
   }
 
   const menuTarget = menu ? (menu.mine ? (sent.find((x) => x.id === menu.id) ?? null) : (ordered.find((x) => x.id === menu.id) ?? null)) : null;
@@ -645,6 +647,26 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       )}
 
       <div className="tg-composer">
+        <UnifiedComposer
+          variant="chat"
+          value={draft}
+          onChange={(v) => setDraft(isoAt(v))}
+          onSubmit={() => send()}
+          placeholder="إلى كل الأعضاء — اكتب @اسم..."
+          busy={busy}
+          offline={offline}
+          sendOnEnter
+          inputRef={boxRef}
+          members={memberKeys.map((k) => {
+            const m = memberByKey(k);
+            return { key: k, name: m?.name ?? k, ar: m?.ar, color: m?.color };
+          })}
+          targets={picked}
+          onTargets={setPicked}
+          onFinal={onFinal}
+          onSettings={onSettings}
+          settingsLabel="شيت إعدادات الجلسة"
+          top={<>
         {replyTo && (
           <div className="tg-qbar">
             <div className="tg-qbar-t">
@@ -696,29 +718,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             <span className="tg-typing-b" aria-hidden><i /><i /><i /></span>
           </div>
         )}
-        <div className="tg-crow">
-          <textarea ref={boxRef} className="tg-input" rows={1} value={draft}
-                    spellCheck={false} autoCorrect="off" autoCapitalize="off"
-                    enterKeyHint="enter"
-                    placeholder="إلى كل الأعضاء — اكتب @اسم..."
-                    onChange={(e) => { setDraft(isoAt(e.target.value)); grow(e.target); }}
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Enter') return;
-                      if (COARSE()) return; // على اللمس: Enter سطر جديد دائمًا
-                      if (e.shiftKey) return;
-                      e.preventDefault();
-                      void send();
-                    }} />
-          <button className="tg-send" aria-label="إرسال" disabled={!draft.trim() || busy || offline} onClick={() => void send()}>
-            {busy ? <span className="spin" /> : '➤'}
-          </button>
-          <button className="tg-crown" aria-label="حسم الرئيس" onClick={onFinal} title="حسم الرئيس">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
-                 strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-1.6 10.2H4.6L3 8z" /><path d="M4.6 18.2h14.8" />
-            </svg>
-          </button>
-        </div>
+        </>} />
       </div>
     </div>
   );
