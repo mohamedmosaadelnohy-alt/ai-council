@@ -1,7 +1,36 @@
-/* نسخة الفنكشن من بناء البرومبتات — لازم تطابق lib/prompt.ts حرفيًا.
-   اختبار test/actions.mjs بيقارن مخرجات الاتنين على نفس البيانات. */
+/* بناء البرومبتات — منطق نقي بلا اعتماد على Supabase، مشترك بين الواجهة والفنكشن.
+   أي تعديل هنا لازم يتطابق مع supabase/functions/push/prompts.ts (فيه اختبار بيقارن الاتنين). */
+/* نسخة الفنكشن: كل حاجة من سطر ANTI_SYCOPHANCY لآخر الملف نسخة حرفية من lib/prompt.ts.
+   الفرق الوحيد المسموح: lib/prompt.ts بتستورد Msg وSessionRow وMEMBERS من lib/types2.ts
+   وlib/types.ts، وهنا متعرّفة محليًا لأن الفنكشن مش بتستورد من مجلد التطبيق. */
+export type Msg = { member_key: string; content: string; round_id?: string | null };
+export type SessionRow = { task_text: string; member_keys: string[] };
+export type Member = { key: string; name: string; ar: string };
+const MEMBERS: Member[] = [
+  { key: 'instinct', name: 'Instinct', ar: 'إنستنكت' },
+  { key: 'gemini',   name: 'Gemini Pro', ar: 'جيميناي برو' },
+  { key: 'chatgpt',  name: 'ChatGPT', ar: 'شات جي بي تي' },
+  { key: 'claude',   name: 'Claude', ar: 'كلود' },
+  { key: 'deepseek', name: 'DeepSeek', ar: 'ديب سيك' }
+];
+
+const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
+
+/* كود قصير للرسالة: ٦ حروف من أول المعرّف — يتكتب في البرومبت ويتقرأ في الواجهة */
+export function msgCode(id: string): string {
+  /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
+  const s = String(id ?? '');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36).padStart(6, '0').slice(0, 6);
+}
+
+/* الآراء السابقة تُختصر: مقتطف 500 حرف، والكتلة كلها تحت 4000 حرف */
+const PRIOR_EXCERPT_FULL = 500;
+const PRIOR_EXCERPT_TIGHT = 300;
+const PRIOR_BUDGET = 4000;
+
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
-export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags };
 export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string;
   /** الرسالة اللي اترد عليها */ quoteName?: string; quoteText?: string;
   /** مين معمول له منشن في الرسالة */ targets?: string[] };
@@ -9,20 +38,6 @@ export type ChatLine = { at: string; name: string; text: string; mine?: boolean;
 export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
 export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef;
   /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[] };
-
-export type Msg = { member_key: string; content: string; round_id?: string | null };
-export type SessionLike = { task_text: string; member_keys: string[] };
-
-const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخدم أو ميله لعضو معين هو فرضية للاختبار، لا أمر بالموافقة. ممنوع التراجع عن رأيك إلا بدليل منطقي أقوى. اذكر بوضوح ما تعارضه ولماذا، ولا تجامل.`;
-
-/* حدّ حجم رد الجولة الأولى: يقلّل التوكنز وزمن الرد واستهلاك الحصة المجانية */
-const ROUND0_LENGTH_LINE = `حجم الرد: من 200 إلى 300 كلمة كحد أقصى. ابدأ بالقرار المباشر، ثم الأرقام أو الدليل الذي يسنده، ثم أكبر خطر على المشروع. بلا حشو ولا مقدمة.`;
-
-/* الآراء السابقة تُختصر: مقتطف 500 حرف، والكتلة كلها تحت 4000 حرف */
-const PRIOR_EXCERPT_FULL = 500;
-const PRIOR_EXCERPT_TIGHT = 300;
-const PRIOR_BUDGET = 4000;
-
 
 function shortenAnswer(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -62,14 +77,6 @@ export function buildPriorBlock(prior: Msg[]): string {
     text = renderPrior(groups, PRIOR_EXCERPT_TIGHT);
   }
   return text;
-}
-
-export function msgCode(id: string): string {
-  /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
-  const s = String(id ?? '');
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0).toString(36).padStart(6, '0').slice(0, 6);
 }
 
 /* ---------- وضع الجروب: أسلوب الشات الطبيعي + وعي بالهوية والتوجيه ---------- */
@@ -139,7 +146,32 @@ function identityBlock(opts: PromptOpts): string {
   return out.join('\n');
 }
 
-export function buildPrompt(session: SessionLike, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
+
+/** مين المفروض ياخد دور في الجولة دي — دالة نقية عشان تتختبر لوحدها.
+    الأساس: صاحب الرسالة المقتبسة (أو الممنشن)، وأي عضو اتذكر بالاسم جوه رسالة محمد أو
+    جوه الرسالة المقتبسة بياخد دور تعقيب واحد (يصحح لو حاجة نسبتله). غير كده الجروب كله. */
+export function routeAudience(memberKeys: string[], opts: { guidance?: string; targets?: string[]; replyTo?: ReplyRef | null }): string[] {
+  const text = `${opts.guidance ?? ''} ${opts.replyTo?.text ?? ''}`;
+  /* المقارنة بتتجاهل المسافات عشان «ديب سيك» و«ديبسيك» يتحسبوا نفس الاسم */
+  const flat = text.replace(/\s+/g, '');
+  const named = memberKeys.filter((k) => {
+    if (k === opts.replyTo?.member) return false;
+    const m = MEMBERS.find((x) => x.key === k);
+    if (!m) return false;
+    return text.includes(m.name) || (!!m.ar && (text.includes(m.ar) || flat.includes(m.ar.replace(/\s+/g, ''))));
+  });
+  const reply = opts.replyTo;
+  let out: string[];
+  if (reply?.member) out = [reply.member, ...named];
+  else if (opts.targets?.length) out = [...opts.targets];
+  else if (reply) out = [...memberKeys];
+  else if (named.length) out = named;
+  else out = [...memberKeys];
+  out = [...new Set(out.filter((k) => memberKeys.includes(k)))];
+  return out.length ? out : [...memberKeys];
+}
+
+export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.`
@@ -193,7 +225,15 @@ ${priorText}
 ${CHAT_STYLE}`;
 }
 
-export function buildFinalPrompt(session: SessionLike, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
+
+export const FINAL_SECTIONS = [
+  '1. القرار النهائي المعتمد (بناءً على توجيه الرئيس)',
+  '2. نقاط الاتفاق وأصل الخلاف الذي تم حسمه',
+  '3. خطة تنفيذية عملية للأيام القادمة (خطوات مرتبة تناسب أجهزتي ووقتي)',
+  '4. مؤشر اختبار واضح بعد ٧ أيام أعرف بيه أكمّل ولا أغيّر المسار'
+];
+
+export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.`
@@ -214,4 +254,3 @@ ${FINAL_SECTIONS.join('\n')}
 
 استخدم من ٣ إلى ٦ رموز تعبيرية فقط، رمزًا واحدًا في بداية كل عنوان. لا تتجاوز ٣٠٠ كلمة، ولا مقدمات ولا خاتمة.`;
 }
-
