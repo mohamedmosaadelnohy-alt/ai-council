@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MemberLogo } from '@/components/MemberLogo';
 import { memberByKey, MEMBERS } from '@/lib/types';
 import { plainText, plainLines, cut } from '@/lib/views';
-import { msgCode } from '@/lib/prompt';
+import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
 import type { Job, Msg } from '@/lib/types2';
 
@@ -330,7 +330,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     if (!text || busy || offline) return;
     const roundId = null; // الجولة الحقيقية بتيجي من السيرفر بعد الإرسال
     const ref = replyTo;
-    const scopeNow: 'member' | 'council' = ref?.member ? scope : 'council';
+    /* خطاب جمع واضح في رسالتي (أنتوا/أنتم/كلكم/يا جماعة/يا شباب/رأيكم/مالكم) = الرسالة للمجلس كله
+       حتى لو ساحب رسالة عضو معين — نفس قاعدة التوجيه في lib/prompt.ts. */
+    const plural = !!ref?.member && isPluralAddress(text);
+    const scopeNow: 'member' | 'council' = ref?.member ? (scope === 'council' || plural ? 'council' : 'member') : 'council';
     const to = ref && scopeNow === 'member' && ref.member ? [ref.member] : (targets.length ? targets : undefined);
     const quotedName = ref ? (ref.member ? (memberByKey(ref.member)?.name ?? ref.name) : 'محمد') : null;
     const quotedText = ref ? cut(ref.text, 90) : null;

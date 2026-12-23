@@ -132,9 +132,11 @@ function identityBlock(opts: PromptOpts): string {
   const r = opts.replyTo;
   const t = opts.targets ?? [];
   if (r) {
-    out.push(r.member === self.key
-      ? 'محمد بيرد على رسالتك إنت — إنت الأساسي في الرد.'
-      : `محمد بيرد على رسالة ${r.name} — إنت مش صاحب الرسالة دي. القاعدة: SKIP إلا لو فيه سبب من الأسباب اللي تحت.`);
+    out.push(r.scope === 'council'
+      ? `محمد بيرد على رسالة ${r.name} والكلام للمجلس كله — كل الأعضاء يردّوا ويبنوا على المقتبس.`
+      : r.member === self.key
+        ? 'محمد بيرد على رسالتك إنت — إنت الأساسي في الرد.'
+        : `محمد بيرد على رسالة ${r.name} — إنت مش صاحب الرسالة دي. القاعدة: SKIP إلا لو فيه سبب من الأسباب اللي تحت.`);
   }
   if (t.length) {
     out.push(t.includes(self.key)
@@ -146,6 +148,17 @@ function identityBlock(opts: PromptOpts): string {
   return out.join('\n');
 }
 
+
+/* خطاب الجمع: «أنتوا/أنتم/كلكم/يا جماعة/يا شباب/رأيكم/مالكم» — رسالة محمد تبقى للمجلس كله
+   حتى لو ساحب رسالة عضو معين ورد عليها. التشكيل والتطويل وأشكال الألف والياء بتتطبّع قبل المقارنة. */
+const PLURAL_ADDRESS = /(?:^|[^\u0621-\u064A])(انتوا|انتم|كلكم|يا\s*جماعة|يا\s*شباب|رايكم|مالكم)(?![\u0621-\u064A])/;
+export function isPluralAddress(text?: string | null): boolean {
+  const t = String(text ?? '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي');
+  return PLURAL_ADDRESS.test(t);
+}
 
 /** مين المفروض ياخد دور في الجولة دي — دالة نقية عشان تتختبر لوحدها.
     الأساس: صاحب الرسالة المقتبسة (أو الممنشن)، وأي عضو اتذكر بالاسم جوه رسالة محمد أو
@@ -161,8 +174,11 @@ export function routeAudience(memberKeys: string[], opts: { guidance?: string; t
     return text.includes(m.name) || (!!m.ar && (text.includes(m.ar) || flat.includes(m.ar.replace(/\s+/g, ''))));
   });
   const reply = opts.replyTo;
+  /* صاحب الاقتباس لوحده يرد فقط لو الكبسولة على «العضو ده» ومفيش خطاب جمع في رسالة محمد.
+     «+ المجلس» أو خطاب جمع واضح = المجلس كله يبني على المقتبس. */
+  const memberOnly = !!reply?.member && reply.scope !== 'council' && !isPluralAddress(opts.guidance);
   let out: string[];
-  if (reply?.member) out = [reply.member, ...named];
+  if (memberOnly && reply?.member) out = [reply.member, ...named];
   else if (opts.targets?.length) out = [...opts.targets];
   else if (reply) out = [...memberKeys];
   else if (named.length) out = named;

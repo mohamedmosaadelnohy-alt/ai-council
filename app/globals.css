@@ -1454,3 +1454,29 @@ button,a,[role="button"],input,select,textarea,label,summary,
 main.chatmode{overflow:visible;min-height:calc(100dvh - 64px);display:flex;flex-direction:column}
 main.chatmode .tg{flex:1;min-height:0;display:flex;flex-direction:column}
 main.chatmode .tg-composer{margin-top:auto}
+
+/* ===== دفعة v52: صندوق الاقتباس + فوتر الفقاعة + الهيدر + تاج المستهدف ===== */
+/* ١) صندوق الاقتباس: الاسم سطر مستقل فوق النص، النص لليمين، بلا برواز — خط ملون على اليمين فقط */
+.tg-q{display:block;width:100%;box-sizing:border-box;text-align:right;border:0;
+  border-inline-start:3px solid var(--qc);border-radius:8px;
+  background:color-mix(in srgb,var(--qc) 8%,rgba(0,0,0,.18));
+  padding:6px 9px;margin:2px 0 6px;font-family:inherit;font-size:11.5px;line-height:1.5;
+  color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}
+.tg-q b{display:block;text-align:right;color:var(--qc);font-size:11px;line-height:1.35;margin:0 0 4px}
+.tg-q span{display:block;text-align:right;color:var(--muted);line-height:1.5;margin:0}
+
+/* ٢) سطر «عرض المزيد» والوقت: طرف وطرف بمسافة واضحة */
+.tg-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}
+
+/* ٣أ) الهيدر: «٥ أعضاء» سطر تاني تحت عنوان الجلسة بخط أصغر */
+.chathead-t{flex-direction:column;align-items:stretch;gap:1px}
+.chathead-t b{line-height:1.3;max-width:100%}
+.chathead-n{align-self:flex-start;font-size:10px;line-height:1.2}
+
+/* ٣ب) تاج العضو المستهدف: بادج هادي بسهم ← جنب الوقت */
+.tg-to{display:inline-flex;align-items:center;gap:3px;max-width:50%;
+  color:var(--gold);font-size:9.5px;line-height:1.6;
+  background:color-mix(in srgb,var(--gold) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--gold) 30%,transparent);
+  border-radius:999px;padding:1px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg-to::before{content:'←';font-size:9px;opacity:.7;line-height:1}
