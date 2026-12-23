@@ -173,6 +173,13 @@ export function UnifiedComposer({
     if (camRecRef.current.timer) window.clearInterval(camRecRef.current.timer);
   }, []);
 
+  /* v64.1: نخفي هيدر الشات والشريط السفلي وقت فتح الكاميرا عشان تبقى ملء الشاشة */
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.classList.toggle('cam-open', cam.open);
+    return () => { document.body.classList.remove('cam-open'); };
+  }, [cam.open]);
+
   /* v64: منع الخروج المفاجئ — زر الرجوع والكاميرا مفتوحة يقفل الكاميرا بدل ما يخرج من الصفحة */
   useEffect(() => {
     if (!cam.open) return;

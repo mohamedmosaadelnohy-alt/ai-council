@@ -1978,3 +1978,7 @@ main.wrap:not(.chatmode){padding-top:10px}
 /* (٤) منع الخروج المفاجئ: ما نسمحش لسحب الحافة يرجع لصفحة تانية وهو بيسكرول في الشات */
 html,body{overscroll-behavior-x:none}
 main.chatmode,.tg-list{overscroll-behavior-y:contain}
+
+/* v64.1: الكاميرا ملء الشاشة فعلًا — نخفي الهيدر والشريط وقت فتحها (الشريط عنده stacking context أعلى) */
+body.cam-open .topbar, body.cam-open .chathead, body.cam-open .bottombar, body.cam-open .toast, body.cam-open .tg-fab { display: none !important; }
+body.cam-open .uc-camwrap { z-index: 400; }
