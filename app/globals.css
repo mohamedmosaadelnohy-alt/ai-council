@@ -2014,3 +2014,9 @@ body.cam-open { overflow: hidden; }
 }
 .tg-fab.on{opacity:1;transform:none;pointer-events:auto}
 .tg-fab.on:active{transform:scale(.94)}
+
+/* ===== v64.3: زر ↓ ما يتراكبش مع عمود الأفاتار (30px + gap) ولا مع الشريط العائم ===== */
+.tg-fab{
+  right:calc(52px + env(safe-area-inset-right, 0px));
+  bottom:calc(104px + env(safe-area-inset-bottom));
+}
