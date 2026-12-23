@@ -25,7 +25,8 @@ export type ChatLine = { at: string; name: string; text: string; mine?: boolean;
   /** الرسالة اللي اترد عليها */ quoteName?: string; quoteText?: string;
   /** مين معمول له منشن في الرسالة */ targets?: string[] };
 /** الرد على رسالة بعينها: العضو ده لوحده يرد، أو المجلس كله يبني على المقتبس */
-export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
+export type ReplyRef = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council';
+  /** رسالة محمد اللي بعتها دلوقتي: هي مرجع الاقتباس المسموح لردود الأعضاء */ selfId?: string | null; selfText?: string };
 export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; flags?: PromptFlags; targets?: string[]; chatLog?: ChatLine[]; replyTo?: ReplyRef;
   /** العضو اللي البرومبت ده بيتكتب له + زمايله في الجروب */ self?: { key: string; name: string }; peers?: { key: string; name: string }[] };
 
@@ -87,7 +88,7 @@ const CHAT_STYLE = `قواعد الجروب (اقرأها كلها قبل ما �
 - لو أي حد (محمد أو عضو تاني) ذكر اسمك، أو نسبلك كلام ما قلتهوش، أو قال عنك معلومة غلط → لازم تتدخل فورًا وتصحح بصراحة وبساطة، من غير لف ولا مجاملة.
 - لو محمد كلّم الجروب كله وسأل عضو معيّن بالاسم جوه جمله: العضو ده يرد، ومحدش يتقمص دوره أو يفتي مكانه.
 
-الاقتباس: لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص.`;
+الاقتباس: لو بترد على رسالة معينة، ابدأ ردك بسطر أول فيه كود الرسالة بالشكل ده بالظبط: ↩#abc123 — وبعدها ردك على طول. كود واحد بس، ولو ردك عام على الجروب ما تكتبش كود خالص. الاقتباس يكون لرسالة محمد بس: ممنوع تقتبس رسالتك إنت، وممنوع تقتبس الرسالة اللي محمد رد عليها.`;
 
 /** سطر واحد لكل رسالة في السجل: الكود + صاحبها + الاقتباس + المنشن + نصها */
 function renderChatLog(lines: ChatLine[], limit = 400): string {
@@ -103,9 +104,16 @@ function renderChatLog(lines: ChatLine[], limit = 400): string {
 /** سطر الرد على رسالة: الـid وصاحب الرسالة صريحين في البايلود */
 function replyBlock(r: ReplyRef): string {
   const who = r.scope === 'member' ? 'العضو صاحب الرسالة لوحده هو اللي يرد، والباقي ما يتدخلوش.' : 'كل الأعضاء يردّوا، وكل واحد يبني على المقتبس.';
+  /* الاقتباس بيرجع لرسالة محمد اللي بعتها دلوقتي (selfId)، مش للرسالة اللي هو رد عليها:
+     كده رد العضو ما يورثش الاقتباس اللي جوه رسالة محمد، وما يطلعش رد على نفسه. */
+  const shown = r.selfText ? ` (رسالة محمد: «${shortenAnswer(r.selfText, 140)}»)` : '';
+  const quote = r.selfId
+    ? `الاقتباس: اقتبس رسالة محمد نفسها — ابدأ ردك بـ ↩#${msgCode(r.selfId)}${shown}.`
+    : 'الاقتباس: ما تحطّش كود اقتباس خالص — ردك يبان تحت رسالة محمد على طول.';
   return `[reply_to_message_id: ${r.id}] [author: ${r.name}]
 محمد بيرد على رسالة ${r.name} دي: «${shortenAnswer(r.text, 400)}»
-${who} ابدأ ردك بـ ↩#${msgCode(r.id)} عشان يبان إنك بترد على ${r.name}.`;
+${who}
+${quote} ممنوع تقتبس رسالتك إنت أو الرسالة اللي محمد رد عليها.`;
 }
 
 /** مين إنت ومين اللي بيكلمك دلوقتي — بيتكتب لكل عضو على حدة */

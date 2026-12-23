@@ -101,7 +101,8 @@ function fromRow(r: store2.ChatRow): SentMsg {
 
 /** مرجع رسالة يتقتبس: رد على عضو، على رسالتي، أو على سؤال الجلسة */
 export type QuoteTarget = { id: string; name: string; member?: string; text: string; color: string };
-export type ReplyPayload = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council' };
+/* selfId/selfText = رسالة محمد اللي هو بعتها دلوقتي. الرد لازم يقتبسها هي، مش الرسالة اللي هو رد عليها. */
+export type ReplyPayload = { id: string; name: string; member?: string; text: string; scope: 'member' | 'council'; selfId?: string | null; selfText?: string };
 
 const COARSE = () => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return true; } };
 
@@ -219,6 +220,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     ];
     return items.sort((a, b) => (a.at < b.at ? -1 : 1));
   }, [ordered, sent]);
+
+  /** رسالة محمد الأخيرة قبل كل رسالة عضو — المرجع الوحيد المسموح لاقتباس ردود الأعضاء */
+  const meBefore = useMemo(() => {
+    const map: Record<string, QuoteTarget> = {};
+    let last: QuoteTarget = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' };
+    for (const it of timeline) {
+      if (it.kind === 'me') { last = { id: it.s.id, name: 'محمد', text: it.s.text, color: 'var(--gold)' }; continue; }
+      map[it.m.id] = last;
+    }
+    return map;
+  }, [timeline, taskText]);
 
   /** علامات القراءة: وصلها رد بعد وقتها؟ فيه مهمة شغالة عليها؟ */
   const ticksOf = (s: SentMsg) => {
@@ -369,7 +381,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       setNote('الرسالة محفوظة على الجهاز بس — مفيش اتصال بالسيرفر دلوقتي.');
     }
     const payload: ReplyPayload | null = ref
-      ? { id: ref.id, name: quotedName ?? 'محمد', member: ref.member, text: ref.text, scope: scopeNow }
+      ? { id: ref.id, name: quotedName ?? 'محمد', member: ref.member, text: ref.text, scope: scopeNow,
+          selfId: saved?.id ?? null, selfText: text }
       : null;
     try { await onSend(text, to, payload); } catch { /* الرسالة محفوظة بالفعل */ }
   }
@@ -461,8 +474,12 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           const isOpen = !!open[m.id];
           const l = live[m.member_key] ?? 'online';
           const parsed = splitQuote(m.content);
-          const quoted = parsed.code ? byCode[parsed.code] : null;
-          const body = parsed.code && quoted ? parsed.body : m.content;
+          /* قاعدة الاقتباس: رد العضو ممنوع يورث اقتباس جوّه رسالة محمد (فما يطلعش رد لنفسه).
+             الاقتباس المسموح هو رسالة محمد بس؛ لو الكود راجع لرسالة عضو (نفسه أو زميله)
+             بنعرض مكانه رسالة محمد اللي قبله، ولو الكود مش معروف مفيش شريط خالص. */
+          const raw = parsed.code ? byCode[parsed.code] : null;
+          const quoted = !parsed.code ? null : (raw && raw.mine ? raw : (raw ? (meBefore[m.id] ?? null) : null));
+          const body = parsed.code ? parsed.body : m.content;
           const lines = plainLines(body).split('\n').length;
           const long = lines > 15 || plainText(body).length > 900;
           const target: QuoteTarget = { id: m.id, name: mm?.name ?? m.member_key, member: m.member_key, text: plainText(body), color: mm?.color ?? 'var(--gold)' };
