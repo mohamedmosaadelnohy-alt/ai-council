@@ -20,6 +20,9 @@ const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخ
    جت بعد واقعة جولة ادّعى فيها أعضاء إنهم قرأوا بوست إنستجرام وهو ما اتفتحش أصلًا. */
 const SOURCE_HONESTY = `قاعدة المصدر (إلزامية): لو مش متأكد إنك فتحت اللينك أو الصورة أو الملف بنفسك، قول ده صريح من الأول ومتخمّنش. ممنوع تكتب محتوى أو أسماء أو أرقام أو تفاصيل كأنك قرأتها من مصدر ما شفتهوش. اللي جايبه من معرفتك العامة قول عليه صراحة «ده من معرفتي العامة، مش من اللينك»، ولو المرفق مش ظاهر قدامك قول «مش شايف المرفق». الاعتراف بالنقص أولى من معلومة مخترعة، ومحاولة تغطية الفجوة بتخمين أسوأ من قول «مش عارف».`;
 
+/* v64: Instinct يفتح اللينك الأول ويحكي اللي فيه، والباقي ما يخمّنوش */
+const LINK_FIRST = `قاعدة اللينكات (إلزامية): لو في رسالة محمد لينك، Instinct هو اللي يفتحه الأول ويقول اللي فيه (محتوى أو سكرين شوت) قبل أي حد تاني. باقي الأعضاء: متدّعوش إنكم فتحتوه — استنوا ملخص Instinct وابنوا عليه، ولو لسه ما فتحهوش قولوا «مستني ملخص Instinct». ولو الموقع مقفول بتسجيل دخول (زي إنستجرام أو فيسبوك)، Instinct يقول بصراحة «اللينك مقفول بتسجيل دخول» ويطلب سكرين شوت من محمد، ومحدش يخمّن محتواه.`;
+
 /* كود قصير للرسالة: ٦ حروف من أول المعرّف — يتكتب في البرومبت ويتقرأ في الواجهة */
 export function msgCode(id: string): string {
   /* كود ثابت من ٦ حروف لأي معرّف — يشتغل مع العربي ومع الـuuid بنفس الشكل */
@@ -37,6 +40,7 @@ const PRIOR_BUDGET = 4000;
 export type PromptFlags = { incognito?: boolean; neutral?: boolean };
 export type ChatMedia = { kind: 'audio' | 'image' | 'video' | 'file' | string; name?: string; duration?: number; transcript?: string; url?: string };
 export type ChatLine = { at: string; name: string; text: string; mine?: boolean; id?: string; member?: string;
+  /** v64: الرسالة اللي فتحت الجولة دي — مرفقها هو المرفق الحالي */ current?: boolean;
   /** الرسالة اللي اترد عليها */ quoteName?: string; quoteText?: string;
   /** مين معمول له منشن في الرسالة */ targets?: string[];
   /** v60: مرفقات الرسالة — التفريغ الصوتي والملفات بتدخل سياق الأعضاء هنا */ media?: ChatMedia[] };
@@ -90,7 +94,10 @@ function priorGroups(prior: Msg[]): Msg[][] {
 }
 
 function renderPrior(groups: Msg[][], limit: number): string {
-  return groups.map((g) => g.map((m) => `• ${m.member_key}: ${shortenAnswer(m.content, limit)}`).join('\n')).join('\n');
+  return groups.map((g) => g
+    .filter((m) => !/^(skip|تخطي)$/i.test(String(m.content ?? '').replace(/↩\s*#[\w-]+/g, ' ').replace(/[\s.,،;:!«»"'()]+/g, '')))
+    .map((m) => `• ${m.member_key}: ${shortenAnswer(m.content, limit)}`).join('\n'))
+    .filter(Boolean).join('\n');
 }
 
 export function buildPriorBlock(prior: Msg[]): string {
@@ -150,11 +157,17 @@ function renderMedia(l: ChatLine): string {
       const txt = m.transcript ? `«${String(m.transcript).slice(0, 2000)}»` : '(التفريغ مش متاح — استمع للملف)';
       out.push(`  🎙️ ملاحظة صوتية من محمد${dur}، تفريغها: ${txt}${link}`);
     } else if (m.kind === 'image') {
-      out.push(`  📷 صورة مرفقة${m.name ? ` (${m.name})` : ''}${link}`);
+      out.push(l.current
+        ? `  📷 الصورة المرفقة في الرسالة الحالية${m.name ? ` (${m.name})` : ''}${link} — دي الصورة اللي المفروض تتكلم عنها.`
+        : `  📷 [صورة سابقة]${m.name ? ` (${m.name})` : ''} — في سجل المحادثة، مش مرفقة معاك دلوقتي ومش هتشوفها؛ متوصفهاش ومتخمنش اللي فيها.`);
     } else if (m.kind === 'video') {
-      out.push(`  🎬 فيديو مرفق${m.duration ? ` (${mmss(m.duration)})` : ''}${link}`);
+      out.push(l.current
+        ? `  🎬 فيديو مرفق في الرسالة الحالية${m.duration ? ` (${mmss(m.duration)})` : ''}${link}`
+        : `  🎬 [فيديو سابق] — في سجل المحادثة، مش مرفق معاك دلوقتي.`);
     } else {
-      out.push(`  📎 ملف مرفق: ${m.name ?? 'ملف'}${link}`);
+      out.push(l.current
+        ? `  📎 ملف مرفق في الرسالة الحالية: ${m.name ?? 'ملف'}${link}`
+        : `  📎 [ملف سابق]: ${m.name ?? 'ملف'} — في سجل المحادثة، مش مرفق معاك دلوقتي.`);
     }
   }
   return '\n' + out.join('\n');
@@ -196,7 +209,10 @@ function identityBlock(opts: PromptOpts): string {
   const out = [
     `إنت ${self.name} — عضو في جروب «المجلس» على تليجرام.`,
     'محمد صاحب الجروب وهو اللي بيسأل ويناقش.',
-    peers.length ? `باقي الأعضاء صحابك في الجروب: ${peers.join('، ')}.` : ''
+    peers.length ? `باقي الأعضاء صحابك في الجروب: ${peers.join('، ')}.` : '',
+    self.key === 'instinct'
+      ? 'ودورك في اللينكات: إنت أول واحد يفتح أي لينك أو مرفق في رسالة محمد، وتقول اللي فيه بصراحة قبل الباقي.'
+      : 'ولو في لينك في الرسالة: Instinct اللي يفتحه الأول — استنى ملخصه ومتخمّنش محتواه.'
   ].filter(Boolean);
   const r = opts.replyTo;
   const t = opts.targets ?? [];
@@ -258,9 +274,14 @@ export function routeAudience(memberKeys: string[], opts: { guidance?: string; t
 
 export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
-  const rules = strict
+  /* v64: مرفق الرسالة الحالية — معرّفه الحقيقي هو اللي في jobs.attachment_id */
+  const attachBlock = opts.attachmentIds?.length
+    ? `\nمرفق الرسالة الحالية: ${opts.attachmentIds.length} ملف مربوط بالجولة دي. ده الملف الوحيد المسموح تتكلم عنه كإنك شفته؛ لو مش ظاهر عندك قول «مش شايف المرفق».`
+    : '';
+  const rules = (strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.\n${SOURCE_HONESTY}`
-    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`;
+    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`)
+    + `\n${LINK_FIRST}${attachBlock}`;
   const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
   const targets = opts.targets?.length ? `\nمحمد موجّه الكلام لـ: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على اللي طلبه منهم تحديدًا.` : '';
   const reply = opts.replyTo ? `\n${replyBlock(opts.replyTo)}` : '';
@@ -320,9 +341,10 @@ export const FINAL_SECTIONS = [
 
 export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
-  const rules = strict
+  const rules = (strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.\n${SOURCE_HONESTY}`
-    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`;
+    : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`)
+    + `\n${LINK_FIRST}`;
   const priorText = buildPriorBlock(prior);
   const priorPart = priorText ? `الآراء السابقة:\n${priorText}\n\n` : '';
   return `المهمة: ${session.task_text}

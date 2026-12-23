@@ -87,7 +87,34 @@ export async function getAttachments(id: string): Promise<Attachment[]> {
   try { await supabase.rpc('approve_due_attachments'); } catch { /* ignore */ }
   const { data, error } = await supabase.from('session_attachments').select('*').eq('session_id', id).order('created_at');
   if (error) throw error;
-  return data as Attachment[];
+  const rows = (data ?? []) as Attachment[];
+  /* v64: مرفقات رسايل الشات كانت بتتسجل في session_attachments، وبسبب CHECK قديم على
+     source/kind الإنserت كان بيفشل في صمت (العدّاد فضل ٠ على جلسات حقيقية). دلوقتي
+     بنقرا chat_messages.media كمان — فالصور القديمة اللي اتشاتت بتظهر من غير أي كتابة. */
+  const chatRows = await chatMediaAsAttachments(id, rows).catch(() => [] as Attachment[]);
+  return [...rows, ...chatRows];
+}
+
+/** صور/ملفات الشات في شكل مرفقات للقراءة فقط (id بيبدأ بـchat:) */
+async function chatMediaAsAttachments(sessionId: string, have: Attachment[]): Promise<Attachment[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.from('chat_messages')
+    .select('id,created_at,media').eq('session_id', sessionId).is('deleted_at', null).order('created_at');
+  const known = new Set(have.map((a) => a.storage_path).filter(Boolean) as string[]);
+  const out: Attachment[] = [];
+  for (const r of ((data ?? []) as { id: string; created_at: string; media: MediaItem[] | null }[])) {
+    for (const m of (r.media ?? [])) {
+      if (!m.path || known.has(m.path)) continue;
+      out.push({
+        id: `chat:${r.id}:${m.path}`, session_id: sessionId, kind: m.kind, source: 'chat',
+        title: m.name ?? 'مرفق من الشات', url: null, storage_path: m.path, mime_type: m.mime ?? null,
+        size_bytes: m.size ?? null, status: 'ready', instinct_transcript: m.transcript ?? null,
+        gemini_review: null, final_text: null, auto_approve_at: null, timer_paused: false,
+        approved_at: null, approved_by: null, cleaned_at: null, created_at: r.created_at
+      });
+    }
+  }
+  return out;
 }
 
 export async function getJobs(id: string): Promise<Job[]> {
@@ -221,11 +248,28 @@ export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
       targets: (r.targets ?? []).map((k) => memberByKey(k)?.name ?? k),
       media: (r.media ?? []).map((m) => ({ kind: m.kind, name: m.name, duration: m.duration, transcript: m.transcript, url: signed[m.path] }))
     })),
-    ...((ans ?? []) as { id: string; member_key: string; content: string; captured_at: string }[]).map((r) => ({
-      at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content, id: r.id, member: r.member_key
-    }))
-  ];
-  return lines.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-18);
+    ...((ans ?? []) as { id: string; member_key: string; content: string; captured_at: string }[])
+      .filter((r) => !isSkipText(r.content))
+      .map((r) => ({
+        at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content, id: r.id, member: r.member_key
+      }))
+  ].sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-18);
+  /* v64: آخر رسالة من محمد هي اللي فتحت الجولة دي — بنعلّمها عشان البرومبت يقول
+     بوضوح إن مرفقها هو «المرفق الحالي»، ولينكات الصور القديمة تتشال من سجل المحادثة. */
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (lines[i].mine) { lines[i] = { ...lines[i], current: true }; break; }
+  }
+  return lines;
+}
+
+/** رد SKIP مش بيتعرض ولا بيتحسب ولا بيتبعت عليه إشعار */
+export function isSkipText(raw?: string | null): boolean {
+  const t = String(raw ?? '')
+    .replace(/↩\s*#[\w-]+/g, ' ')
+    .replace(/[\s\u200f\u200e.,،;:!«»"'()]+/g, ' ')
+    .trim()
+    .toUpperCase();
+  return t === 'SKIP' || t === 'تخطي';
 }
 
 
@@ -249,19 +293,52 @@ export async function recentSessionIndex(excludeId: string, limit = 6): Promise<
   return ((data ?? []) as { title: string; task_text: string }[]).map((x) => ({ title: x.title, summary: flat(x.task_text) }));
 }
 
-/** الجلسة اللي محمد بيشاور عليها: صريحة بالـid، أو بالاسم/الموضوع اللي في كلامه */
+/** تطبيع عربي للمقارنة: همزات/تاء مربوطة/ألف مقصورة/تشكيل + مسافات */
+export function normAr(raw?: string | null): string {
+  return String(raw ?? '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/[\u00AB\u00BB"'\u201C\u201D.,\u060C;:!?()[\]{}]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** كلمات مفتاحية: من غير «ال» ومن غير كلمات الوقف */
+const STOP_WORDS = new Set(['في', 'من', 'على', 'عن', 'الى', 'الي', 'مع', 'هو', 'هي', 'ده', 'دي', 'دا', 'اللي', 'التي', 'الذي', 'كان', 'كانت', 'كل', 'بس', 'او', 'يا', 'لو', 'ما', 'لا', 'ان', 'انا', 'احنا', 'كنت', 'بتاع', 'بتاعت', 'ازاي', 'ايه']);
+export function keywordsOf(raw?: string | null): string[] {
+  return normAr(raw)
+    .split(' ')
+    .map((w) => w.replace(/^(ال)/, '').trim())
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
+/** كلمتين مفتاحيتين مشتركتين على الأقل = نفس الموضوع (مثال: مواقع + انستجرام) */
+export function sharesTopic(a?: string | null, b?: string | null, need = 2): boolean {
+  const A = new Set(keywordsOf(a));
+  if (!A.size) return false;
+  let hits = 0;
+  for (const w of new Set(keywordsOf(b))) if (A.has(w)) hits += 1;
+  return hits >= need;
+}
 export async function linkedSessionContext(
   session: SessionRow, guidance?: string, linkedId?: string | null
 ): Promise<{ title: string; lines: { name: string; text: string }[] } | null> {
-  const norm = (t: string) => (t || '').replace(/[\u00AB\u00BB"'\s]+/g, ' ').trim();
-  const said = norm(guidance ?? '');
+  const said = normAr(guidance ?? '');
   if (linkedId && linkedId !== session.id) {
     const picked = await sessionById(linkedId);
     if (picked) return { title: picked.title, lines: await sessionLines(picked.id) };
   }
   if (said.length >= 4) {
     const idx = await recentSessionIndex(session.id, 8);
-    const hit = idx.find((x) => x.title && said.includes(norm(x.title)));
+    /* v64: تطبيع عربي + تقاطع كلمتين مفتاحيتين بدل التطابق الحرفي */
+    const hit = idx.find((x) => {
+      const title = normAr(x.title);
+      if (title && said.includes(title)) return true;
+      return sharesTopic(guidance, `${x.title} ${x.summary}`);
+    });
     if (hit) {
       const found = await sessionByTitle(session.id, hit.title);
       if (found) return { title: found.title, lines: await sessionLines(found.id) };

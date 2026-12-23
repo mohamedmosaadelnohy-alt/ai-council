@@ -1938,3 +1938,43 @@ main.wrap:not(.chatmode){padding-top:10px}
 [data-theme="warm"] .uc-linknow{color:#7a5518;background:rgba(184,145,48,.16);border-color:rgba(169,118,42,.5)}
 .uc-unlink{flex:0 0 auto;background:none;border:0;color:var(--muted);font:inherit;font-size:10.5px;
   text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0;white-space:nowrap}
+
+/* ===== v64 ===== */
+/* (١) الكاميرا ملء الشاشة: ثابتة على كل الشاشة، الفيديو مالي، والزوم عليه touch-action:none */
+.uc-camwrap{padding:0;display:block;background:#000}
+.uc-cam{width:100%;height:100%;max-width:none;border:0;border-radius:0;background:#000;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.uc-camv{flex:1;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:cover;background:#000;touch-action:none;transform-origin:center center}
+.uc-cam-head{position:absolute;top:0;inset-inline:0;z-index:3;padding:calc(10px + env(safe-area-inset-top)) 12px 12px;
+  background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,0));color:#fff}
+.uc-camface{color:#fff;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+.uc-camx{background:rgba(0,0,0,.45);color:#fff;border-color:rgba(255,255,255,.35)}
+.uc-cam-bar{position:absolute;bottom:0;inset-inline:0;z-index:3;justify-content:center;
+  padding:14px 14px calc(18px + env(safe-area-inset-bottom));
+  background:linear-gradient(0deg,rgba(0,0,0,.78),rgba(0,0,0,0))}
+.uc-camk{color:#fff;border-color:rgba(255,255,255,.4);background:rgba(0,0,0,.42)}
+.uc-camk.on{color:#231a06;background:#F2D989;border-color:#F2D989}
+.uc-camrec{position:absolute;top:calc(54px + env(safe-area-inset-top));inset-inline:0;z-index:3;background:transparent;color:#fff}
+.uc-camerr{flex:1;display:grid;place-items:center;padding:26px 18px;background:#000;color:#ffb4ad}
+.uc-camzoom{position:absolute;bottom:calc(86px + env(safe-area-inset-bottom));inset-inline:0;z-index:3;
+  display:flex;align-items:center;justify-content:center;gap:10px;padding:0 22px;color:#fff;font-size:11px;
+  text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.uc-camzoom input[type=range]{flex:1;max-width:220px;accent-color:#F2D989}
+
+/* (٢) سدّ الفجوة تحت شريط الإدخال العايم: خلفية متصلة مع الشات، فما يبانش نص تحته */
+.tg-composer::after{content:'';position:absolute;inset-inline:-1px;top:100%;
+  height:calc(120px + env(safe-area-inset-bottom));background:var(--bg);pointer-events:none}
+.chatmode .tg-composer::after{height:calc(34px + env(safe-area-inset-bottom))}
+
+/* (٣) التوست: تحت الهيدر بدل تحت الشريط، وبتباين أعلى في الوضعين */
+.toast{top:calc(env(safe-area-inset-top,0px) + 56px);bottom:auto}
+.toast>div{font-weight:600;color:var(--text)}
+.toast>div.ok{background:#0F3D28;color:#D9FBEA;border-color:#2F8F63}
+.toast>div.err{background:#4A1512;color:#FFE4E0;border-color:#B4534B}
+[data-theme="warm"] .toast>div{background:#FFFFFF;color:#1F1A17;border-color:#C9BEA8;
+  box-shadow:0 12px 26px -14px rgba(31,26,23,.35)}
+[data-theme="warm"] .toast>div.ok{background:#E7F6EC;color:#14532D;border-color:#4F9B6A}
+[data-theme="warm"] .toast>div.err{background:#FDECEA;color:#7F1D1D;border-color:#D98A82}
+
+/* (٤) منع الخروج المفاجئ: ما نسمحش لسحب الحافة يرجع لصفحة تانية وهو بيسكرول في الشات */
+html,body{overscroll-behavior-x:none}
+main.chatmode,.tg-list{overscroll-behavior-y:contain}

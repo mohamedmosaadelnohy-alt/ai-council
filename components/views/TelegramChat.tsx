@@ -52,9 +52,13 @@ const time = (iso?: string | null) => {
 
 type Live = 'typing' | 'waiting' | 'offline' | 'online' | 'unknown';
 
-/** حالة العضو الحقيقية من آخر مهمة له — ولو مفيش بيانات خالص: «غير معروف» مش «متصل» */
-function liveOf(jobs: Job[], key: string): Live {
-  const mine = jobs.filter((j) => j.member_key === key);
+/** حالة العضو الحقيقية من آخر مهمة له — ولو مفيش بيانات خالص: «غير معروف» مش «متصل»
+    v64: بنحسب بس جوبات آخر جولة جارية (round_id بتاع أحدث جولة) — قبل كده جوب قديم
+    فاضل في المصفوفة كان بيلزق «يكتب الآن» على فقاعة قديمة. */
+function liveOf(jobs: Job[], key: string, roundId?: string | null): Live {
+  const mine = jobs
+    .filter((j) => j.member_key === key && (!roundId || j.round_id === roundId))
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   if (mine.length) {
     const last = mine[mine.length - 1];
     if (last.status === 'running') return 'typing';
@@ -380,26 +384,36 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
 
   useEffect(() => {
     const savePos = () => { try { localStorage.setItem(posKey, String(Math.round(window.scrollY))); } catch { /* ignore */ } };
-    const onScroll = () => {
+    /* v64: الحساب داخل requestAnimationFrame + hysteresis ثابت ٣٠٠px — الزر ما يرفّشش */
+    let raf = 0;
+    const NEAR = 300;
+    const compute = () => {
+      raf = 0;
       const y = window.scrollY;
       const rest = document.documentElement.scrollHeight - window.innerHeight - y;
+      savePos();
       const goingUp = y < lastY.current - 2;
       lastY.current = y;
-      savePos();
       if (goingUp && y > 8) {
-        setDownFab(true); setFabDir('up');
+        setFabDir('up'); setDownFab(true);
         if (upTimer.current) window.clearTimeout(upTimer.current);
-        upTimer.current = window.setTimeout(() => { setFabDir('down'); setDownFab(window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 250); }, 2000);
-      } else if (rest > 250) {
-        setDownFab(true); setFabDir('down');
+        upTimer.current = window.setTimeout(() => {
+          setFabDir('down');
+          setDownFab(window.scrollY + window.innerHeight < document.documentElement.scrollHeight - NEAR);
+        }, 2000);
+      } else if (rest > NEAR) {
+        if (upTimer.current) { window.clearTimeout(upTimer.current); upTimer.current = 0; }
+        setFabDir('down'); setDownFab(true);
       } else {
-        setDownFab(false); setNewCount(0);
+        if (upTimer.current) { window.clearTimeout(upTimer.current); upTimer.current = 0; }
+        setFabDir('down'); setDownFab(false); setNewCount(0);
       }
     };
+    const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(compute); };
     lastY.current = window.scrollY;
-    onScroll();
+    compute();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); if (upTimer.current) window.clearTimeout(upTimer.current); };
+    return () => { window.removeEventListener('scroll', onScroll); if (raf) window.cancelAnimationFrame(raf); if (upTimer.current) window.clearTimeout(upTimer.current); };
   }, [posKey]);
 
   /* عدّاد الرسايل الجديدة: بيتزوّد بس لو المستخدم طالع فوق */
@@ -424,8 +438,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     });
   }, [sent.length, posKey]);
 
-  const ordered = useMemo(() => [...msgs].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
-  const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k)])) as Record<string, Live>, [jobs, memberKeys]);
+  const ordered = useMemo(() => [...msgs]
+    .filter((m) => !store2.isSkipText(m.content))
+    .sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
+  /* v64: «يكتب الآن» لآخر جولة جارية بس */
+  const currentRoundId = useMemo(() => {
+    const withJobs = jobs.filter((j) => j.round_id);
+    if (!withJobs.length) return null;
+    return withJobs.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[withJobs.length - 1].round_id;
+  }, [jobs]);
+  const live = useMemo(() => Object.fromEntries(memberKeys.map((k) => [k, liveOf(jobs, k, currentRoundId)])) as Record<string, Live>, [jobs, memberKeys, currentRoundId]);
   const typing = memberKeys.filter((k) => live[k] === 'typing');
   /* v59: المستهدف بيتحدد بطريقتين — @اسم في النص، أو اختيار صريح من قائمة ☰.
      الاتنين بيتجمّعوا في نفس المصفوفة `targets` اللي كانت موجودة، فمنطق التوجيه ما اتغيّرش. */
@@ -674,7 +696,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     let mediaIds: string[] = [];
     if (uploaded.length) {
       try { mediaIds = await store2.registerChatMedia(sessionId, uploaded); onMediaSaved?.(); }
-      catch { /* التسجيل فشل — الرسالة نفسها محفوظة بمرفقاتها */ }
+      catch (e) { /* v64: الفشل ما يفضلش صامت — قبل كده كان بيرمي في السكوت والعدّاد يفضل ٠ */
+        setNote(`المرفق محفوظ في الشات، لكن تسجيله في «المرفقات» فشل — ${(e as Error).message}`);
+      }
     }
     if (saved) {
       persist([...sent, { ...entry, id: saved.id, sid: saved.id, at: saved.created_at }]);

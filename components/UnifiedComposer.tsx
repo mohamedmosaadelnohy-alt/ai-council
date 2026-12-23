@@ -27,6 +27,8 @@ export type UCPick = {
 
 const MAX_LINES = 4;
 const MAX_FILES = 6;
+/* v64: المشغّل بيرفع لحد ٥ صور للجولة — فبنمنع أكتر من ٥ صور في الرسالة الواحدة */
+const MAX_IMAGES = 5;
 const LONG_PRESS = 300;      // ms: أقل من كده = تبديل، أكتر = تسجيل/كاميرا
 const CAM_MAX_SEC = 15;
 
@@ -121,6 +123,9 @@ export function UnifiedComposer({
   const camStreamRef = useRef<MediaStream | null>(null);
   const camRecRef = useRef<{ mr: MediaRecorder | null; chunks: Blob[]; timer: number; started: number }>({ mr: null, chunks: [], timer: 0, started: 0 });
   const [cam, setCam] = useState<{ open: boolean; kind: 'photo' | 'video'; err: string | null; rec: boolean; secs: number; ready: boolean; facing: CamFacing }>({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false, facing: 'environment' });
+  /* v64: زوم الكاميرا — حقيقي بـapplyConstraints لو الجهاز يدعمه، وإلا زوم رقمي وقت الالتقاط */
+  const [camZoom, setCamZoom] = useState(1);
+  const camNativeRef = useRef(false);
 
   /* ---------- v60: اتجاه القائمة (فوق/تحت) ---------- */
   const popRef = useRef<HTMLDivElement | null>(null);
@@ -168,6 +173,20 @@ export function UnifiedComposer({
     if (camRecRef.current.timer) window.clearInterval(camRecRef.current.timer);
   }, []);
 
+  /* v64: منع الخروج المفاجئ — زر الرجوع والكاميرا مفتوحة يقفل الكاميرا بدل ما يخرج من الصفحة */
+  useEffect(() => {
+    if (!cam.open) return;
+    let pushed = false;
+    try { window.history.pushState({ ucCam: 1 }, ''); pushed = true; } catch { /* ignore */ }
+    const onPop = () => { closeCam(); };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (pushed) { try { if ((window.history.state as { ucCam?: number } | null)?.ucCam) window.history.back(); } catch { /* ignore */ } }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cam.open]);
+
   /* ---------- الملفات ---------- */
   function addFiles(list: FileList | null) {
     if (!list || !list.length) return;
@@ -178,8 +197,19 @@ export function UnifiedComposer({
       try { url = URL.createObjectURL(f); urlsRef.current.push(url); } catch { url = undefined; }
       next.push({ id: `f-${Date.now()}-${i}`, name: f.name, size: f.size, kind, url, blob: f, mime: f.type });
     });
-    setFiles((cur) => [...cur, ...next].slice(0, MAX_FILES));
-    setHint(null);
+    /* v64: سقف ٥ صور في الرسالة الواحدة (حد المشغّل)، والباقي على MAX_FILES */
+    const merged = [...files, ...next];
+    const images = merged.filter((x) => x.kind === 'image').slice(0, MAX_IMAGES);
+    const keep: UCPick[] = [];
+    let imgLeft = images.length;
+    for (const it of merged) {
+      if (it.kind === 'image') { if (imgLeft > 0) { keep.push(it); imgLeft -= 1; } }
+      else if (keep.length < MAX_FILES) keep.push(it);
+    }
+    if (images.length < merged.filter((x) => x.kind === 'image').length) {
+      setHint(`أقصى ٥ صور في الرسالة الواحدة — الباقي ما اتحمّلش.`);
+    }
+    setFiles(keep.slice(0, MAX_FILES));
     setMenu('none');
     if (imgRef.current) imgRef.current.value = '';
     if (vidRef.current) vidRef.current.value = '';
@@ -188,7 +218,14 @@ export function UnifiedComposer({
 
   function addPick(p: Omit<UCPick, 'id'>) {
     const item: UCPick = { ...p, id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` };
-    setFiles((cur) => [...cur, item].slice(0, MAX_FILES));
+    setFiles((cur) => {
+      const merged = [...cur, item];
+      if (merged.filter((x) => x.kind === 'image').length > MAX_IMAGES) {
+        setHint(`أقصى ٥ صور في الرسالة الواحدة.`);
+        return cur;
+      }
+      return merged.slice(0, MAX_FILES);
+    });
   }
 
   /* v62: ملفات مشاركة أندرويد تتحول لعناصر معاينة مرة واحدة بس */
@@ -330,8 +367,28 @@ export function UnifiedComposer({
       return;
     }
     const face = facing ?? savedFacing();
+    setCamZoom(1); camNativeRef.current = false;
     setCam({ open: true, kind, err: null, rec: false, secs: 0, ready: false, facing: face });
     await startStream(kind, face);
+  }
+
+  /* v64: زوم — بنجرب زوم الكاميرا الحقيقي الأول، ولو مش مدعوم بنزوّم الصورة وقت الالتقاط */
+  async function applyCamZoom(z: number) {
+    const v = Math.max(1, Math.min(4, Number(z) || 1));
+    let native = false;
+    const track = camStreamRef.current?.getVideoTracks?.()[0];
+    if (track) {
+      const caps = (track.getCapabilities?.() ?? {}) as { zoom?: { min?: number; max?: number } };
+      if (caps.zoom && typeof caps.zoom.max === 'number') {
+        const target = Math.min(caps.zoom.max, Math.max(caps.zoom.min ?? 1, v));
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: target }] } as unknown as MediaTrackConstraints);
+          native = true;
+        } catch { native = false; }
+      }
+    }
+    camNativeRef.current = native;
+    setCamZoom(v);
   }
 
   /* قلب الكاميرا: بيحفظ الاختيار وبيعيد فتح الستريم بالوش التاني */
@@ -339,6 +396,7 @@ export function UnifiedComposer({
     if (cam.rec) return;
     const next: CamFacing = cam.facing === 'environment' ? 'user' : 'environment';
     saveFacing(next);
+    setCamZoom(1); camNativeRef.current = false;
     setCam((c) => ({ ...c, facing: next, ready: false, err: null }));
     await startStream(cam.kind, next);
   }
@@ -350,6 +408,8 @@ export function UnifiedComposer({
     camRecRef.current = { mr: null, chunks: [], timer: 0, started: 0 };
     stopStream(camStreamRef.current);
     camStreamRef.current = null;
+    camNativeRef.current = false;
+    setCamZoom(1);
     setCam({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false, facing: 'environment' });
   }
 
@@ -364,7 +424,10 @@ export function UnifiedComposer({
     if (!ctx) return;
     /* السيلفي بيتحفظ زي ما المستخدم شايفه بالظبط (المعاينة الأمامية معكوسة مرآة) */
     if (cam.facing === 'user') { ctx.translate(w, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(v, 0, 0, w, h);
+    /* v64: لو الكاميرا ما بتدعمش الزوم الحقيقي، بنقصّ الجزء المزوّم وقت الالتقاط */
+    const z = camNativeRef.current ? 1 : camZoom;
+    const sw = w / z; const sh = h / z;
+    ctx.drawImage(v, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, w, h);
     const blob = await new Promise<Blob | null>((res) => cv.toBlob((b) => res(b), 'image/jpeg', 0.9));
     if (!blob) { setCam((c) => ({ ...c, err: 'تعذّر التقاط الصورة' })); return; }
     addPick({ name: `صورة-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.jpg`, size: blob.size, kind: 'image', blob, mime: 'image/jpeg' });
@@ -738,8 +801,16 @@ export function UnifiedComposer({
               <div className="uc-camerr">{cam.err}</div>
             ) : (
               <>
-                <video ref={camVideoRef} className={`uc-camv${cam.facing === 'user' ? ' mirror' : ''}`} playsInline muted autoPlay />
+                <video ref={camVideoRef} className={`uc-camv${cam.facing === 'user' ? ' mirror' : ''}`} playsInline muted autoPlay
+                       style={camZoom > 1 && !camNativeRef.current
+                         ? { transform: `scale(${camZoom})${cam.facing === 'user' ? ' scaleX(-1)' : ''}` }
+                         : undefined} />
                 {cam.rec && <div className="uc-camrec"><span className="uc-recdot on" aria-hidden /> <span dir="ltr">{fmtDur(cam.secs)}</span> / {fmtDur(CAM_MAX_SEC)}</div>}
+                <div className="uc-camzoom">
+                  <span>×{camZoom.toFixed(1)}</span>
+                  <input type="range" min={1} max={4} step={0.5} value={camZoom}
+                         onChange={(e) => void applyCamZoom(Number(e.target.value))} aria-label="زوم الكاميرا" />
+                </div>
                 <div className="uc-cam-bar">
                   <button type="button" className={`uc-camk${cam.kind === 'photo' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('photo', cam.facing); }}>صورة</button>
                   <button type="button" className={`uc-camk${cam.kind === 'video' ? ' on' : ''}`} onClick={() => { closeCam(); void openCam('video', cam.facing); }}>فيديو</button>

@@ -20,6 +20,23 @@ const CORS: Record<string, string> = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...CORS } });
 
+/** v64: تنضيف نص الإشعار من أكواد الاقتباس الخام (↩#3znr7z وأمثالها) والماركداون */
+function cleanBody(raw: string): string {
+  return String(raw ?? '')
+    .replace(/↩\s*#[\w-]+/g, ' ')
+    .replace(/\[#?[a-z0-9]{4,10}\]/gi, ' ')
+    .replace(/[#*_>`]/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** رد SKIP مش بيتبعت عليه إشعار */
+function isSkip(raw: string): boolean {
+  const t = cleanBody(raw).replace(/[.,،;:!«»"'()]+/g, ' ').trim().toUpperCase();
+  return t === 'SKIP' || t === 'تخطي';
+}
+
 /** عنوان الجلسة مختصر: أول ٤٨ حرف عند حدّ كلمة */
 function shortTitle(raw: string): string {
   const flat = (raw || '').replace(/\s+/g, ' ').trim();
@@ -134,12 +151,15 @@ Deno.serve(async (req: Request) => {
       .order('captured_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    const mLines = String(lastAnswer?.content ?? '')
-      .replace(/[#*_>`]/g, ' ')
+    const mLines = cleanBody(String(lastAnswer?.content ?? ''))
       .split(/\n+/)
       .map((x) => x.trim())
       .filter(Boolean)
       .slice(0, 3);
+    /* v64: رد SKIP ما بيبعتش إشعار أصلًا */
+    if (isSkip(String(lastAnswer?.content ?? ''))) {
+      return json({ ok: true, mode: 'member', skipped: 'skip-reply', member: mKey });
+    }
     const mAppUrl = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';
     const mTag = `r-${body?.round_id ?? sessionId}-${mKey}`;
     const { data: subsR, error: errR } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth');
@@ -239,7 +259,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, skipped: 'mention-waiting', expected: targeted.length, replied: replied.length, targeted });
     }
     const lastReply = ((replyRows ?? []) as { member_key: string; content: string }[]).slice(-1)[0];
-    const lines = String(lastReply?.content ?? '').split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 2);
+    const lines = cleanBody(String(lastReply?.content ?? '')).split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 2);
     const title = `${memberName(lastReply?.member_key ?? '')} رد على منشنك`;
     const body = lines.join('\n').slice(0, 240) || 'شوف ردّه في الشات.';
     const appUrl0 = Deno.env.get('APP_URL') ?? 'https://ai-council-6q9.pages.dev';

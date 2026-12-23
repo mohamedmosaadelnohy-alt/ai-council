@@ -87,11 +87,15 @@ export function Attachments({ sessionId, items, onChange, say, open, onToggle }:
         <span className="hint">البحث والتفريغ ينفّذهما الوكيل عبر الجسر، ويظهران هنا عند وصولهما.</span>
       </div>
 
-      {items.length === 0 ? <p className="hint">لا مرفقات بعد.</p> : items.map((a) => (
+      {items.length === 0 ? <p className="hint">لا مرفقات بعد.</p> : items.map((a) => {
+        /* v64: مرفقات رسايل الشات للقراءة بس — مفيش صف في session_attachments يتعمل عليه إجراء */
+        const fromChat = a.id.startsWith('chat:');
+        return (
         <div key={a.id} className="card" style={{ background: 'rgba(9,16,28,.6)', marginBottom: 10, padding: 13 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="chip gold">{a.kind}</span>
             <b style={{ fontSize: 13 }}>{a.title || a.url || a.kind}</b>
+            {fromChat && <span className="chip">من الشات</span>}
             <span className="chip">{STATUS[a.status] ?? a.status}</span>
             {a.status === 'ready' && <Countdown at={a.auto_approve_at} paused={a.timer_paused} onDone={onChange} />}
             {a.approved_by === 'auto' && <span className="chip ok">اعتماد تلقائي</span>}
@@ -112,7 +116,7 @@ export function Attachments({ sessionId, items, onChange, say, open, onToggle }:
           )}
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
-            {a.status === 'ready' && (
+            {a.status === 'ready' && !fromChat && (
               <>
                 <button className="btn small primary" disabled={busy} onClick={() => guard(() => store2.approveAttachment(a.id), 'اعتُمدت النسخة.')}>اعتماد وإرسال الآن</button>
                 <button className="btn small ghost" disabled={busy} onClick={() => guard(() => store2.setTimerPaused(a.id, !a.timer_paused), a.timer_paused ? 'استؤنف العدّاد.' : 'أُوقف العدّاد مؤقتًا.')}>
@@ -120,9 +124,11 @@ export function Attachments({ sessionId, items, onChange, say, open, onToggle }:
                 </button>
               </>
             )}
+            {!fromChat && (
             <button className="btn small ghost" onClick={() => { setEditing(editing === a.id ? null : a.id); setEditText(a.final_text || a.gemini_review || a.instinct_transcript || ''); }}>
               تعديل النسخة
             </button>
+            )}
           </div>
 
           {editing === a.id && (
@@ -137,7 +143,8 @@ export function Attachments({ sessionId, items, onChange, say, open, onToggle }:
             </div>
           )}
         </div>
-      ))}
+        );
+      })}
       </div>
       )}
     </section>
