@@ -4,7 +4,8 @@
    وتدّي خيارين بس: جلسة جديدة بضغطة، أو جلسة جارية من قائمة سريعة.
    بعد الحفظ: «تم ✓» وتقفل نفسها تلقائيًا. الـquery يتنضّف فور الاستقبال. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, KIND_LABEL, composePrompt, resolveKind, CHOICES, TEMPLATE_BY_KIND } from '@/lib/share';
+import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, KIND_LABEL, composePrompt, resolveKind, CHOICES, TEMPLATE_BY_KIND, peekSharedMedia, clearSharedMedia } from '@/lib/share';
+import type { SharedPreview } from '@/lib/share';
 import type { ShareRoute, KindChoice } from '@/lib/share';
 import { MEMBERS } from '@/lib/types';
 import type { SessionRow } from '@/lib/types';
@@ -35,16 +36,44 @@ export default function SharePage() {
   const [note, setNote] = useState<string | null>(null);
   const [choice, setChoice] = useState<KindChoice>('auto');
   const [custom, setCustom] = useState('');
+  /* v64.1: شيت وجهة المشاركة للملفات */
+  const [filesMode, setFilesMode] = useState(false);
+  const [media, setMedia] = useState<SharedPreview[]>([]);
+  const [q, setQ] = useState('');
   const lock = useLock();
   const routeRef = useRef<ShareRoute | null>(null);
 
   /* ---------- الاستقبال: نص جاهز + تنظيف الـquery ---------- */
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    const wantsFiles = q.get('files') === '1';
     const input = shareParamsFromSearch(window.location.search);
     const r = input ? routeShare(input) : null;
     cleanShareParams();
-    if (!r) { window.location.replace('/'); return; }
+    if (wantsFiles || !r) {
+      /* v64.1: مشاركة ملفات → شيت اختيار الوجهة، مش تحويل إجباري على آخر جلسة */
+      setDemo(q.get('demo') === '1');
+      setRecentId(recentSession()?.id ?? null);
+      void (async () => {
+        const files = await peekSharedMedia();
+        if (!files.length) { window.location.replace('/' + (q.get('demo') === '1' ? '?demo=1' : '')); return; }
+        setMedia(files);
+        setFilesMode(true);
+        try {
+          const store = await import('@/lib/store');
+          const [rows, ov] = await Promise.all([
+            store.listSessions(),
+            store.listOverview().catch(() => [] as OverviewRow[])
+          ]);
+          const map = Object.fromEntries(ov.map((r) => [r.id, r]));
+          setOverview(map);
+          const recent = recentSession()?.id ?? null;
+          const rank = (x: SessionRow) => (x.id === recent ? 0 : (x.status === 'done' || !!(map[x.id] as any)?.decided) ? 2 : 1);
+          setSessions([...rows].sort((a, b) => rank(a) - rank(b)));
+        } catch { setSessions([]); }
+      })();
+      return;
+    }
     routeRef.current = r;
     setRoute(r);
     setDemo(q.get('demo') === '1');
@@ -145,6 +174,56 @@ export default function SharePage() {
     if (window.history.length > 1) window.history.back();
     else window.location.replace('/');
   };
+
+  const fmtSize = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' م.ب' : Math.max(1, Math.round(n / 1024)) + ' ك.ب');
+  const goWith = (dest: string) => {
+    const d = new URLSearchParams(window.location.search).get('demo') === '1';
+    const tail = d ? (dest.includes('?') ? '&demo=1' : '?demo=1') : '';
+    window.location.replace(dest + tail);
+  };
+  const cancelShare = async () => {
+    await clearSharedMedia();          // v64.1: الإلغاء يمسح الملف المؤقت فورًا
+    goWith('/');
+  };
+
+  if (filesMode) {
+    const needle = q.trim().toLowerCase();
+    const list = sessions.filter((x) => !needle || (x.title ?? '').toLowerCase().includes(needle));
+    return (
+      <div className="sharewrap">
+        <div className="sharecard">
+          <div className="share-h">
+            <span className="chip gold">{media.length > 1 ? media.length + ' مرفقات' : 'مرفق مشارَك'}</span>
+            <button className="share-x" onClick={cancelShare} aria-label="إلغاء">✕</button>
+          </div>
+          <div className="share-files">
+            {media.map((m, i) => (
+              <div key={i} className="share-file">
+                {m.type.startsWith('image/') && m.url
+                  ? <img src={m.url} alt={m.name} />
+                  : <span className="share-fic">{m.type.startsWith('video/') ? '🎬' : m.type.startsWith('audio/') ? '🎙️' : '📎'}</span>}
+                <div className="share-fmeta"><b>{m.name}</b><span>{fmtSize(m.size)}</span></div>
+              </div>
+            ))}
+          </div>
+          <button className="btn primary share-btn" onClick={() => goWith('/')}>+ إرسال في جلسة جديدة</button>
+          <p className="share-prev" style={{ margin: '12px 0 6px' }}>أو اختار جلسة جارية/سابقة:</p>
+          <input className="share-input" placeholder="ابحث في الجلسات..." value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="share-list">
+            {list.length === 0 && <p className="share-prev" style={{ margin: 0 }}>لا توجد جلسات.</p>}
+            {list.slice(0, 20).map((x) => (
+              <button key={x.id} className="share-row" onClick={() => goWith('/session/?id=' + encodeURIComponent(x.id))}>
+                <b>{x.title || 'بدون عنوان'}</b>
+                <span className="share-meta"><span>{x.rounds} جولات · {fmt(x.updated_at ?? x.created_at)}</span></span>
+                {x.id === recentId && <span className="chip gold" style={{ alignSelf: 'flex-start', marginTop: 4 }}>آخر جلسة</span>}
+              </button>
+            ))}
+          </div>
+          <button className="btn ghost share-btn" onClick={cancelShare}>إلغاء</button>
+        </div>
+      </div>
+    );
+  }
 
   if (!route) {
     return (

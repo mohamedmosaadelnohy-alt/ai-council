@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v64';
+const CACHE = 'ai-council-v64-1';
 const SHARE_CACHE = 'ai-council-share-target-v1';
 const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/badge-72.png', '/notif-icon-192.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/avatar-user.webp',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
@@ -44,14 +44,13 @@ async function handleShareTarget(event) {
         headers: { 'content-type': raw[i].type || 'application/octet-stream' }
       }));
     }
-    if (!raw.length) {
-      const q = new URLSearchParams();
-      if (title) q.set('title', title);
-      if (text) q.set('text', text);
-      if (link) q.set('url', link);
-      return Response.redirect('/share/?' + q.toString(), 303);
-    }
-    return Response.redirect('/?media=1', 303);
+    const q = new URLSearchParams();
+    if (title) q.set('title', title);
+    if (text) q.set('text', text);
+    if (link) q.set('url', link);
+    if (raw.length) q.set('files', '1');
+    /* v64.1: الملفات بتروح شيت اختيار الوجهة بدل ما تتحول إجباريًا على آخر جلسة */
+    return Response.redirect('/share/?' + q.toString(), 303);
   } catch (e) {
     return Response.redirect('/?share=1', 303);
   }

@@ -16,6 +16,7 @@
    - صفر لمس في التوجيه: نفس `targets` ونفس onSubmit زي v59 بالحرف.
    ================================================================================ */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MemberLogo } from '@/components/MemberLogo';
 import { fmtDur, transcribe } from '@/lib/media';
 
@@ -125,6 +126,9 @@ export function UnifiedComposer({
   const [cam, setCam] = useState<{ open: boolean; kind: 'photo' | 'video'; err: string | null; rec: boolean; secs: number; ready: boolean; facing: CamFacing }>({ open: false, kind: 'photo', err: null, rec: false, secs: 0, ready: false, facing: 'environment' });
   /* v64: زوم الكاميرا — حقيقي بـapplyConstraints لو الجهاز يدعمه، وإلا زوم رقمي وقت الالتقاط */
   const [camZoom, setCamZoom] = useState(1);
+  /* v64.1: الكاميرا بتترسم في portal على body — عشان تطلع فوق هيدر الشات (stacking context) */
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const camNativeRef = useRef(false);
 
   /* ---------- v60: اتجاه القائمة (فوق/تحت) ---------- */
@@ -796,7 +800,7 @@ export function UnifiedComposer({
              onChange={(e) => addFiles(e.target.files)} />
 
       {/* ---------- v61: شيت الكاميرا (شاتر عالي التباين + قلب كاميرا + سيلفي غير معكوس) ---------- */}
-      {cam.open && (
+      {cam.open && mounted ? createPortal(
         <div className="uc-camwrap" role="dialog" aria-label="الكاميرا">
           <div className="uc-cam">
             <div className="uc-cam-head">
@@ -840,7 +844,7 @@ export function UnifiedComposer({
             )}
           </div>
         </div>
-      )}
+      , document.body) : null}
     </div>
   );
 }

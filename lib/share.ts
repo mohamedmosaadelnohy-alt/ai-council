@@ -284,3 +284,37 @@ export async function takeSharedMedia(): Promise<SharedPayload | null> {
     return { text, files };
   } catch { return null; }
 }
+
+/* ---------- v64.1: قراءة الملفات المشاركة بدون استهلاك (شيت اختيار الوجهة) ---------- */
+export type SharedPreview = { name: string; size: number; type: string; url: string | null };
+
+/** نظرة على الملفات المشاركة من غير ما نمسحها — الوجهة اللي تختارها هي اللي تستهلكها */
+export async function peekSharedMedia(): Promise<SharedPreview[]> {
+  if (typeof caches === 'undefined') return [];
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const metaRes = await cache.match('/__share/meta');
+    if (!metaRes) return [];
+    const meta = await metaRes.json() as { files?: { i: number; name: string; type: string; size?: number }[] };
+    const out: SharedPreview[] = [];
+    for (const f of meta.files ?? []) {
+      const r = await cache.match('/__share/f' + f.i);
+      if (!r) continue;
+      const blob = await r.blob();
+      let url: string | null = null;
+      try { url = URL.createObjectURL(blob); } catch { url = null; }
+      out.push({ name: f.name || 'ملف-' + (f.i + 1), size: f.size ?? blob.size, type: f.type || blob.type || '', url });
+    }
+    return out;
+  } catch { return []; }
+}
+
+/** مسح الملفات المؤقتة فورًا (إلغاء المشاركة أو قفل الشيت) */
+export async function clearSharedMedia(): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const keys = await cache.keys();
+    await Promise.all(keys.map((k) => cache.delete(k)));
+  } catch { /* ignore */ }
+}

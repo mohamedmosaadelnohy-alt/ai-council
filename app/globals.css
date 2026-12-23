@@ -1980,5 +1980,27 @@ html,body{overscroll-behavior-x:none}
 main.chatmode,.tg-list{overscroll-behavior-y:contain}
 
 /* v64.1: الكاميرا ملء الشاشة فعلًا — نخفي الهيدر والشريط وقت فتحها (الشريط عنده stacking context أعلى) */
-body.cam-open .topbar, body.cam-open .chathead, body.cam-open .bottombar, body.cam-open .toast, body.cam-open .tg-fab { display: none !important; }
-body.cam-open .uc-camwrap { z-index: 400; }
+body.cam-open { overflow: hidden; }
+
+/* ===== v64.1: الكاميرا في طبقة عليا فوق الهيدر + منع تحديد النص + شريط تحكم كامل ===== */
+.uc-camwrap{position:fixed;inset:0;z-index:9999;height:100dvh;width:100vw;background:#000;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+.uc-camwrap *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;
+  -webkit-tap-highlight-color:transparent}
+.uc-camwrap .uc-cam{height:100%;max-height:none}
+.uc-cam-head{padding-top:calc(12px + env(safe-area-inset-top))}
+.uc-cam-bar{padding-bottom:max(20px, calc(14px + env(safe-area-inset-bottom)))}
+.uc-camzoom{bottom:calc(96px + env(safe-area-inset-bottom))}
+.uc-shutter,.uc-camflip,.uc-camk,.uc-camx{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* ===== v64.1: شيت وجهة المشاركة ===== */
+.share-x{width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);
+  color:var(--muted);font-size:13px;line-height:1;display:grid;place-items:center;cursor:pointer;margin-inline-start:auto}
+.share-files{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+.share-file{display:flex;align-items:center;gap:8px;flex:0 0 auto;max-width:260px;
+  border:1px solid var(--line2);background:var(--panel2);border-radius:12px;padding:7px 9px}
+.share-file img{width:46px;height:46px;border-radius:9px;object-fit:cover;flex:0 0 auto;background:#000}
+.share-fic{width:46px;height:46px;border-radius:9px;display:grid;place-items:center;font-size:19px;background:var(--panel3);flex:0 0 auto}
+.share-fmeta{min-width:0;display:flex;flex-direction:column;gap:2px}
+.share-fmeta b{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-fmeta span{font-size:10.5px;color:var(--muted)}
