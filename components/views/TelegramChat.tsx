@@ -485,11 +485,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       .slice(0, 5);
   }, [acMatch?.[1], memberKeys]);
 
+  /* v65-10: في الخاص مفيش فقاعة موضوع خالص (طلب محمد: الفقاعة الوهمية بدون نص وبدون وقت) */
+  const hasTopic = !privateChat && taskText.trim().length > 0;
+
   /** كل رسالة مقتبسة ممكنة، بالكود اللي العضو بيكتبه */
   const byCode = useMemo(() => {
     const map: Record<string, QuoteTarget & { mine: boolean }> = {};
-    const q = msgCode(taskText);
-    map[q] = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)', mine: true };
+    if (hasTopic) {
+      const q = msgCode(taskText);
+      map[q] = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)', mine: true };
+    }
     for (const m of ordered) {
       map[msgCode(m.id)] = {
         id: m.id, name: memberByKey(m.member_key)?.name ?? m.member_key, member: m.member_key,
@@ -501,7 +506,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       map[msgCode(s.id)] = { id: s.id, name: 'محمد', text: s.text, color: 'var(--gold)', mine: true };
     }
     return map;
-  }, [ordered, sent, taskText]);
+  }, [ordered, sent, taskText, hasTopic]);
 
   const timeline = useMemo(() => {
     const items: ({ kind: 'msg'; at: string; m: Msg } | { kind: 'me'; at: string; s: SentMsg })[] = [
@@ -514,8 +519,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   /** رسالة محمد الأخيرة قبل كل رسالة عضو + الرسالة اللي محمد رد عليها (اللي جوّه اقتباسه).
       دول مرجع الاقتباس: رسالة محمد مسموحة، والرسالة اللي جوّه اقتباسه ممنوعة (وراثة). */
   const meBefore = useMemo(() => {
-    const map: Record<string, { me: QuoteTarget; inner: string | null }> = {};
-    let last: QuoteTarget = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' };
+    const map: Record<string, { me: QuoteTarget | null; inner: string | null }> = {};
+    let last: QuoteTarget | null = hasTopic ? { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' } : null;
     let inner: string | null = null;
     for (const it of timeline) {
       if (it.kind === 'me') {
@@ -526,7 +531,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       map[it.m.id] = { me: last, inner };
     }
     return map;
-  }, [timeline, taskText]);
+  }, [timeline, taskText, hasTopic]);
 
   /** علامات القراءة: وصلها رد بعد وقتها؟ فيه مهمة شغالة عليها؟
       (v58: نفس الشرطين بالحرف — اللي اتغير إن الناتج حالة للـSVG مش حروف) */
@@ -766,14 +771,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   return (
     <div className="tg">
       <div className="tg-scroll">
-        {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد */}
-        <div className="tg-me tg-open" id={`tg-open`}>
-          <MeAvatar />
-          <div className="tg-me-b">
-            <MeHead />
-            <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+        {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد — مفيش فقاعة خالص في الخاص */}
+        {hasTopic && (
+          <div className="tg-me tg-open" id={`tg-open`}>
+            <MeAvatar />
+            <div className="tg-me-b">
+              <MeHead />
+              <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+            </div>
           </div>
-        </div>
+        )}
 
         {timeline.map((it, i) => {
           const prev = timeline[i - 1];
