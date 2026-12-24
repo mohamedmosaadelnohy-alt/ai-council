@@ -90,7 +90,16 @@ export default function Page() {
     const sharing = q.has('share') || q.has('media') || q.has('title') || q.has('text') || q.has('url') || q.get('files') === '1';
     let flag = '';
     try { flag = sessionStorage.getItem('council_active_session') || ''; } catch { flag = ''; }
+    let skip = '';
+    try {
+      skip = sessionStorage.getItem('council_skip_resume') || '';
+      sessionStorage.removeItem('council_skip_resume');
+    } catch { skip = ''; }
     if (!sharing) {
+      if (skip === '1') {
+        /* v65-3: خرج صريح بزر < من جلسة — نفضل على الترحيب ومش نسلّح warm resume */
+        return;
+      }
       if (flag === '1') {
         /* رجوع لنفس الجلسة والمكان (warm resume) */
         const last = lastSession();
@@ -441,7 +450,7 @@ export default function Page() {
     <>
       <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} />
 
-      <main className="wrap" style={{ paddingBottom: 40 }}>
+      <main className="wrap home65" style={{ paddingBottom: 12 }}>
         {offlineMode && (
           <div className="offlinebar" role="status" aria-live="polite">
             <span className="ob-dot" aria-hidden />
@@ -474,28 +483,8 @@ export default function Page() {
               seed={seedMedia}
             />
           </div>
-          <PushToggle compact hideWhenOn />
-          <div className="nc-members">
-            {(memberKeys.length ? MEMBERS.filter((m) => memberKeys.includes(m.key)) : MEMBERS).map((m) => (
-              <span key={m.key} className="chip" style={{ borderColor: m.color + '55', color: m.color }}>{m.name}</span>
-            ))}
-            <span className="hint" style={{ margin: 0 }}>
-              {memberKeys.length ? `${['٠', '١', '٢', '٣', '٤', '٥'][memberKeys.length] ?? memberKeys.length} أعضاء · جولتان` : '٥ أعضاء · جولتان'}
-            </span>
-          </div>
         </section>
 
-        <button className="drawer-btn" onClick={() => setDrawer(true)}>
-          <span className="drawer-ic" aria-hidden>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 6.5h16M4 12h16M4 17.5h10" />
-            </svg>
-          </span>
-          <span>الجلسات والمجلدات</span>
-          <span className="chip">{shown.length}</span>
-          <span style={{ flex: 1 }} />
-          <span className="drawer-caret" aria-hidden>⌄</span>
-        </button>
       </main>
 
       {drawer && (
@@ -508,6 +497,7 @@ export default function Page() {
             <button className="btn small ghost" onClick={() => setDrawer(false)}>إغلاق</button>
           </div>
           <div className="wrap">
+            <div style={{ marginBottom: 10 }}><PushToggle compact hideWhenOn /></div>
             <div className="searchbar">
               <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
                      placeholder="ابحث في العناوين والأسئلة…" aria-label="بحث في الجلسات" />

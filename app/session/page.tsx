@@ -21,6 +21,7 @@ import { PushToggle } from '@/components/PushToggle';
 import { PasswordBox } from '@/components/PasswordBox';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession, takeSharedMedia } from '@/lib/share';
 import { lockNow as privLockNow } from '@/lib/privatechat';
+import { applyTheme, nextTheme, type Theme } from '@/lib/theme';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
 import { TelegramChat } from '@/components/views/TelegramChat';
@@ -569,7 +570,7 @@ export default function SessionPage() {
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const [linkedTitle, setLinkedTitle] = useState<string | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
+  const [theme, setTheme] = useState<Theme>('dark');
   const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
   const [finalJobMember, setFinalJobMember] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
@@ -610,7 +611,10 @@ export default function SessionPage() {
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
     if (q) setPriv(vault.getPriv(q));
-    setTheme((localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark');
+    /* v65-3: نطبّق المظهر من أول تحميل — theme-color و color-scheme يتظبطوا فورًا */
+    const th = (localStorage.getItem('ai-council-theme') as Theme) || 'dark';
+    setTheme(th);
+    applyTheme(th);
     setZoom((localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md');
     // وصول من مشاركة أندرويد: نظّف الـquery، والنص يتطبق بعد ما الجلسة تتحمّل
     if (new URLSearchParams(window.location.search).get('share') === '1') cleanShareParams();
@@ -627,12 +631,13 @@ export default function SessionPage() {
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
   }, [id]);
 
-  const applyLook = (t: 'dark' | 'warm', z: 'sm' | 'md' | 'lg') => {
+  const applyLook = (t: Theme, z: 'sm' | 'md' | 'lg') => {
     setTheme(t); setZoom(z);
     localStorage.setItem('ai-council-theme', t);
     localStorage.setItem('ai-council-zoom', z);
     document.documentElement.setAttribute('data-theme', t);
     document.documentElement.setAttribute('data-zoom', z);
+    applyTheme(t);
   };
 
   // رابط مشارك مع جلسة جارية: يفتح مربع التوجيه مليان، جاهز لضغطة «أرسل وابدأ جولة»
@@ -1032,7 +1037,7 @@ export default function SessionPage() {
   if (loading) return <div className="wrap" style={{ paddingTop: 70 }}><div className="skel" /><div className="skel" style={{ marginTop: 12 }} /></div>;
   if (err || !session) return (
     <div className="wrap" style={{ paddingTop: 70 }}>
-      <div className="card"><h3>{err ?? 'جلسة غير موجودة'}</h3><p className="hint">ارجع إلى قائمة الجلسات واختر جلسة.</p><Link className="btn" href="/">رجوع</Link></div>
+      <div className="card"><h3>{err ?? 'جلسة غير موجودة'}</h3><p className="hint">ارجع إلى قائمة الجلسات واختر جلسة.</p><button className="btn" onClick={() => { try { sessionStorage.removeItem('council_active_session'); sessionStorage.setItem('council_skip_resume', '1'); } catch { /* ignore */ } window.location.replace('/' + (isDemo() ? '?demo=1' : '')); }}>رجوع</button></div>
     </div>
   );
 
@@ -1048,16 +1053,26 @@ export default function SessionPage() {
     <>
       {view === 'chat' && (
         <header className="chathead no-print">
-          <Link className="chathead-ic" href="/" aria-label="رجوع">
+          <button className="chathead-ic" aria-label="رجوع للرئيسية"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    /* v65-3: نمسح علامة الجلسة النشطة الأول عشان Warm Resume ما يرجّعنيش تاني،
+                       وبعدين تنقّل صريح للرئيسية (مش history.back لأن ممكن مفيش تاريخ) */
+                    try {
+                      sessionStorage.removeItem('council_active_session');
+                      sessionStorage.setItem('council_skip_resume', '1');
+                    } catch { /* ignore */ }
+                    window.location.replace('/' + (isDemo() ? '?demo=1' : ''));
+                  }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
                  strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
-          </Link>
-          <div className="chathead-t">
+          </button>
+          <button className="chathead-t" onClick={() => setChatSheet(true)} aria-label="شيت الجلسة">
             <b>{title || 'المجلس'}</b>
             <span className="chathead-n">
               {isPrivate ? 'جلسة خاصة — خارج ذاكرة المجلس' : session.member_keys.length + ' أعضاء'}
             </span>
-          </div>
+          </button>
           {isPrivate && (
             <button className="chathead-ic" aria-label="قفل ومسح فوري" title="قفل ومسح فوري"
                     onClick={async () => {
@@ -1076,8 +1091,11 @@ export default function SessionPage() {
               </svg>
             </button>
           )}
-          <button className="chathead-ic" aria-label="الكروت والمرفقات والإعدادات" onClick={() => setChatSheet(true)}>
-            <Icon name="gear" size={16} />
+          <button className="chathead-ic chathead-sun" aria-label="تبديل المظهر" title="تبديل المظهر"
+                  onClick={(e) => { e.stopPropagation(); const t = nextTheme((localStorage.getItem('ai-council-theme') as Theme) || 'dark'); applyTheme(t); setTheme(t); }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+              <circle cx="12" cy="12" r="4" /><path d="M12 2.6v2M12 19.4v2M2.6 12h2M19.4 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" />
+            </svg>
           </button>
         </header>
       )}

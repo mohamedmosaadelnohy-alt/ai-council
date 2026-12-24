@@ -7,7 +7,7 @@ export const THEME_KEY = 'ai-council-theme';
 
 /** لون شريط الحالة لكل مظهر — داكن = أبيض الأيقونات، فاتح = أسود */
 export const THEME_COLOR: Record<Theme, string> = {
-  dark: '#0C0F14',
+  dark: '#0b0f17',
   warm: '#F6F1E7',
   white: '#FFFFFF'
 };
@@ -39,6 +39,8 @@ export function applyTheme(t: Theme): void {
     document.head.appendChild(meta);
   }
   meta.setAttribute('content', THEME_COLOR[t]);
+  /* v65-3: color-scheme يتغيّر فورًا مع الثيم (شريط الحالة/الفورمز) */
+  document.documentElement.style.colorScheme = t === 'dark' ? 'dark' : 'light';
 }
 
 /** التبديل: داكن → كريمي → أبيض ناصع → داكن */

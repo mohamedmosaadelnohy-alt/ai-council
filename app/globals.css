@@ -2122,3 +2122,14 @@ body.cam-open { overflow: hidden; }
 
 /* v65.2: علامة الاختيار في القائمة بدل اللافتة المكررة */
 .hh-tick{flex:0 0 auto;color:var(--gold);font-size:12px;font-weight:800}
+
+/* ===== v65-3: الرئيسية ٣ أجزاء — هيدر + شعارات وجملة في النص + شريط متثبّت تحت ===== */
+main.home65{display:flex;flex-direction:column;min-height:calc(100dvh - 64px - env(safe-area-inset-top, 0px));
+  padding-bottom:max(12px, env(safe-area-inset-bottom))}
+main.home65 .newchat{display:flex;flex-direction:column;flex:1;min-height:0}
+main.home65 .wh{flex:1;justify-content:center;padding:8px 0}
+main.home65 .composer{margin-top:auto;position:sticky;bottom:0;padding-bottom:2px}
+/* زر ☼ في هيدر الجلسة */
+.chathead-sun{color:var(--gold)}
+button.chathead-t{border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:1px;flex:1;min-width:0;padding:2px 6px}
