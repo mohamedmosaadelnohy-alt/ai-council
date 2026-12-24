@@ -12,6 +12,7 @@ import * as store2 from '@/lib/store2';
 import * as store from '@/lib/store';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { isDemo } from '@/lib/store';
+import { forgetLastSession } from '@/lib/share';
 import { LockButton } from '@/components/LockButton';
 import { MemberLogo } from '@/components/MemberLogo';
 import { useLock } from '@/lib/lock';
@@ -1037,7 +1038,7 @@ export default function SessionPage() {
   if (loading) return <div className="wrap" style={{ paddingTop: 70 }}><div className="skel" /><div className="skel" style={{ marginTop: 12 }} /></div>;
   if (err || !session) return (
     <div className="wrap" style={{ paddingTop: 70 }}>
-      <div className="card"><h3>{err ?? 'جلسة غير موجودة'}</h3><p className="hint">ارجع إلى قائمة الجلسات واختر جلسة.</p><button className="btn" onClick={() => { try { sessionStorage.removeItem('council_active_session'); sessionStorage.setItem('council_skip_resume', '1'); } catch { /* ignore */ } window.location.replace('/' + (isDemo() ? '?demo=1' : '')); }}>رجوع</button></div>
+      <div className="card"><h3>{err ?? 'جلسة غير موجودة'}</h3><p className="hint">ارجع إلى قائمة الجلسات واختر جلسة.</p><button className="btn" onClick={() => { try { sessionStorage.removeItem('council_active_session'); sessionStorage.removeItem('council_skip_resume'); forgetLastSession(); } catch { /* ignore */ } window.location.replace('/' + (isDemo() ? '?demo=1' : '')); }}>رجوع</button></div>
     </div>
   );
 
@@ -1059,8 +1060,10 @@ export default function SessionPage() {
                     /* v65-3: نمسح علامة الجلسة النشطة الأول عشان Warm Resume ما يرجّعنيش تاني،
                        وبعدين تنقّل صريح للرئيسية (مش history.back لأن ممكن مفيش تاريخ) */
                     try {
+                      /* v65-5: نمسح كل مؤشر للجلسة النشطة (sessionStorage + localStorage) */
                       sessionStorage.removeItem('council_active_session');
-                      sessionStorage.setItem('council_skip_resume', '1');
+                      sessionStorage.removeItem('council_skip_resume');
+                      forgetLastSession();
                     } catch { /* ignore */ }
                     window.location.replace('/' + (isDemo() ? '?demo=1' : ''));
                   }}>

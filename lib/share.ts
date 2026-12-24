@@ -242,6 +242,11 @@ export function rememberLastSession(id: string, demo = false): void {
   if (typeof window === 'undefined' || !id) return;
   try { localStorage.setItem(LAST, JSON.stringify({ id, at: Date.now(), demo } as LastSession)); } catch { /* ignore */ }
 }
+/** v65-5: زر < في أي جلسة يمسح كل مؤشر للجلسة النشطة (localStorage) */
+export function forgetLastSession(): void {
+  if (typeof window === 'undefined') return;
+  try { localStorage.removeItem(LAST); } catch { /* ignore */ }
+}
 export function lastSession(): LastSession | null {
   if (typeof window === 'undefined') return null;
   try {

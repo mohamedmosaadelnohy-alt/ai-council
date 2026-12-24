@@ -20,7 +20,7 @@ html[data-zoom="lg"] body{ zoom:1.12; }
 html[data-zoom="sm"] body{ zoom:0.9; }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{min-height:100dvh;color:var(--text);font-family:var(--font);font-size:15px;line-height:1.7;
+body{min-height:calc(100dvh / var(--z,1));color:var(--text);font-family:var(--font);font-size:15px;line-height:1.7;
   background-color:#0C0F14;
   background-image:
     radial-gradient(1100px 560px at 85% -12%, rgba(212,175,55,.07), transparent 62%),
@@ -2134,111 +2134,166 @@ main.home65 .composer{margin-top:auto;position:sticky;bottom:0;padding-bottom:2p
 button.chathead-t{border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:center;
   display:flex;flex-direction:column;align-items:center;gap:1px;flex:1;min-width:0;padding:2px 6px}
 
-/* ================= v65-4 ================= */
-/* (١) حاوية الحركة: ارتفاع ثابت ١٥٦px — الجملة الترحيبية تحتها ما تتحركش بكسل */
-.wh4-stage{position:relative;display:block;width:100%;height:156px;
+/* ================= v65-5 ================= */
+/* (٠) معامل التكبير المحفوظ (حجم الخط) — الحاوية المقفولة بتقسم عليه عشان تفضل 100dvh بالظبط */
+:root{--z:1}
+html[data-zoom="lg"]{--z:1.12}
+html[data-zoom="sm"]{--z:.9}
+
+/* (١) حاوية الحركة: 224px ثابتة — الدائرة الواسعة والشدّة لبرّه بيظهروا كاملين بلا قص،
+   والجملة الترحيبية تحتها ما تتحركش بكسل */
+.wh5-stage{position:relative;display:block;width:100%;height:224px;overflow:visible;
   --n1:#4C8DFF;--n2:#2FD6A0;--n3:#FF9A4D;--n4:#A46BFF;--n5:#FFD166;
-  --flashMax:.85;--ringMax:.9}
-.wh4-orb{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;
-  animation:wh4path 8s infinite;will-change:transform,opacity}
-.wh4-bob{display:block;width:44px;height:44px;animation:wh4hop .6s ease-in-out 4;
-  animation-delay:calc(var(--i) * .1s);will-change:transform}
-.wh4-logo{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;
+  --flashMax:.95;--auraMax:.5}
+.wh5-group{position:absolute;inset:0;transform-origin:50% 50%;animation:wh5spin 10.8s infinite;
+  will-change:transform}
+.wh5-orb{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;
+  animation:wh5path 10.8s infinite;will-change:transform,opacity}
+.wh5-bob{display:block;width:44px;height:44px;animation:wh5hop 1.45s ease-in-out 3;
+  animation-delay:calc(var(--i) * .14s);will-change:transform}
+.wh5-logo{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;
   background:radial-gradient(circle at 50% 40%, color-mix(in srgb,var(--mc) 26%,transparent), transparent 70%);
   box-shadow:0 0 18px -6px color-mix(in srgb,var(--mc) 65%,transparent)}
 
-/* المرحلة ١ (0–2.4s): نطّ متتابع زي نقط «يكتب الآن» — المرحلة ٢ (2.4–4.5s): خروج لدائرة
-   المرحلة ٣ (4.5–5.9s): اندماج سريع في النواة — المرحلة ٤ (5.9–8s): عودة هادئة للصف */
-@keyframes wh4path{
+/* مسار الشعار: صف → دائرة 70px → شدّة 88px → اندماج في النص → عودة للصف
+   (النسب من 10.8s: 4.6s=42.59% · 6.8s=62.96% · 7.45s=68.98% · 7.95s=73.61% · 8.8s=81.48% · 9.9s=91.67%) */
+@keyframes wh5path{
   0%{transform:translate3d(var(--x0),0,0) scale(1);opacity:1;animation-timing-function:linear}
-  30%{transform:translate3d(var(--x0),0,0) scale(1);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1)}
-  56.25%{transform:translate3d(var(--cx),var(--cy),0) scale(1);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1)}
-  70%{transform:translate3d(var(--cx),var(--cy),0) scale(1.04);opacity:1;animation-timing-function:cubic-bezier(.7,0,.84,0)}
-  72.4%{transform:translate3d(0,0,0) scale(.3);opacity:0;animation-timing-function:cubic-bezier(.22,1,.36,1)}
-  76.5%{transform:translate3d(0,0,0) scale(.3);opacity:0;animation-timing-function:cubic-bezier(.22,1,.36,1)}
-  92.5%{transform:translate3d(var(--x0),0,0) scale(1);opacity:1;animation-timing-function:ease-out}
+  42.59%{transform:translate3d(var(--x0),0,0) scale(1);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+  62.96%{transform:translate3d(var(--cx),var(--cy),0) scale(1);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+  68.98%{transform:translate3d(var(--sx),var(--sy),0) scale(1.02);opacity:1;animation-timing-function:cubic-bezier(.7,0,.84,0)}
+  73.61%{transform:translate3d(0,0,0) scale(.28);opacity:0;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+  81.48%{transform:translate3d(0,0,0) scale(.28);opacity:0;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+  91.67%{transform:translate3d(var(--x0),0,0) scale(1);opacity:1;animation-timing-function:ease-out}
   100%{transform:translate3d(var(--x0),0,0) scale(1);opacity:1}
 }
-@keyframes wh4hop{
-  0%,100%{transform:translate3d(0,0,0) scale(1)}
-  45%{transform:translate3d(0,-13px,0) scale(1.07)}
+/* المرحلة ١: نطّ هادئ زي نقط «يكتب الآن» — ٣ موجات، كل موجة 1.45s */
+@keyframes wh5hop{
+  0%,44%,100%{transform:translate3d(0,0,0) scale(1)}
+  22%{transform:translate3d(0,-15px,0) scale(1.06)}
+}
+/* دوران المجموعة الهادي أثناء الدائرة فقط */
+@keyframes wh5spin{
+  0%,42.59%{transform:rotate(0deg)}
+  62.96%{transform:rotate(9deg)}
+  73.61%{transform:rotate(10deg)}
+  81.48%{transform:rotate(0deg)}
+  100%{transform:rotate(0deg)}
+}
+
+/* أرورا زجاجية ناعمة — من غير أي خطوط حادة أو حلقات مصمتة */
+.wh5-aurora{position:absolute;left:50%;top:50%;width:250px;height:250px;margin:-125px 0 0 -125px;
+  border-radius:50%;pointer-events:none;opacity:0;filter:blur(16px);
+  background:
+    radial-gradient(circle at 38% 42%, color-mix(in srgb,var(--n1) 42%,transparent), transparent 62%),
+    radial-gradient(circle at 66% 38%, color-mix(in srgb,var(--n2) 38%,transparent), transparent 60%),
+    radial-gradient(circle at 55% 68%, color-mix(in srgb,var(--n4) 40%,transparent), transparent 62%),
+    radial-gradient(circle at 42% 62%, color-mix(in srgb,var(--n3) 30%,transparent), transparent 58%);
+  animation:wh5aura 10.8s infinite;will-change:transform,opacity}
+.wh5-aurora.a2{width:180px;height:180px;margin:-90px 0 0 -90px;filter:blur(22px);
+  background:radial-gradient(circle at 50% 50%, color-mix(in srgb,var(--n5) 30%,transparent), transparent 66%);
+  animation-name:wh5aura2}
+@keyframes wh5aura{
+  0%,40%{transform:scale(.62) translate3d(0,0,0);opacity:0}
+  52%{transform:scale(.94) translate3d(0,-4px,0);opacity:var(--auraMax)}
+  62.96%{transform:scale(1.04) translate3d(2px,-6px,0);opacity:var(--auraMax)}
+  70%{transform:scale(1.1) translate3d(0,-3px,0);opacity:calc(var(--auraMax) * .8)}
+  77%{transform:scale(1.16);opacity:calc(var(--auraMax) * .35)}
+  82%,100%{transform:scale(1.2);opacity:0}
+}
+@keyframes wh5aura2{
+  0%,44%{transform:scale(.7);opacity:0}
+  56%{transform:scale(1);opacity:calc(var(--auraMax) * .8)}
+  66%{transform:scale(1.08);opacity:calc(var(--auraMax) * .9)}
+  74%{transform:scale(1.14);opacity:calc(var(--auraMax) * .5)}
+  82%,100%{transform:scale(1.2);opacity:0}
+}
+
+/* ذرات ضوء رقيقة جداً */
+.wh5-dust{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;
+  background:#fff;box-shadow:0 0 6px 1px color-mix(in srgb,var(--n1) 70%,transparent);
+  opacity:0;animation:wh5dust 10.8s infinite;animation-delay:calc(var(--i) * -.17s);will-change:transform,opacity}
+.wh5-dust.d1{background:var(--n2);box-shadow:0 0 6px 1px color-mix(in srgb,var(--n2) 70%,transparent)}
+.wh5-dust.d2{background:var(--n5);box-shadow:0 0 6px 1px color-mix(in srgb,var(--n5) 70%,transparent)}
+@keyframes wh5dust{
+  0%,42%{transform:translate3d(var(--dx),var(--dy),0) scale(.5);opacity:0}
+  52%{transform:translate3d(var(--dx),var(--dy),0) scale(1);opacity:.42}
+  64%{transform:translate3d(calc(var(--dx) * .96),calc(var(--dy) * .96),0) scale(.9);opacity:.38}
+  74%{transform:translate3d(var(--dx),var(--dy),0) scale(.7);opacity:.2}
+  82%,100%{transform:translate3d(var(--dx),var(--dy),0) scale(.5);opacity:0}
 }
 
 /* النواة الموحّدة */
-.wh4-core{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;
+.wh5-core{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;
   display:grid;place-items:center;border-radius:50%;opacity:0;
   background:radial-gradient(circle at 50% 45%, #fff, color-mix(in srgb,var(--gold) 45%,transparent) 62%, transparent 74%);
-  box-shadow:0 0 34px 6px color-mix(in srgb,var(--gold) 60%,transparent), 0 0 72px 18px rgba(255,209,102,.36);
-  animation:wh4core 8s infinite;will-change:transform,opacity}
-@keyframes wh4core{
-  0%,71%{transform:scale(.16);opacity:0}
-  73.4%{transform:scale(1.02);opacity:1}
-  75.5%{transform:scale(1.18);opacity:1}
-  84%{transform:scale(.96);opacity:0}
-  100%{transform:scale(.16);opacity:0}
+  box-shadow:0 0 26px 4px color-mix(in srgb,var(--gold) 58%,transparent), 0 0 46px 10px rgba(255,209,102,.28);
+  animation:wh5core 10.8s infinite;will-change:transform,opacity}
+@keyframes wh5core{
+  0%,70.4%{transform:scale(.2);opacity:0}
+  73.61%{transform:scale(1.12);opacity:1}
+  81.48%{transform:scale(1.12);opacity:1}
+  86%{transform:scale(1);opacity:0}
+  100%{transform:scale(.2);opacity:0}
 }
 
-/* حلقتا الانفجار الزجاجيتان — حواف لامعة شبه انكسار الزجاج */
-.wh4-ring{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;
-  border:2px solid rgba(255,255,255,.9);
-  box-shadow:inset 0 0 18px rgba(255,255,255,.55), 0 0 22px rgba(150,205,255,.8);
-  animation:wh4ring 8s infinite;opacity:0;will-change:transform,opacity}
-.wh4-ring.r2{width:70px;height:70px;margin:-35px 0 0 -35px;animation-delay:.09s;
-  border-color:rgba(255,209,102,.85);box-shadow:inset 0 0 16px rgba(255,255,255,.5), 0 0 20px rgba(255,209,102,.75)}
-@keyframes wh4ring{
-  0%,71%{transform:scale(.22);opacity:0}
-  73%{transform:scale(.5);opacity:var(--ringMax)}
-  90%{transform:scale(2.55);opacity:0}
-  100%{transform:scale(2.55);opacity:0}
+/* الوميض النيوني الزجاجي المحكم — 64px حوالين النواة، مش فقاعة على الشاشة */
+.wh5-glow{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;
+  background:radial-gradient(circle, #fff 0%, color-mix(in srgb,var(--n5) 70%,transparent) 38%, transparent 72%);
+  filter:blur(2px);opacity:0;animation:wh5glow 10.8s infinite;will-change:transform,opacity}
+@keyframes wh5glow{
+  0%,72.6%{transform:scale(.55);opacity:0}
+  74.6%{transform:scale(1);opacity:var(--flashMax)}
+  78%{transform:scale(1.14);opacity:calc(var(--flashMax) * .45)}
+  81.5%,100%{transform:scale(1.24);opacity:0}
+}
+/* لمعة انكسار كريستالية: قوس ألوان رفيع جوه نطاق الـ64px */
+.wh5-crystal{position:absolute;left:50%;top:50%;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:50%;
+  background:conic-gradient(from 0deg,var(--n1),var(--n2),var(--n3),var(--n4),var(--n5),var(--n1));
+  -webkit-mask-image:radial-gradient(circle, transparent 47%, #000 57%, #000 65%, transparent 74%);
+  mask-image:radial-gradient(circle, transparent 47%, #000 57%, #000 65%, transparent 74%);
+  filter:blur(1.1px) saturate(1.1);
+  opacity:0;animation:wh5crystal 10.8s infinite;will-change:transform,opacity}
+@keyframes wh5crystal{
+  0%,72.9%{transform:rotate(0deg) scale(.7);opacity:0}
+  75%{transform:rotate(14deg) scale(1);opacity:var(--crystalMax,.72)}
+  78.5%{transform:rotate(26deg) scale(1.06);opacity:calc(var(--crystalMax,.72) * .45)}
+  81.5%,100%{transform:rotate(36deg) scale(1.1);opacity:0}
+}
+/* شرارات رفيعة قصيرة بتطير وتختفي بسرعة */
+.wh5-spark{position:absolute;left:50%;top:50%;width:1.6px;height:9px;margin:-4.5px 0 0 -.8px;border-radius:1px;
+  background:linear-gradient(180deg,#fff,transparent);
+  box-shadow:0 0 5px 1px color-mix(in srgb,var(--n1) 60%,transparent);
+  opacity:0;animation:wh5spark 10.8s infinite;animation-delay:calc(var(--i) * .012s);will-change:transform,opacity}
+.wh5-spark.s1{box-shadow:0 0 5px 1px color-mix(in srgb,var(--n2) 65%,transparent)}
+.wh5-spark.s2{box-shadow:0 0 5px 1px color-mix(in srgb,var(--n3) 65%,transparent)}
+.wh5-spark.s3{box-shadow:0 0 5px 1px color-mix(in srgb,var(--n4) 65%,transparent)}
+.wh5-spark.s4{box-shadow:0 0 5px 1px color-mix(in srgb,var(--n5) 70%,transparent)}
+@keyframes wh5spark{
+  0%,73.4%{transform:translate3d(0,0,0) rotate(var(--a)) scaleY(.4);opacity:0}
+  75.4%{transform:translate3d(0,0,0) rotate(var(--a)) scaleY(1);opacity:.95}
+  80.5%{transform:translate3d(var(--tx),var(--ty),0) rotate(var(--a)) scaleY(.5);opacity:0}
+  100%{transform:translate3d(var(--tx),var(--ty),0) rotate(var(--a)) scaleY(.5);opacity:0}
 }
 
-/* وميض النيون المتعدد الألوان — أضيق وأسرع، الحلقات هي اللي بتقرأ */
-.wh4-flash{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;
-  background:conic-gradient(from 20deg,var(--n1),var(--n2),var(--n3),var(--n4),var(--n5),var(--n1));
-  filter:blur(5px) saturate(1.35);mix-blend-mode:screen;opacity:0;animation:wh4flash 8s infinite;
-  will-change:transform,opacity}
-@keyframes wh4flash{
-  0%,70%{transform:scale(.35);opacity:0}
-  73.4%{transform:scale(1.02);opacity:var(--flashMax)}
-  80%{transform:scale(1.65);opacity:calc(var(--flashMax) * .25)}
-  87%,100%{transform:scale(1.9);opacity:0}
-}
-
-/* الشرارات */
-.wh4-spark{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;
-  background:#fff;box-shadow:0 0 10px 2px var(--n1);opacity:0;animation:wh4spark 8s infinite;
-  animation-delay:calc(var(--i) * .025s);will-change:transform,opacity}
-.wh4-spark.s1{background:var(--n2);box-shadow:0 0 10px 2px var(--n2)}
-.wh4-spark.s2{background:var(--n3);box-shadow:0 0 10px 2px var(--n3)}
-.wh4-spark.s3{background:var(--n4);box-shadow:0 0 10px 2px var(--n4)}
-.wh4-spark.s4{background:var(--n5);box-shadow:0 0 10px 2px var(--n5)}
-@keyframes wh4spark{
-  0%,72%{transform:translate3d(0,0,0) scale(.4);opacity:0}
-  74%{transform:translate3d(0,0,0) scale(1);opacity:.95}
-  88%{transform:translate3d(var(--tx),var(--ty),0) scale(.2);opacity:0}
-  100%{transform:translate3d(var(--tx),var(--ty),0) scale(.2);opacity:0}
-}
-
-/* تباين المظاهر الفاتحة: نيون أغمق وأوضح، وميض أخفّ ومش blend */
-[data-theme="warm"] .wh4-stage,[data-theme="white"] .wh4-stage{
+/* تباين المظاهر الفاتحة: ألوان أغمق وأوضح، ووميض أخفّ */
+[data-theme="warm"] .wh5-stage,[data-theme="white"] .wh5-stage{
   --n1:#1E5FD8;--n2:#0C9B70;--n3:#DD5F0B;--n4:#7433DE;--n5:#A8801A;
-  --flashMax:.3;--ringMax:1}
-[data-theme="warm"] .wh4-flash,[data-theme="white"] .wh4-flash{mix-blend-mode:normal;filter:blur(6px) saturate(1.25)}
-[data-theme="warm"] .wh4-ring,[data-theme="white"] .wh4-ring{
-  border-color:rgba(30,95,216,.7);
-  box-shadow:inset 0 0 14px rgba(255,255,255,.9), 0 0 16px rgba(30,95,216,.45)}
-[data-theme="warm"] .wh4-ring.r2,[data-theme="white"] .wh4-ring.r2{
-  border-color:rgba(168,128,26,.75);box-shadow:inset 0 0 12px rgba(255,255,255,.9), 0 0 14px rgba(168,128,26,.4)}
-[data-theme="warm"] .wh4-core,[data-theme="white"] .wh4-core{
-  box-shadow:0 0 26px 3px rgba(168,132,43,.45), 0 0 50px 10px rgba(212,175,55,.22)}
-
-/* تجميد الدورة عند لحظة محددة للقطات: ?wh4stop=4.4 */
-.wh4-stage[data-wh4stop] *{animation-delay:var(--wh4-stop) !important;animation-play-state:paused !important}
+  --flashMax:.5;--auraMax:.34}
+[data-theme="warm"] .wh5-glow,[data-theme="white"] .wh5-glow{
+  width:56px;height:56px;margin:-28px 0 0 -28px;
+  background:radial-gradient(circle, rgba(255,255,255,.95) 0%, color-mix(in srgb,var(--n5) 60%,transparent) 46%, transparent 72%)}
+[data-theme="warm"] .wh5-crystal,[data-theme="white"] .wh5-crystal{
+  --crystalMax:1;filter:blur(.3px) saturate(1.7) contrast(1.18);
+  box-shadow:0 0 10px rgba(30,95,216,.12)}
+[data-theme="warm"] .wh5-core,[data-theme="white"] .wh5-core{
+  box-shadow:0 0 22px 3px rgba(168,132,43,.4), 0 0 40px 8px rgba(212,175,55,.2)}
+[data-theme="warm"] .wh5-dust,[data-theme="white"] .wh5-dust{background:color-mix(in srgb,var(--n1) 80%,#fff)}
 
 @media (prefers-reduced-motion: reduce){
-  .wh4-orb,.wh4-bob,.wh4-core,.wh4-ring,.wh4-flash,.wh4-spark{animation:none !important}
-  .wh4-orb{transform:translate3d(var(--x0),0,0)}
-  .wh4-core,.wh4-ring,.wh4-flash,.wh4-spark{opacity:0}
+  .wh5-orb,.wh5-bob,.wh5-group,.wh5-core,.wh5-glow,.wh5-crystal,.wh5-spark,.wh5-aurora,.wh5-dust{animation:none !important}
+  .wh5-orb{transform:translate3d(var(--x0),0,0)}
+  .wh5-core,.wh5-glow,.wh5-crystal,.wh5-spark,.wh5-aurora,.wh5-dust{opacity:0}
 }
 
 /* (٢) هيدر الترحيب: ≡ يمين، زر الواجهات جنبه ٨px، المنتصف فاضي، المظهر والشات الخاص شمال */
@@ -2253,12 +2308,18 @@ button.chathead-t{border:0;background:none;font:inherit;color:inherit;cursor:poi
   background:var(--bg);border:1px solid var(--line2);border-radius:14px;padding:6px;z-index:70;
   box-shadow:0 24px 50px -22px rgba(0,0,0,.9)}
 
-/* (٣) شاشة الترحيب مقفولة على المساحة المرئية الفعلية — صفر سكرول */
-.home65-shell{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+/* (٣) شاشة الترحيب مقفولة على المساحة المرئية الفعلية — صفر سكرول
+   ملاحظة مهمة: لو المستخدم مكبّر الخط (data-zoom) الـbody بيتعملّه zoom،
+   فبنقسم أبعاد الحاوية على نفس المعامل عشان تفضل 100dvh بالظبط على الشاشة. */
+.home65-shell{position:fixed;top:0;left:0;
+  width:calc(100vw / var(--z,1));
+  height:calc(100dvh / var(--z,1));
+  max-height:calc(100dvh / var(--z,1));
+  display:flex;flex-direction:column;overflow:hidden}
 .home65-shell .hh{position:relative;top:auto;flex:0 0 auto}
 .home65-shell main.home65{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;
   padding-bottom:max(12px,env(safe-area-inset-bottom))}
-.home65-shell main.home65 .newchat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:10px 0 0}
+.home65-shell main.home65 .newchat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:8px 0 0}
 .home65-shell main.home65 .wh{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:8px;padding:0}
-.home65-shell main.home65 .composer{flex:0 0 auto;margin-top:0;position:static;padding-bottom:2px}
+  justify-content:center;gap:6px;padding:0}
+.home65-shell main.home65 .composer{flex:0 0 auto;margin-top:0;position:relative;z-index:2;padding-bottom:2px}

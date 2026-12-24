@@ -1,8 +1,12 @@
 'use client';
-/* v65: شاشة الترحيب — شعارات الأعضاء الخمسة بتوهّج + جملة ترحيب متغيرة بلا تكرار
-   v65-4: ترتيب جديد (Instinct في النص) + سيناريو حركة ٤ مراحل في حاوية ثابتة الارتفاع
-   عشان الجملة الترحيبية ما تتحركش بكسل واحد. transform/opacity فقط (GPU). */
-import { useEffect, useRef, useState } from 'react';
+/* v65: شاشة الترحيب — شعارات الأعضاء الخمسة (الأصول الحقيقية) + جملة ترحيب متغيرة بلا تكرار
+   v65-5: إعادة بناء الحركة بالمللي — دورة 10.8s في ٤ مراحل، حاوية ثابتة 224px:
+   ١) نطّ هادئ زي «يكتب الآن» (0–4.6s) ٣ موجات stagger .14s
+   ٢) دائرة خماسية واسعة نصف قطر 70px (4.6–6.8s) + أرورا وذرات ضوء + دوران هادي
+   ٣) شدّة لبرّه 88px (6.8–7.45s) ثم اندماج (7.45–7.95s) ثم وميض نيون محكم 64px (7.95–8.8s)
+   ٤) عودة هادئة للصف (8.8–9.9s) وسكون لحد 10.8s
+   transform/opacity فقط — 60fps، واحترام prefers-reduced-motion. */
+import { useEffect, useState } from 'react';
 import { MEMBERS } from '@/lib/types';
 import { MemberLogo } from '@/components/MemberLogo';
 
@@ -35,21 +39,33 @@ const LAST_KEY = 'ai-council-greeting-last';
 const ROW_KEYS = ['gemini', 'chatgpt', 'instinct', 'claude', 'deepseek'];
 const ROW = ROW_KEYS.map((k) => MEMBERS.find((m) => m.key === k)!).filter(Boolean);
 
-/* هندسة الحركة: الصف pitch 58px، الدائرة نصف قطرها 46px */
-const PITCH = 58;
-const RADIUS = 46;
-/* الإحداثيات فيزيائية (مش منطقية)، فالعنصر الأول بيقع شمال: نقلب الإشارة عشان
-   Gemini يبقى أقصى اليمين وDeepSeek أقصى الشمال زي ما محمد طلب */
+/* هندسة الحركة */
+const PITCH = 56;          // المسافة بين مراكز الشعارات في الصف
+const R_CIRCLE = 70;       // نصف قطر الدائرة الخماسية الواسعة
+const R_STRETCH = 88;      // الشدّة لبرّه قبل الاندماج
+
+/* الإحداثيات فيزيائية (مش منطقية): العنصر الأول شمال، فنقلب الإشارة عشان Gemini يمين */
 const ROW_X = ROW.map((_, i) => (2 - i) * PITCH);
 const CIRCLE = ROW.map((_, i) => {
   const a = (-90 + i * 72) * (Math.PI / 180);
-  return { x: Math.round(Math.cos(a) * RADIUS), y: Math.round(Math.sin(a) * RADIUS) };
+  return { x: Math.round(Math.cos(a) * R_CIRCLE), y: Math.round(Math.sin(a) * R_CIRCLE) };
 });
-/* شرارات الانفجار: ٨ نقط بزوايا متساوية ومسافات متفاوتة */
+const STRETCH = ROW.map((_, i) => {
+  const a = (-90 + i * 72) * (Math.PI / 180);
+  return { x: Math.round(Math.cos(a) * R_STRETCH), y: Math.round(Math.sin(a) * R_STRETCH) };
+});
+
+/* ذرات ضوء رقيقة (stardust) — مواضع ثابتة محسوبة، مش عشوائية كل render */
+const STARDUST = Array.from({ length: 14 }, (_, i) => {
+  const a = (i * 137.5) * (Math.PI / 180);
+  const d = 26 + ((i * 17) % 82);
+  return { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d), s: i % 3, i };
+});
+/* شرارات الوميض المحكم — خطوط رفيعة قصيرة جداً حوالين النواة */
 const SPARKS = Array.from({ length: 10 }, (_, i) => {
-  const a = (i * 36 + 14) * (Math.PI / 180);
-  const d = 52 + (i % 4) * 12;
-  return { tx: Math.round(Math.cos(a) * d), ty: Math.round(Math.sin(a) * d), i };
+  const a = i * 36 + 9;
+  const d = 22 + (i % 3) * 7;
+  return { x: Math.round(Math.cos(a * Math.PI / 180) * d), y: Math.round(Math.sin(a * Math.PI / 180) * d), a, i };
 });
 
 /** جملة جديدة مختلفة عن آخر جملة اتقالت — والاختيار عشوائي بين الباقي */
@@ -64,55 +80,53 @@ function pickGreeting(): string {
 
 export function WelcomeHero() {
   const [line, setLine] = useState<string>('');
-  const stageRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => { setLine(pickGreeting()); }, []);
-
-  /* v65-4 (للمعاينة/اللقطات فقط): ?wh4stop=4.4 يجمّد الدورة عند ثانية محددة */
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    let stop = '';
-    try { stop = new URLSearchParams(window.location.search).get('wh4stop') || ''; } catch { stop = ''; }
-    const sec = Number(stop);
-    if (!stop || !Number.isFinite(sec) || sec < 0) return;
-    el.setAttribute('data-wh4stop', '1');
-    el.style.setProperty('--wh4-stop', `-${sec}s`);
-  }, []);
 
   return (
     <section className="wh" aria-label="ترحيب المجلس">
-      <div className="wh4-stage" ref={stageRef} aria-hidden>
-        {ROW.map((m, i) => (
+      <div className="wh5-stage" aria-hidden>
+        {/* أرورا زجاجية ناعمة + ذرات ضوء — بتظهر في مرحلة الدائرة بس */}
+        <span className="wh5-aurora" />
+        <span className="wh5-aurora a2" />
+        {STARDUST.map((s) => (
           <span
-            key={m.key}
-            className="wh4-orb"
-            style={{
-              ['--x0' as string]: `${ROW_X[i]}px`,
-              ['--cx' as string]: `${CIRCLE[i].x}px`,
-              ['--cy' as string]: `${CIRCLE[i].y}px`,
-              ['--i' as string]: String(i),
-              ['--mc' as string]: m.color
-            }}
-          >
-            <span className="wh4-bob">
-              <span className="wh4-logo"><MemberLogo k={m.key} size={34} /></span>
-            </span>
-          </span>
+            key={s.i}
+            className={`wh5-dust d${s.s}`}
+            style={{ ['--dx' as string]: `${s.x}px`, ['--dy' as string]: `${s.y}px`, ['--i' as string]: String(s.i) }}
+          />
         ))}
 
-        {/* النواة الموحّدة لحظة الاندماج */}
-        <span className="wh4-core"><MemberLogo k="instinct" size={40} /></span>
+        <span className="wh5-group">
+          {ROW.map((m, i) => (
+            <span
+              key={m.key}
+              className="wh5-orb"
+              style={{
+                ['--x0' as string]: `${ROW_X[i]}px`,
+                ['--cx' as string]: `${CIRCLE[i].x}px`,
+                ['--cy' as string]: `${CIRCLE[i].y}px`,
+                ['--sx' as string]: `${STRETCH[i].x}px`,
+                ['--sy' as string]: `${STRETCH[i].y}px`,
+                ['--i' as string]: String(i),
+                ['--mc' as string]: m.color
+              }}
+            >
+              <span className="wh5-bob">
+                <span className="wh5-logo"><MemberLogo k={m.key} size={34} /></span>
+              </span>
+            </span>
+          ))}
+        </span>
 
-        {/* الانفجار النيوني الزجاجي: وميض + حلقتين + شرارات */}
-        <span className="wh4-flash" />
-        <span className="wh4-ring" />
-        <span className="wh4-ring r2" />
+        {/* النواة الموحّدة + الوميض المحكم */}
+        <span className="wh5-core"><MemberLogo k="instinct" size={40} /></span>
+        <span className="wh5-glow" />
+        <span className="wh5-crystal" />
         {SPARKS.map((s) => (
           <span
             key={s.i}
-            className={`wh4-spark s${s.i % 5}`}
-            style={{ ['--tx' as string]: `${s.tx}px`, ['--ty' as string]: `${s.ty}px`, ['--i' as string]: String(s.i) }}
+            className={`wh5-spark s${s.i % 5}`}
+            style={{ ['--tx' as string]: `${s.x}px`, ['--ty' as string]: `${s.y}px`, ['--a' as string]: `${s.a}deg`, ['--i' as string]: String(s.i) }}
           />
         ))}
       </div>

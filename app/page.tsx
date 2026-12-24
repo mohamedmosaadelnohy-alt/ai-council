@@ -83,33 +83,17 @@ export default function Page() {
     } catch { /* ignore */ }
   }, []);
 
-  /* v65: cold start = ترحيب، warm resume = نفس الجلسة والمكان.
-     الاستثناء: الوصول من مشاركة (/share-target أو ?share/?media) يتخطى الترحيب. */
+  /* v65-5: ممنوع أي تحويل تلقائي من / لأي جلسة قديمة.
+     الدخول الجديد (Cold Start) أو فتح / أو Refresh عليها = شاشة الترحيب دايماً،
+     مهما كان محفوظ في localStorage أو sessionStorage.
+     الرجوع من الخلفية (Warm Resume) مش محتاج كود: الصفحة لسه في الذاكرة فتفضل مكانها.
+     الاستثناء الوحيد المسموح: الوصول من مشاركة أندرويد (/share-target و?share/?media/…). */
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const sharing = q.has('share') || q.has('media') || q.has('title') || q.has('text') || q.has('url') || q.get('files') === '1';
-    let flag = '';
-    try { flag = sessionStorage.getItem('council_active_session') || ''; } catch { flag = ''; }
-    let skip = '';
+    /* ننضّف أي مؤشر قديم للجلسة النشطة عشان ما يفضلش أي أثر من نسخة أقدم */
     try {
-      skip = sessionStorage.getItem('council_skip_resume') || '';
+      sessionStorage.removeItem('council_active_session');
       sessionStorage.removeItem('council_skip_resume');
-    } catch { skip = ''; }
-    if (!sharing) {
-      if (skip === '1') {
-        /* v65-3: خرج صريح بزر < من جلسة — نفضل على الترحيب ومش نسلّح warm resume */
-        return;
-      }
-      if (flag === '1') {
-        /* رجوع لنفس الجلسة والمكان (warm resume) */
-        const last = lastSession();
-        if (last?.id) {
-          window.location.replace('/session/?id=' + encodeURIComponent(last.id) + (last.demo ? '&demo=1' : ''));
-          return;
-        }
-      }
-      try { sessionStorage.setItem('council_active_session', '1'); } catch { /* ignore */ }
-    }
+    } catch { /* ignore */ }
   }, []);
 
   /* ---------- استقبال المشاركة من أندرويد (Web Share Target) ---------- */
