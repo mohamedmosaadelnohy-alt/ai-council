@@ -20,6 +20,7 @@ import { Markdown, plain, cardParts } from '@/lib/md';
 import { PushToggle } from '@/components/PushToggle';
 import { PasswordBox } from '@/components/PasswordBox';
 import { peekShare, takeShare, cleanShareParams, rememberLastSession, takeSharedMedia } from '@/lib/share';
+import { lockNow as privLockNow } from '@/lib/privatechat';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
 import { TelegramChat } from '@/components/views/TelegramChat';
@@ -534,8 +535,14 @@ export default function SessionPage() {
   const [paste, setPaste] = useState<{ roundId: string; memberKey: string } | null>(null);
   const [pasteText, setPasteText] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('private') === '1') setIsPrivate(true);
+  }, []);
   const [starting, setStarting] = useState(false);
   const [demo, setDemo] = useState(false);
+  /* v65: جلسة خاصة — شارة + قفل ومسح فوري */
+  const [isPrivate, setIsPrivate] = useState(false);
   const [view, setView] = useState<View>('chat');
   const [usage, setUsage] = useState<Partial<Record<ViewKey, number>>>({});
   const [chatSheet, setChatSheet] = useState(false);
@@ -1047,8 +1054,28 @@ export default function SessionPage() {
           </Link>
           <div className="chathead-t">
             <b>{title || 'المجلس'}</b>
-            <span className="chathead-n">{session.member_keys.length} أعضاء</span>
+            <span className="chathead-n">
+              {isPrivate ? 'جلسة خاصة — خارج ذاكرة المجلس' : session.member_keys.length + ' أعضاء'}
+            </span>
           </div>
+          {isPrivate && (
+            <button className="chathead-ic" aria-label="قفل ومسح فوري" title="قفل ومسح فوري"
+                    onClick={async () => {
+                      try {
+                        if (!demo) {
+                          const { supabase } = await import('@/lib/supabase');
+                          await supabase?.from('chat_messages').delete().eq('session_id', session.id);
+                          await supabase?.from('messages').delete().eq('session_id', session.id);
+                        }
+                      } catch { /* ignore */ }
+                      privLockNow();
+                      window.location.replace('/');
+                    }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.4" /><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
+              </svg>
+            </button>
+          )}
           <button className="chathead-ic" aria-label="الكروت والمرفقات والإعدادات" onClick={() => setChatSheet(true)}>
             <Icon name="gear" size={16} />
           </button>

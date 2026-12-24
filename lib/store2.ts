@@ -278,6 +278,7 @@ export type SessionIndexItem = { title: string; summary: string };
 
 /** فهرس خفيف بأحدث الجلسات التانية (عنوان + ملخص) — يدخل البرومبت كسياق */
 export async function recentSessionIndex(excludeId: string, limit = 6): Promise<SessionIndexItem[]> {
+  /* v65: الجلسات الخاصة خارج الوعي عبر الجلسات تمامًا */
   const flat = (t?: string | null) => (t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   if (isDemo()) {
     try {
@@ -288,8 +289,8 @@ export async function recentSessionIndex(excludeId: string, limit = 6): Promise<
     } catch { return []; }
   }
   if (!supabase) return [];
-  const { data } = await supabase.from('sessions').select('id,title,task_text,updated_at')
-    .neq('id', excludeId).order('updated_at', { ascending: false }).limit(limit);
+  const { data } = await supabase.from('sessions').select('id,title,task_text,updated_at,is_private')
+    .neq('id', excludeId).eq('is_private', false).order('updated_at', { ascending: false }).limit(limit);
   return ((data ?? []) as { title: string; task_text: string }[]).map((x) => ({ title: x.title, summary: flat(x.task_text) }));
 }
 
@@ -410,16 +411,17 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const narrowed = audience.length < all.length;
   const chatLog = opts.chatLog ?? await recentChatLog(session).catch(() => []);
   /* v63: وعي عبر الجلسات — فهرس خفيف + تفاصيل الجلسة اللي محمد بيشاور عليها */
-  const sessionIndex = opts.sessionIndex ?? await recentSessionIndex(session.id).catch(() => []);
-  const linkedSession = opts.linkedSession !== undefined
+  /* v65: الجلسة الخاصة ما بتشوفش أي جلسة تانية */
+  const sessionIndex = session.is_private ? [] : (opts.sessionIndex ?? await recentSessionIndex(session.id).catch(() => []));
+  const linkedSession = session.is_private ? null : (opts.linkedSession !== undefined
     ? opts.linkedSession
-    : await linkedSessionContext(session, opts.guidance, opts.linkedId).catch(() => null);
+    : await linkedSessionContext(session, opts.guidance, opts.linkedId).catch(() => null));
   const peers = all.map((k) => ({ key: k, name: memberByKey(k)?.name ?? k }));
   await insertJobs(
     audience.map((k) => ({
       session_id: session.id, round_id: data.id, member_key: k, kind: 'member_answer', status: 'queued',
       prompt: buildPrompt(session, 'debate', prior, {
-        ...opts, chatLog, replyTo: reply, sessionIndex, linkedSession,
+        ...opts, chatLog, replyTo: reply, sessionIndex, linkedSession, privateSession: !!session.is_private,
         targets: narrowed ? audience : undefined,
         self: { key: k, name: memberByKey(k)?.name ?? k },
         peers

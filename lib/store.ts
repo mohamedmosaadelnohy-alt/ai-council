@@ -137,7 +137,8 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
     const row: SessionRow = {
       id: uid(), folder_id: input.folder_id, title: input.title || deriveTitle(input.task_text),
       task_text: input.task_text, rounds: input.rounds, member_keys: input.member_keys,
-      status: 'draft', created_at: now(), updated_at: now()
+      status: 'draft', created_at: now(), updated_at: now(),
+      is_private: !!(input as { is_private?: boolean }).is_private
     };
     db.sessions.unshift(row); demoWrite(db); return row;
   }
@@ -153,9 +154,11 @@ export async function createSession(input: NewSessionInput): Promise<SessionRow>
       task_text: input.task_text,
       rounds: input.rounds,
       member_keys: input.member_keys,
-      status: 'draft'
+      status: 'draft',
+      /* v65: جلسة خاصة — خارج القوائم والذاكرة */
+      is_private: !!(input as { is_private?: boolean }).is_private
     })
-    .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at')
+    .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at,is_private')
     .single(), 15000, 'حفظ الجلسة');
   if (error) throw new Error(describeError(error));
   const row = data as SessionRow;

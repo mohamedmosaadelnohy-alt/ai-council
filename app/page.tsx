@@ -8,6 +8,12 @@ import * as media from '@/lib/media';
 import type { MediaItem } from '@/lib/media';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
+import { HomeHeader } from '@/components/HomeHeader';
+import { WelcomeHero } from '@/components/WelcomeHero';
+import { PrivateLock } from '@/components/PrivateLock';
+import { readTheme, applyTheme } from '@/lib/theme';
+import { isUnlocked as privUnlocked, lockNow as privLock } from '@/lib/privatechat';
+import { type ViewKey } from '@/lib/views';
 import { PushToggle } from '@/components/PushToggle';
 import { PushBell } from '@/components/PushBell';
 import { syncPush } from '@/lib/push';
@@ -58,11 +64,44 @@ export default function Page() {
   const [memberKeys, setMemberKeys] = useState<string[]>([]);
   const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
   const [q, setQ] = useState('');
+  /* v65: الواجهة المختارة من الهيدر + قفل الشات الخاص */
+  const [view, setView] = useState<ViewKey>('chat');
+  const [lockOpen, setLockOpen] = useState(false);
+  const [privBusy, setPrivBusy] = useState(false);
   const [netOffline, setNetOffline] = useState(false);
   const [fromCache, setFromCache] = useState(false);
   const offlineMode = netOffline || fromCache;
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const lock = useLock();
+
+  /* ---------- v65: المظهر المحفوظ + الواجهة المختارة + علامة الدخول ---------- */
+  useEffect(() => {
+    applyTheme(readTheme());
+    try {
+      const v = localStorage.getItem('ai-council-home-view') as ViewKey | null;
+      if (v) setView(v);
+    } catch { /* ignore */ }
+  }, []);
+
+  /* v65: cold start = ترحيب، warm resume = نفس الجلسة والمكان.
+     الاستثناء: الوصول من مشاركة (/share-target أو ?share/?media) يتخطى الترحيب. */
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const sharing = q.has('share') || q.has('media') || q.has('title') || q.has('text') || q.has('url') || q.get('files') === '1';
+    let flag = '';
+    try { flag = sessionStorage.getItem('council_active_session') || ''; } catch { flag = ''; }
+    if (!sharing) {
+      if (flag === '1') {
+        /* رجوع لنفس الجلسة والمكان (warm resume) */
+        const last = lastSession();
+        if (last?.id) {
+          window.location.replace('/session/?id=' + encodeURIComponent(last.id) + (last.demo ? '&demo=1' : ''));
+          return;
+        }
+      }
+      try { sessionStorage.setItem('council_active_session', '1'); } catch { /* ignore */ }
+    }
+  }, []);
 
   /* ---------- استقبال المشاركة من أندرويد (Web Share Target) ---------- */
   useEffect(() => {
@@ -229,7 +268,7 @@ export default function Page() {
     void vault.list().then(setVaultItems).catch(() => setVaultItems([]));
   }, [lock.unlocked, lock.tick]);
 
-  const shown = useMemo(() => sessions.filter((s) => !hidden.includes(s.id)), [sessions, hidden]);
+  const shown = useMemo(() => sessions.filter((s) => !hidden.includes(s.id) && !s.is_private), [sessions, hidden]);
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -331,7 +370,8 @@ export default function Page() {
 
       setNewOpen(false);
       const suffix = store.isDemo() ? '&demo=1' : '';
-      window.location.href = `/session/?id=${row.id}${suffix}`;
+      const vq = view !== 'chat' ? `&view=${view}` : '';
+      window.location.href = `/session/?id=${row.id}${suffix}${vq}`;
     } catch (e: any) {
       const msg = describeError(e);
       say(createdId ? `حُفظت الجلسة (${createdId.slice(0, 8)}…) لكن التشغيل لم يبدأ — ${msg}` : `تعذّر إنشاء الجلسة — ${msg}`, 'err');
@@ -362,6 +402,31 @@ export default function Page() {
     }
   }
 
+  /* ---------- v65: الشات الخاص (قفل + جلسة معزولة) ---------- */
+  function openPrivate() {
+    if (privUnlocked()) { void openPrivateSession(); return; }
+    setLockOpen(true);
+  }
+
+  async function openPrivateSession() {
+    if (privBusy) return;
+    setPrivBusy(true);
+    try {
+      if (!store.isDemo()) {
+        const auth = await ensureAuth();
+        if (!auth.ok) throw new Error(auth.error ?? 'جلسة الدخول غير صالحة');
+      }
+      const row = await store2.createSessionOnly({
+        folder_id: null, title: 'شات خاص', task_text: 'شات خاص', rounds: 2,
+        member_keys: MEMBERS.map((m) => m.key), is_private: true
+      } as Parameters<typeof store2.createSessionOnly>[0]);
+      const suffix = store.isDemo() ? '&demo=1' : '';
+      window.location.href = '/session/?id=' + row.id + '&private=1' + suffix;
+    } catch (e: unknown) {
+      say('تعذّر فتح الشات الخاص — ' + describeError(e), 'err');
+    } finally { setPrivBusy(false); }
+  }
+
   if (phase === 'loading') {
     return (
       <div className="wrap" style={{ paddingTop: 80 }}>
@@ -374,17 +439,7 @@ export default function Page() {
 
   return (
     <>
-      <header className="topbar">
-        <div className="wrap topbar-in">
-          <div className="brand">
-            <div className="crest">م</div>
-            <b>مجلس الذكاء الاصطناعي</b>
-            {demo && <span className="demo-badge">معاينة محلية</span>}
-          </div>
-          <PushBell />
-          <AccountMenu email={email} onSignOut={signOut} demo={demo} onOpenPrivacy={() => setPrivOpen(true)} />
-        </div>
-      </header>
+      <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} />
 
       <main className="wrap" style={{ paddingBottom: 40 }}>
         {offlineMode && (
@@ -397,8 +452,7 @@ export default function Page() {
           </div>
         )}
         <section className="newchat">
-          <h2>بماذا نبدأ؟</h2>
-          <p>اكتب طلبك مرة واحدة، والمجلس يوزّعه على الأعضاء ويجمع الحسم.</p>
+          <WelcomeHero />
           <div className="composer">
             <UnifiedComposer
               variant="home"
@@ -447,8 +501,10 @@ export default function Page() {
       {drawer && (
         <div className="drawer" role="dialog" aria-label="الجلسات والمجلدات">
           <div className="wrap drawer-h">
-            <b>الجلسات والمجلدات</b>
+            <b>الجلسات والإعدادات</b>
             <span style={{ flex: 1 }} />
+            <PushBell />
+            <AccountMenu email={email} onSignOut={signOut} demo={demo} onOpenPrivacy={() => setPrivOpen(true)} />
             <button className="btn small ghost" onClick={() => setDrawer(false)}>إغلاق</button>
           </div>
           <div className="wrap">
@@ -632,6 +688,7 @@ export default function Page() {
 
       {toast && <div className="toast"><div className={toast.kind ?? ''}>{toast.msg}</div></div>}
       {busy && <div className="toast"><div>جارٍ الحفظ…</div></div>}
+      {lockOpen && <PrivateLock onClose={() => setLockOpen(false)} onUnlocked={async () => { setLockOpen(false); await openPrivateSession(); }} />}
     </>
   );
 }

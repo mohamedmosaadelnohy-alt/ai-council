@@ -15,6 +15,8 @@ export type SessionRow = {
   completed_at?: string | null;
   created_at: string;
   updated_at: string;
+  /** v65: جلسة خاصة — خارج ذاكرة المجلس وكل القوائم */
+  is_private?: boolean;
 };
 export type Preset = { id: string; name: string; member_keys: string[] };
 

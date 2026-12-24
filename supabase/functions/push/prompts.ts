@@ -20,6 +20,9 @@ const ANTI_SYCOPHANCY = `ميثاق منع المجاملة: رأي المستخ
    جت بعد واقعة جولة ادّعى فيها أعضاء إنهم قرأوا بوست إنستجرام وهو ما اتفتحش أصلًا. */
 const SOURCE_HONESTY = `قاعدة المصدر (إلزامية): لو مش متأكد إنك فتحت اللينك أو الصورة أو الملف بنفسك، قول ده صريح من الأول ومتخمّنش. ممنوع تكتب محتوى أو أسماء أو أرقام أو تفاصيل كأنك قرأتها من مصدر ما شفتهوش. اللي جايبه من معرفتك العامة قول عليه صراحة «ده من معرفتي العامة، مش من اللينك»، ولو المرفق مش ظاهر قدامك قول «مش شايف المرفق». الاعتراف بالنقص أولى من معلومة مخترعة، ومحاولة تغطية الفجوة بتخمين أسوأ من قول «مش عارف».`;
 
+/* v65: جلسة خاصة — مفيش سياق من جلسات تانية ومفيش حفظ */
+const PRIVATE_NOTE = `وضع خاص (إلزامي): النقاش ده مؤقت وخاص. ممنوع تنقل أي معلومة من جلسة تانية، وممنوع تحفظ أو تلخّص أو تعتبر أي حاجة هنا ذاكرة دائمة. لو المنصة بتدعم وضع المحادثة المؤقت استخدمه. لما ترد، رد على السؤال نفسه بلا أي استدعاء لسياق قديم.`;
+
 /* v64: Instinct يفتح اللينك الأول ويحكي اللي فيه، والباقي ما يخمّنوش */
 const LINK_FIRST = `قاعدة اللينكات (إلزامية): لو في رسالة محمد لينك، Instinct هو اللي يفتحه الأول ويقول اللي فيه (محتوى أو سكرين شوت) قبل أي حد تاني. باقي الأعضاء: متدّعوش إنكم فتحتوه — استنوا ملخص Instinct وابنوا عليه، ولو لسه ما فتحهوش قولوا «مستني ملخص Instinct». ولو الموقع مقفول بتسجيل دخول (زي إنستجرام أو فيسبوك)، Instinct يقول بصراحة «اللينك مقفول بتسجيل دخول» ويطلب سكرين شوت من محمد، ومحدش يخمّن محتواه.`;
 
@@ -56,7 +59,9 @@ export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; f
   /** v63: جلسة سابقة محمد بيشاور عليها — رسايلها المختصرة */
   linkedSession?: { title: string; lines: { name: string; text: string }[] } | null;
   /** v63: id الجلسة المربوطة صراحةً من واجهة «ربط جلسة سابقة» */
-  linkedId?: string | null };
+  linkedId?: string | null;
+  /** v65: جلسة خاصة — صفر سياق وصفر حفظ */
+  privateSession?: boolean };
 
 /** v63: بلوك الوعي عبر الجلسات — فهرس قصير، وتفاصيل الجلسة المربوطة لو موجودة */
 function crossSessionBlock(opts: PromptOpts): string {
@@ -281,7 +286,7 @@ export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | nu
   const rules = (strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة. إن وجدت إجماعًا مبكرًا فكلّف نفسك دور محامي الشيطان واذكر أضعف نقطة في الموقف السائد.\n${SOURCE_HONESTY}`
     : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`)
-    + `\n${LINK_FIRST}${attachBlock}`;
+    + `\n${LINK_FIRST}${attachBlock}` + (opts.privateSession ? `\n${PRIVATE_NOTE}` : '');
   const guidance = opts.guidance ? `\nرسالة محمد الأخيرة: ${opts.guidance}` : '';
   const targets = opts.targets?.length ? `\nمحمد موجّه الكلام لـ: ${opts.targets.join('، ')} — ابدأ بردّ مباشر على اللي طلبه منهم تحديدًا.` : '';
   const reply = opts.replyTo ? `\n${replyBlock(opts.replyTo)}` : '';
@@ -344,7 +349,7 @@ export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: s
   const rules = (strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.\n${SOURCE_HONESTY}`
     : `${ANTI_SYCOPHANCY}\n${SOURCE_HONESTY}`)
-    + `\n${LINK_FIRST}`;
+    + `\n${LINK_FIRST}` + (opts.privateSession ? `\n${PRIVATE_NOTE}` : '');
   const priorText = buildPriorBlock(prior);
   const priorPart = priorText ? `الآراء السابقة:\n${priorText}\n\n` : '';
   return `المهمة: ${session.task_text}
