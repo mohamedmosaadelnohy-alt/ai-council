@@ -737,7 +737,8 @@ body{background-image:
   color:var(--text);font-size:13px;font-weight:700;cursor:pointer;text-align:start}
 .drawer-ic{display:grid;place-items:center;color:var(--gold)}
 .drawer-caret{color:var(--muted);font-size:14px}
-.drawer{position:fixed;inset-inline:0;top:54px;bottom:0;z-index:45;background:var(--bg);
+/* v65-10: الدرج بيغطي الشاشة كاملة بدون هيدر مزدوج */
+.drawer{position:fixed;inset:0;z-index:45;background:var(--bg);padding-top:env(safe-area-inset-top,0px);
   border-top:1px solid var(--line2);overflow-y:auto;padding-bottom:40px;animation:drawerIn .2s ease}
 @keyframes drawerIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .drawer-h{display:flex;align-items:center;gap:8px;padding:12px 0 8px;position:sticky;top:0;

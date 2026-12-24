@@ -37,7 +37,14 @@ export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onTogg
   const [withBio, setWithBio] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingDisable, setPendingDisable] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  /* v65-10: بعد نجاح الفتح بالـPIN/البصمة نكمّل تعطيل القفل */
+  useEffect(() => {
+    if (!pendingDisable || !lock.unlocked) return;
+    setPendingDisable(false);
+    void lock.disableLock();
+  }, [pendingDisable, lock.unlocked, lock]);
   const long = useRef<number>(0);
   const fired = useRef(false);
 
@@ -117,7 +124,7 @@ export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onTogg
       {open && (
         <div className={`lockpop${sessionId ? ' under-status' : ''}`} role="menu" aria-label="الخصوصية والقفل">
           <div className="lockpop-h">
-            <b>الخصوصية</b>
+            <b>القفل والإخفاء</b>
             <span className="chip">{lock.hasPin ? (lock.hasBio ? 'بصمة + PIN' : 'PIN') : 'غير مضبوط'}</span>
           </div>
 
@@ -175,11 +182,13 @@ export function LockButton({ sessionId, priv, inVault, onToggleIncognito, onTogg
           )}
           {lock.hasPin && (
             <button className="lockrow danger" role="menuitem" onClick={async () => {
-              if (!window.confirm('إلغاء القفل نهائيًا؟ الخزنة تفضل على جهازك لكن بدون بصمة أو PIN.')) return;
+              if (!window.confirm('إلغاء وتعطيل القفل؟ هيطلب منك الـPIN أو البصمة الأول للتأكيد.')) return;
               setOpen(false);
+              /* v65-10: ممنوع تعطيل القفل من غير تحقق — نطلب الفتح الأول وبعدها نعطّل */
+              if (!lock.unlocked) { setPendingDisable(true); lock.requireVault(); return; }
               await lock.disableLock();
             }}>
-              <span className="lr-t"><b>إلغاء وتعطيل القفل</b><span>ترجع الجلسات العادية عادي، والخزنة تتفتح بدون سؤال</span></span>
+              <span className="lr-t"><b>إلغاء وتعطيل القفل</b><span>هيطلب PIN أو بصمة. تعطيل قفل التطبيق ما بيُخرجش الشات الخاص ولا بيكشفه للنماذج — الخاص بيفضل معزول زي ما هو.</span></span>
             </button>
           )}
         </div>

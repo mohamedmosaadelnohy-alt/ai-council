@@ -400,6 +400,29 @@ async function sessionLines(id: string, limit = 20): Promise<{ name: string; tex
   return rows.map(({ name, text }) => ({ name, text })).slice(-limit);
 }
 
+/** v65-10: تقرير نهائي اختياري — يطلب من عضو واحد يكتب تقرير منظّم من سجل الجلسة */
+export async function requestSessionReport(session: SessionRow, memberKey: string, prior: Msg[], opts: PromptOpts = {}): Promise<void> {
+  const directive = 'اكتب «التقرير النهائي للجلسة»: خلاصة النقاش، أهم النقاط والاتفاقات، الفروق بين الآراء، والخطوات العملية المقترحة. منظّم ومختصر بدون حشو.';
+  const chatLog = opts.chatLog ?? await recentChatLog(session).catch(() => []);
+  if (isDemo()) {
+    const st = demoState(session.id);
+    st.messages.push({
+      id: 'rep' + Math.random(), session_id: session.id, round_id: null, member_key: memberKey,
+      role: 'answer', content: 'التقرير النهائي للجلسة\n\nخلاصة: (نسخة المعاينة)\nالخطوات: ١) … ٢) …', sources: [],
+      confidence: 'estimated', source_mode: 'manual', captured_at: now()
+    } as Msg);
+    demoWrite(session.id, st);
+    return;
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const prompt = buildFinalPrompt(session, prior, directive, { ...opts, chatLog, privateSession: !!session.is_private });
+  const { error } = await supabase.from('jobs').insert({
+    session_id: session.id, round_id: null, member_key: memberKey, kind: 'report',
+    prompt, status: 'queued', incognito: !!opts.flags?.incognito, neutral_context: !!session.is_private
+  });
+  if (error) throw error;
+}
+
 export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
   if (isDemo()) { const st = demoState(session.id); st.rounds.push({ id: 'r' + idx, session_id: session.id, idx, kind: 'debate', started_at: now(), closed_at: null }); demoWrite(session.id, st); return 'r' + idx; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');

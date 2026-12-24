@@ -583,7 +583,8 @@ export default function Page() {
 
             <div className="drawer-actions">
               <button className="btn small primary" onClick={() => { setDrawer(false); setNewOpen(true); }}>＋ جلسة جديدة</button>
-              <button className="btn small ghost" onClick={() => setFolderOpen(true)}>مجلد جديد</button>
+              {/* v65-10: زر المجلد المكرر اتشال — فيه ＋ مجلد فوق */}
+
             </div>
 
             {visible.length === 0 ? (

@@ -583,6 +583,8 @@ export default function SessionPage() {
   const [privList, setPrivList] = useState<SessionRow[]>([]);
   const [privPickOpen, setPrivPickOpen] = useState(false);
   const [privDelOpen, setPrivDelOpen] = useState(false);
+  /* v65-10: التقرير النهائي الاختياري */
+  const [reportOpen, setReportOpen] = useState(false);
   const [privBusy, setPrivBusy] = useState(false);
   /* v65-10: مهلة ٥ ثواني للتحميل مع خيارات واضحة بدل تعليق */
   const [slowLoad, setSlowLoad] = useState(false);
@@ -1214,6 +1216,13 @@ export default function SessionPage() {
               </svg>
             </button>
           )}
+          <button className="chathead-ic" aria-label="تقرير نهائي" title="تقرير نهائي (اختياري)"
+                  onClick={() => setReportOpen(true)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M7 3.5h7l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V5a1.5 1.5 0 0 1 1-1.5z" />
+              <path d="M13.5 3.7V8h4.2M9 12.5h6M9 16h4.5" />
+            </svg>
+          </button>
           {offlineMode && (
             <span className="ch-off" title="أوفلاين — قراءة فقط. الإرسال محتاج نت.">
               <span className="hh-off-dot" aria-hidden />أوفلاين
@@ -1248,7 +1257,7 @@ export default function SessionPage() {
           </div>
         )}
         {view === 'chat' ? (
-          <TelegramChat msgs={msgs} taskText={session?.task_text ?? ''}
+          <TelegramChat msgs={msgs} taskText={isPrivate ? '' : (session?.task_text ?? '')}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
                         initialChat={isPrivate ? privChat : null}
                         privateChat={isPrivate}
@@ -1288,9 +1297,10 @@ export default function SessionPage() {
               <button onClick={() => applyLook(theme, zoom === 'lg' ? 'md' : 'sm')} aria-label="تصغير الخط">أ−</button>
               <button onClick={() => applyLook(theme, zoom === 'sm' ? 'md' : 'lg')} aria-label="تكبير الخط">أ+</button>
             </div>
-            <button className="themebtn" aria-label="تبديل المظهر" onClick={() => applyLook(theme === 'dark' ? 'warm' : 'dark', zoom)}>
+            {/* v65-10: التلات مظاهر في الإعدادات: داكن → نهاري دافئ → أبيض ناصع */}
+            <button className="themebtn" aria-label="تبديل المظهر" onClick={() => applyLook(theme === 'dark' ? 'warm' : theme === 'warm' ? 'white' : 'dark', zoom)}>
               <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
-              <span className="tlabel">{theme === 'dark' ? 'زجاجي فخم' : 'ورقي دافئ'}</span> <span className="sw">⇄</span>
+              <span className="tlabel">{theme === 'dark' ? 'داكن' : theme === 'warm' ? 'نهاري دافئ' : 'أبيض ناصع'}</span> <span className="sw">⇄</span>
             </button>
             <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={14} /></button>
             <LockButton sessionId={session.id} priv={priv} inVault={inVault}
@@ -1489,6 +1499,31 @@ export default function SessionPage() {
           {linkedId && (
             <button className="btn small ghost" style={{ marginTop: 12 }} onClick={() => { setLinkedId(null); setLinkedTitle(null); setLinkOpen(false); }}>إلغاء الربط</button>
           )}
+        </Sheet>
+      )}
+
+      {reportOpen && (
+        <Sheet title="التقرير النهائي للجلسة" onClose={() => setReportOpen(false)}>
+          <p className="hint" style={{ marginTop: 0 }}>اختياري بالكامل. اختار العضو اللي يكتب التقرير من سجل الجلسة الحالي.</p>
+          <div className="reportlist">
+            {MEMBERS.map((m) => (
+              <button key={m.key} className="btn ghost" style={{ justifyContent: 'flex-start', display: 'flex', gap: 8 }}
+                      disabled={busy || offlineMode}
+                      onClick={async () => {
+                        if (!session) return;
+                        setReportOpen(false);
+                        try {
+                          await store2.requestSessionReport(session, m.key, msgs, { honesty });
+                          await load(session.id);
+                          say(`${m.name} بدأ يكتب التقرير النهائي.`, 'ok');
+                        } catch (e) {
+                          say('تعذّر طلب التقرير — ' + ((e as Error)?.message ?? 'خطأ'), 'err');
+                        }
+                      }}>
+                <MemberLogo k={m.key} size={18} /> {m.name}
+              </button>
+            ))}
+          </div>
         </Sheet>
       )}
 

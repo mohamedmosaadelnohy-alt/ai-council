@@ -5,15 +5,17 @@ const SHARE_CACHE = 'ai-council-share-target-v1';
 const PRIV_CACHE = 'ai-council-private-ids-v1';
 try { importScripts('/sw-sanitize.js'); } catch (e) { /* ignore */ }
 let PRIVATE_IDS = [];
+let PRIV_LOADED = false;
 async function loadPrivateIds() {
   try {
     const c = await caches.open(PRIV_CACHE);
     const r = await c.match('/__priv/ids');
-    if (r) PRIVATE_IDS = (await r.json()) || [];
+    if (r) { PRIVATE_IDS = (await r.json()) || []; PRIV_LOADED = true; }
   } catch (e) { /* ignore */ }
 }
 async function savePrivateIds(ids) {
   PRIVATE_IDS = Array.isArray(ids) ? ids.map(String) : [];
+  PRIV_LOADED = true;
   try {
     const c = await caches.open(PRIV_CACHE);
     await c.put('/__priv/ids', new Response(JSON.stringify(PRIVATE_IDS), { headers: { 'content-type': 'application/json' } }));
@@ -136,11 +138,43 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; }
   catch (e) { data = { body: event.data ? event.data.text() : '' }; }
-  /* v65-10: تمويه كامل لأي إشعار على جلسة خاصة (حماية مزدوجة حتى لو الفنكشن بعت تفاصيل) */
-  try {
-    if (!PRIVATE_IDS.length) event.waitUntil(loadPrivateIds());
-    if (typeof self.__sanitizePush === 'function') data = self.__sanitizePush(data, PRIVATE_IDS);
-  } catch (e) { /* ignore */ }
+  /* v65-10: تمويه كامل لأي إشعار على جلسة خاصة — بنستنى تحميل القائمة الأول (مفيش سباق)،
+     ولو الكاش بطيء بنكمل على وضع fail-closed (نموّه) بدل ما نسرّب. */
+  event.waitUntil((async () => {
+    if (!PRIV_LOADED) {
+      await Promise.race([
+        loadPrivateIds(),
+        new Promise((r) => setTimeout(r, 300))
+      ]);
+    }
+    try {
+      if (typeof self.__sanitizePush === 'function') {
+        const clean = self.__sanitizePush(data, PRIVATE_IDS, PRIV_LOADED);
+        const title = clean.title || 'المجلس';
+        const body = clean.body || 'لديك تحديث جديد';
+        const opts = {
+          body,
+          tag: clean.tag || 'council',
+          renotify: true,
+          icon: clean.icon || '/notif-icon-192.png',
+          badge: '/badge-96.png',
+          dir: 'rtl',
+          lang: 'ar',
+          actions: Array.isArray(clean.actions) ? clean.actions.slice(0, 2).map((a) => ({ action: a.action, title: a.title })) : [],
+          data: {
+            url: clean.url || '/',
+            session_id: clean.session_id || '',
+            tag: clean.tag || 'council',
+            icon: clean.icon || '/notif-icon-192.png',
+            actions: [],
+            action_url: ''
+          }
+        };
+        await self.registration.showNotification(title, opts);
+      }
+    } catch (e) { /* ignore */ }
+  })());
+  return;
 
   const title = data.title || 'المجلس';
   const body = data.body || 'فيه تحديث في المجلس.';
