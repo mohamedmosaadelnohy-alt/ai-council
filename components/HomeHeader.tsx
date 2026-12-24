@@ -30,6 +30,7 @@ export function HomeHeader({ onDrawer, view, onView, onPrivate }: {
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16" /></svg>
         </button>
 
+        {/* v65-4: زر الواجهات بقى جنب ≡ على اليمين، والمنتصف فاضي */}
         <div className="hh-mid" ref={boxRef}>
           <button className={`hh-view${open ? ' on' : ''}`} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
             <span>{meta.label}</span>
@@ -49,6 +50,8 @@ export function HomeHeader({ onDrawer, view, onView, onPrivate }: {
             </div>
           )}
         </div>
+
+        <span className="hh-spacer" aria-hidden />
 
         <div className="hh-left">
           <button className="hh-ic" aria-label={`المظهر: ${THEME_LABEL[theme]} — اضغط للتبديل`} title={`المظهر: ${THEME_LABEL[theme]}`}

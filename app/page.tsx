@@ -448,6 +448,8 @@ export default function Page() {
 
   return (
     <>
+      {/* v65-4: شاشة الترحيب مقفولة على 100dvh — الهيدر والوسط والشريط في عمود واحد بلا سكرول */}
+      <div className="home65-shell">
       <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} />
 
       <main className="wrap home65" style={{ paddingBottom: 12 }}>
@@ -486,6 +488,7 @@ export default function Page() {
         </section>
 
       </main>
+      </div>
 
       {drawer && (
         <div className="drawer" role="dialog" aria-label="الجلسات والمجلدات">
