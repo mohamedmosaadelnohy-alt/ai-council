@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Attachments } from '@/components/Attachments';
 import { Sheet } from '@/components/Sheet';
-import { memberByKey } from '@/lib/types';
+import { memberByKey, MEMBERS } from '@/lib/types';
 import { AccountMenu } from '@/components/AccountMenu';
 import { supabase } from '@/lib/supabase';
 import type { SessionRow } from '@/lib/types';
@@ -579,6 +579,11 @@ export default function SessionPage() {
   const [finalMember, setFinalMember] = useState('instinct');
   const [priv, setPriv] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
   const [inVault, setInVault] = useState(false);
+  /* v65-8: خزنة الشات الخاص المحفوظة — قائمة/جديد/حذف */
+  const [privList, setPrivList] = useState<SessionRow[]>([]);
+  const [privPickOpen, setPrivPickOpen] = useState(false);
+  const [privDelOpen, setPrivDelOpen] = useState(false);
+  const [privBusy, setPrivBusy] = useState(false);
   const lock = useLock();
   const flags: store2.JobFlags = { incognito: priv.incognito, neutral: priv.neutral };
 
@@ -695,14 +700,15 @@ export default function SessionPage() {
       setErr('الجلسة غير موجودة أو لا تملك صلاحية قراءتها.'); setLoading(false); return;
     }
     setSession(s);
+    if (s.is_private) setIsPrivate(true);
     const [r, m, a, rep, j] = await Promise.all([
       store2.getRounds(sid), store2.getMessages(sid), store2.getAttachments(sid), store2.getReport(sid), store2.getJobs(sid)
     ]);
     setRounds(r); setMsgs(m); setAtts(a); setReport(rep); setJobs(j);
     setLoading(false);
     setFromCache(false);
-    // نسخة محلية للقراءة أوفلاين (IndexedDB)
-    void offline.saveBundle(sid, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j });
+    // نسخة محلية للقراءة أوفلاين (IndexedDB) — الجلسات الخاصة مش بتتحفظ محليًا غير مشفّرة
+    if (!s.is_private) void offline.saveBundle(sid, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j });
     setSavedAt(new Date().toISOString());
     applyPendingShare();
   }, [applyPendingShare]);
@@ -1047,6 +1053,43 @@ export default function SessionPage() {
     window.setTimeout(() => document.getElementById('attachments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
   };
 
+  /* v65-8: خزنة الشات الخاص المحفوظة — محادثة جديدة / منتقي / حذف بإرادتي */
+  const openPrivPick = async () => {
+    try { setPrivList(await store.listPrivateSessions()); } catch { setPrivList([]); }
+    setPrivPickOpen(true);
+  };
+  const goPrivate = (id: string) => {
+    window.location.href = '/session/?id=' + id + '&private=1' + (demo ? '&demo=1' : '');
+  };
+  const newPrivateChat = async () => {
+    if (privBusy) return;
+    setPrivBusy(true);
+    try {
+      const row = await store2.createSessionOnly({
+        folder_id: null, title: 'شات خاص', task_text: 'شات خاص', rounds: 2,
+        member_keys: MEMBERS.map((m) => m.key), is_private: true
+      } as Parameters<typeof store2.createSessionOnly>[0]);
+      goPrivate(row.id);
+    } catch (e) {
+      say('تعذّر فتح محادثة خاصة جديدة — ' + ((e as Error)?.message ?? 'خطأ'), 'err');
+      setPrivBusy(false);
+    }
+  };
+  const deletePrivateChat = async () => {
+    if (!session || privBusy) return;
+    setPrivBusy(true);
+    try {
+      const sid = session.id;
+      await store.deleteSession(sid);
+      const rest = (await store.listPrivateSessions().catch(() => [])).filter((r) => r.id !== sid);
+      if (rest[0]) goPrivate(rest[0].id);
+      else window.location.replace('/' + (demo ? '?demo=1' : ''));
+    } catch (e) {
+      say('تعذّر حذف المحادثة — ' + ((e as Error)?.message ?? 'خطأ'), 'err');
+      setPrivBusy(false);
+    }
+  };
+
   const title = isDerivedTitle(session.title, session.task_text) ? deriveTitle(session.task_text, 64) : (session.title || 'جلسة بلا عنوان');
   const roundMsgs = currentRound ? msgs.filter((m) => m.round_id === currentRound.id) : [];
 
@@ -1073,22 +1116,12 @@ export default function SessionPage() {
           <button className="chathead-t" onClick={() => setChatSheet(true)} aria-label="شيت الجلسة">
             <b>{title || 'المجلس'}</b>
             <span className="chathead-n">
-              {isPrivate ? 'جلسة خاصة — خارج ذاكرة المجلس' : session.member_keys.length + ' أعضاء'}
+              {isPrivate ? 'خزنة خاصة محفوظة — معزولة عن الجلسات العادية' : session.member_keys.length + ' أعضاء'}
             </span>
           </button>
           {isPrivate && (
-            <button className="chathead-ic" aria-label="قفل ومسح فوري" title="قفل ومسح فوري"
-                    onClick={async () => {
-                      try {
-                        if (!demo) {
-                          const { supabase } = await import('@/lib/supabase');
-                          await supabase?.from('chat_messages').delete().eq('session_id', session.id);
-                          await supabase?.from('messages').delete().eq('session_id', session.id);
-                        }
-                      } catch { /* ignore */ }
-                      privLockNow();
-                      window.location.replace('/');
-                    }}>
+            <button className="chathead-ic" aria-label="قفل الشات الخاص" title="قفل الشات الخاص"
+                    onClick={() => { privLockNow(); window.location.replace('/' + (demo ? '?demo=1' : '')); }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <rect x="4.5" y="10.5" width="15" height="10" rx="2.4" /><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
               </svg>
@@ -1114,6 +1147,14 @@ export default function SessionPage() {
       </header>)}
 
       <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
+        {view === 'chat' && isPrivate && (
+          <div className="privbar no-print">
+            <span className="privbar-t">خزنة خاصة محفوظة</span>
+            <button className="btn small" onClick={newPrivateChat} disabled={privBusy}>محادثة خاصة جديدة</button>
+            <button className="btn small ghost" onClick={openPrivPick}>المحادثات الخاصة</button>
+            <button className="btn small ghost privbar-del" onClick={() => setPrivDelOpen(true)}>حذف المحادثة</button>
+          </div>
+        )}
         {view === 'chat' ? (
           <TelegramChat msgs={msgs} taskText={session?.task_text ?? ''}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
@@ -1355,6 +1396,36 @@ export default function SessionPage() {
           {linkedId && (
             <button className="btn small ghost" style={{ marginTop: 12 }} onClick={() => { setLinkedId(null); setLinkedTitle(null); setLinkOpen(false); }}>إلغاء الربط</button>
           )}
+        </Sheet>
+      )}
+
+      {privPickOpen && (
+        <Sheet title="المحادثات الخاصة" onClose={() => setPrivPickOpen(false)}>
+          <p className="hint" style={{ marginTop: 0 }}>محفوظة كلها في خزنتك الخاصة. افتح أي واحدة وكمّل من حيث وقفت.</p>
+          <ul className="vlist">
+            {privList.map((r) => (
+              <li key={r.id} className="vrow">
+                <span className="vt">{r.title || 'شات خاص'}</span>
+                <span className="hint">{new Date(r.updated_at).toLocaleDateString('ar-EG')}</span>
+                <span style={{ flex: 1 }} />
+                {r.id === session.id
+                  ? <span className="chip gold">الحالية</span>
+                  : <button className="btn small" onClick={() => goPrivate(r.id)}>فتح</button>}
+              </li>
+            ))}
+          </ul>
+          {!privList.length && <p className="hint">مفيش محادثات خاصة غير اللي إنت فيها.</p>}
+          <button className="btn primary" style={{ marginTop: 12 }} onClick={newPrivateChat} disabled={privBusy}>محادثة خاصة جديدة</button>
+        </Sheet>
+      )}
+
+      {privDelOpen && (
+        <Sheet title="حذف المحادثة" onClose={() => setPrivDelOpen(false)}>
+          <p className="hint" style={{ marginTop: 0 }}>ده بيمسح المحادثة الخاصة وكل رسايلها من الخزنة نهائيًا. مش هيحصل غير لما توافق إنت.</p>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn primary" disabled={privBusy} onClick={deletePrivateChat}>{privBusy ? 'جارٍ…' : 'احذف نهائيًا'}</button>
+            <button className="btn ghost" onClick={() => setPrivDelOpen(false)}>إلغاء</button>
+          </div>
         </Sheet>
       )}
 

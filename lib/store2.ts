@@ -185,8 +185,9 @@ export async function startEngine(session: SessionRow, flags: JobFlags = {}): Pr
   const have = new Set(jobs.filter((j) => j.round_id === roundId).map((j) => j.member_key));
   const missing = session.member_keys.filter((k) => !have.has(k));
   if (missing.length) {
-    const sessionIndex = await recentSessionIndex(session.id).catch(() => []);
-    const prompt = buildPrompt(session, 'round0', null, { sessionIndex });
+    /* v65-8: الجلسة الخاصة ما تشوفش فهرس الجلسات العادية، وبتاخد ملاحظة الوضع الخاص */
+    const sessionIndex = session.is_private ? [] : await recentSessionIndex(session.id).catch(() => []);
+    const prompt = buildPrompt(session, 'round0', null, { sessionIndex, privateSession: !!session.is_private });
     await insertJobs(missing.map((k) => ({
       session_id: session.id, round_id: roundId, member_key: k, kind: 'member_answer', prompt, status: 'queued',
       incognito: !!flags.incognito, neutral_context: !!flags.neutral
@@ -225,12 +226,15 @@ export async function submitAnswer(sessionId: string, roundId: string, memberKey
   }
 }
 
-/** سجل الشات الأخير بأسماء أصحابه وأكواد رسائله — أساس وضع الشات والاقتباس الحقيقي */
+/** سجل الشات الأخير بأسماء أصحابه وأكواد رسائله — أساس وضع الشات والاقتباس الحقيقي.
+    v65-8: الجلسة الخاصة بتاخد سجلها الكامل (مش آخر ١٨ سطر) عشان الأعضاء يفتكروا كل حاجة جواها. */
 export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
   if (isDemo() || !supabase) return [];
+  const full = !!session.is_private;
+  const cap = full ? 400 : 18;
   const [{ data: chat }, { data: ans }] = await Promise.all([
-    supabase.from('chat_messages').select('id,body,created_at,deleted_at,quote_member,quote_text,targets,media').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(18),
-    supabase.from('messages').select('id,member_key,content,captured_at').eq('session_id', session.id).eq('role', 'answer').order('captured_at', { ascending: false }).limit(18)
+    supabase.from('chat_messages').select('id,body,created_at,deleted_at,quote_member,quote_text,targets,media').eq('session_id', session.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(cap),
+    supabase.from('messages').select('id,member_key,content,captured_at').eq('session_id', session.id).eq('role', 'answer').order('captured_at', { ascending: false }).limit(cap)
   ]);
   /* v60: المرفقات (والتفريغ الصوتي) بتدخل سياق الأعضاء بنصها. بنوقّع لها URLs مؤقتة
      عشان الأعضاء يقدروا يفتحوا الصورة/الملف اللي محمد بعته، والـbucket يفضل خاص. */
@@ -253,7 +257,7 @@ export async function recentChatLog(session: SessionRow): Promise<ChatLine[]> {
       .map((r) => ({
         at: r.captured_at, name: memberByKey(r.member_key)?.name ?? r.member_key, text: r.content, id: r.id, member: r.member_key
       }))
-  ].sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-18);
+  ].sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-cap);
   /* v64: آخر رسالة من محمد هي اللي فتحت الجولة دي — بنعلّمها عشان البرومبت يقول
      بوضوح إن مرفقها هو «المرفق الحالي»، ولينكات الصور القديمة تتشال من سجل المحادثة. */
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -283,8 +287,8 @@ export async function recentSessionIndex(excludeId: string, limit = 6): Promise<
   if (isDemo()) {
     try {
       const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
-      return ((db.sessions ?? []) as { id: string; title: string; task_text: string }[])
-        .filter((x) => x.id !== excludeId).slice(0, limit)
+      return ((db.sessions ?? []) as { id: string; title: string; task_text: string; is_private?: boolean }[])
+        .filter((x) => x.id !== excludeId && !x.is_private).slice(0, limit)
         .map((x) => ({ title: x.title, summary: flat(x.task_text) }));
     } catch { return []; }
   }
@@ -365,12 +369,12 @@ async function sessionByTitle(excludeId: string, title: string): Promise<{ id: s
   if (isDemo()) {
     try {
       const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
-      const row = (db.sessions ?? []).find((x: { id: string; title: string }) => x.id !== excludeId && x.title === title);
+      const row = (db.sessions ?? []).find((x: { id: string; title: string; is_private?: boolean }) => x.id !== excludeId && !x.is_private && x.title === title);
       return row ? { id: row.id, title: row.title } : null;
     } catch { return null; }
   }
   if (!supabase) return null;
-  const { data } = await supabase.from('sessions').select('id,title').neq('id', excludeId).eq('title', title).limit(1);
+  const { data } = await supabase.from('sessions').select('id,title').neq('id', excludeId).eq('title', title).eq('is_private', false).limit(1);
   const row = ((data ?? []) as { id: string; title: string }[])[0];
   return row ?? null;
 }

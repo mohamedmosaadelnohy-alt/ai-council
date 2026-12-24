@@ -74,14 +74,33 @@ export async function deleteFolder(id: string): Promise<void> {
 }
 
 export async function listSessions(): Promise<SessionRow[]> {
-  if (isDemo()) return demoRead().sessions;
+  /* v65-8: الجلسات الخاصة ما تدخلش قائمة الجلسات خالص — الفلتر على السيرفر كمان */
+  if (isDemo()) return demoRead().sessions.filter((s) => !s.is_private);
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
   const { data, error } = await supabase
     .from('sessions')
-    .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at')
+    .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at,is_private')
+    .eq('is_private', false)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return data as SessionRow[];
+  return ((data ?? []) as SessionRow[]).filter((s) => !s.is_private);
+}
+
+/** v65-8: الجلسات الخاصة المحفوظة في الخزنة — بتُقرأ بعد فتح القفل بس */
+export async function listPrivateSessions(): Promise<SessionRow[]> {
+  if (isDemo()) {
+    return demoRead().sessions
+      .filter((s) => !!s.is_private)
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  }
+  if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
+  const { data, error } = await supabase
+    .from('sessions')
+    .select('id,folder_id,title,task_text,rounds,member_keys,status,created_at,updated_at,is_private')
+    .eq('is_private', true)
+    .order('updated_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as SessionRow[];
 }
 
 /* ---------- نظرة سريعة على حالة كل جلسة (من الداتابيز، مش تخمين) ---------- */
@@ -126,7 +145,10 @@ export async function listOverview(): Promise<OverviewRow[]> {
     .from('session_overview')
     .select('id,status,members,answered,decided,needs_human');
   if (error) throw error;
-  return (data ?? []) as OverviewRow[];
+  /* v65-8: الإحصائيات تستبعد الجلسات الخاصة تمامًا (الـview ما فيهاش is_private) */
+  const { data: priv } = await supabase.from('sessions').select('id').eq('is_private', true);
+  const privateIds = new Set(((priv ?? []) as { id: string }[]).map((r) => r.id));
+  return ((data ?? []) as OverviewRow[]).filter((r) => !privateIds.has(r.id));
 }
 
 export async function createSession(input: NewSessionInput): Promise<SessionRow> {

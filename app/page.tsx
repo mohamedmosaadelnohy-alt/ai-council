@@ -409,8 +409,30 @@ export default function Page() {
 
   /* ---------- v65: الشات الخاص (قفل + جلسة معزولة) ---------- */
   function openPrivate() {
-    if (privUnlocked()) { void openPrivateSession(); return; }
+    if (privUnlocked()) { void openLastPrivate(); return; }
     setLockOpen(true);
+  }
+
+  /* v65-8: بعد فتح القفل نفتح آخر شات خاص شغال عليه، ولو مفيش نعمل واحد جديد */
+  async function openLastPrivate() {
+    if (privBusy) return;
+    setPrivBusy(true);
+    try {
+      if (!store.isDemo()) {
+        const auth = await ensureAuth();
+        if (!auth.ok) throw new Error(auth.error ?? 'جلسة الدخول غير صالحة');
+      }
+      const list = await store.listPrivateSessions().catch(() => []);
+      const last = list[0];
+      if (last) {
+        const suffix = store.isDemo() ? '&demo=1' : '';
+        window.location.href = '/session/?id=' + last.id + '&private=1' + suffix;
+        return;
+      }
+      await openPrivateSession();
+    } catch (e: unknown) {
+      say('تعذّر فتح الشات الخاص — ' + describeError(e), 'err');
+    } finally { setPrivBusy(false); }
   }
 
   async function openPrivateSession() {
@@ -678,7 +700,7 @@ export default function Page() {
 
       {toast && <div className="toast"><div className={toast.kind ?? ''}>{toast.msg}</div></div>}
       {busy && <div className="toast"><div>جارٍ الحفظ…</div></div>}
-      {lockOpen && <PrivateLock onClose={() => setLockOpen(false)} onUnlocked={async () => { setLockOpen(false); await openPrivateSession(); }} />}
+      {lockOpen && <PrivateLock onClose={() => setLockOpen(false)} onUnlocked={async () => { setLockOpen(false); await openLastPrivate(); }} />}
     </>
   );
 }

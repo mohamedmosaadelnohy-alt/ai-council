@@ -61,6 +61,40 @@ const BREATH = 1.5;                           // تنفّس شعاعي ناعم 
 const RING_FROM = 48;
 const RING_TO = 74;
 
+/* v65-8: الدوران المداري — يحرّك إحداثيات (x,y) بس، والشعار نفسه ما بيلفش حول نفسه.
+   4.6→6.8s: 1.15π ناعمة، 6.8→7.45s: استمرار هادي أثناء التوسّع، 7.45→7.95s: دوامة +0.75π. */
+const ROT_MAIN = 1.15 * Math.PI;
+const ROT_STRETCH = 0.06 * Math.PI;
+const ROT_VORTEX = 0.75 * Math.PI;
+function rotationAt(t: number): number {
+  if (t < 4.6) return 0;
+  if (t < 6.8) {
+    const u = clamp01((t - 4.6) / 2.2);
+    return ROT_MAIN * (u * u * (3 - 2 * u));      // smoothstep: ناعم في البداية والنهاية
+  }
+  if (t < 7.45) {
+    const u = clamp01((t - 6.8) / 0.65);
+    return ROT_MAIN + ROT_STRETCH * (1 - Math.pow(1 - u, 2));
+  }
+  if (t < 7.95) {
+    const u = clamp01((t - 7.45) / 0.5);
+    return ROT_MAIN + ROT_STRETCH + ROT_VORTEX * easeInCubic(u);
+  }
+  return 0;
+}
+
+/** نصف قطر المدار في أي لحظة — بيغذّي الشعارات والحلقة المدارية بنفس الرقم بالمللي */
+function radiusAt(t: number): number {
+  if (t < 4.6) return 0;
+  if (t < 6.8) return R_CIRCLE + BREATH * Math.sin((t - 4.6) * 1.9);
+  if (t < 7.45) {
+    const p = easeInOutQuad((t - 6.8) / 0.65);
+    return R_CIRCLE + (R_STRETCH - R_CIRCLE) * p + BREATH * Math.sin((t - 4.6) * 1.9) * (1 - p);
+  }
+  if (t < 7.95) return R_STRETCH * (1 - easeInCubic((t - 7.45) / 0.5));
+  return 0;
+}
+
 /* ذرات ضوء رقيقة (مواضع ثابتة محسوبة) + شرارات الوميض المحكم */
 const STARDUST = Array.from({ length: 14 }, (_, i) => {
   const a = i * 137.5 * (Math.PI / 180);
@@ -100,9 +134,9 @@ export function frameAt(t: number) {
         }
       }
     } else if (t < 6.8) {
-      /* المرحلة ٢: خروج لدائرة نصف قطرها 64px بتنفّس شعاعي ±1.5px (بدون دوران) */
-      const angle = PENTAGON_ANGLES[i];
-      const r = R_CIRCLE + BREATH * Math.sin((t - 4.6) * 1.9);
+      /* المرحلة ٢: خروج لدائرة نصف قطرها 64px بتنفّس شعاعي ±1.5px + دوران مداري */
+      const angle = PENTAGON_ANGLES[i] + rotationAt(t);
+      const r = radiusAt(t);
       const cx = Math.cos(angle) * r;
       const cy = Math.sin(angle) * r;
       if (t < 5.55) {
@@ -111,17 +145,16 @@ export function frameAt(t: number) {
         y = cy * p;
       } else { x = cx; y = cy; }
     } else if (t < 7.45) {
-      /* المرحلة ٣أ: شدّة لبرّه 64 → 78px (easeInOutQuad) مع تلاشي التنفّس */
-      const p = easeInOutQuad((t - 6.8) / 0.65);
-      const r = R_CIRCLE + (R_STRETCH - R_CIRCLE) * p + BREATH * Math.sin((t - 4.6) * 1.9) * (1 - p);
-      const angle = PENTAGON_ANGLES[i];
+      /* المرحلة ٣أ: شدّة لبرّه 64 → 78px مع استمرار الدوران */
+      const angle = PENTAGON_ANGLES[i] + rotationAt(t);
+      const r = radiusAt(t);
       x = Math.cos(angle) * r;
       y = Math.sin(angle) * r;
     } else if (t < 7.95) {
-      /* المرحلة ٣ب: اندماج سريع ومتماثل نحو (0,0) — الجوانب تصغر وتختفي، Instinct فوق ويكبر */
+      /* المرحلة ٣ب: دوامة تتسارع + انكماش لنصف القطر لحد (0,0) */
       const p = easeInCubic((t - 7.45) / 0.5);
-      const r = R_STRETCH * (1 - p);
-      const angle = PENTAGON_ANGLES[i];
+      const angle = PENTAGON_ANGLES[i] + rotationAt(t);
+      const r = radiusAt(t);
       x = Math.cos(angle) * r;
       y = Math.sin(angle) * r;
       if (i !== 2) { s = 1 - 0.55 * p; o = p > 0.92 ? 0 : 1; }
@@ -146,12 +179,19 @@ export function frameAt(t: number) {
     logos.push({ x, y, s, o, z });
   }
 
-  /* أرورا + ذرات أثناء الدائرة */
-  let aura = 0, dust = 0;
+  /* v65-8: صفر ضباب — ذرات الضوء بس + حلقة مدارية رفيعة قطرها 2r بالمللي */
+  let dust = 0;
   if (t >= 4.6 && t < 8.6) {
-    if (t < 5.4) { const k = (t - 4.6) / 0.8; aura = 0.5 * k; dust = 0.42 * k; }
-    else if (t < 7.6) { aura = 0.5; dust = 0.42; }
-    else { const k = (t - 7.6) / 1.0; aura = 0.5 * (1 - k); dust = 0.42 * (1 - k); }
+    if (t < 5.4) { const k = (t - 4.6) / 0.8; dust = 0.42 * k; }
+    else if (t < 7.6) { dust = 0.42; }
+    else { const k = (t - 7.6) / 1.0; dust = 0.42 * (1 - k); }
+  }
+  let orbit = 0, orbitO = 0;
+  if (t >= 4.6 && t < 7.95) {
+    orbit = 2 * radiusAt(t);
+    if (t < 5.35) orbitO = (t - 4.6) / 0.75;
+    else if (t < 7.45) orbitO = 1;
+    else orbitO = 1 - easeInCubic((t - 7.45) / 0.5);
   }
   /* الوميض: حلقة زجاجية حادة تتمدد 48 → 74px وتتلاشى، متمركزة 0px على الشعار الموحّد */
   let flash = 0, flashScale = 1;
@@ -160,7 +200,7 @@ export function frameAt(t: number) {
     flash = k < 0.18 ? k / 0.18 : Math.max(0, 1 - (k - 0.18) / 0.82);
     flashScale = 1 + (RING_TO / RING_FROM - 1) * easeOutCubic(k);
   }
-  return { logos, aura, dust, flash, flashScale };
+  return { logos, dust, flash, flashScale, orbit, orbitO, rot: rotationAt(t) };
 }
 
 export function WelcomeHero() {
@@ -186,10 +226,12 @@ export function WelcomeHero() {
         el.style.opacity = l.o.toFixed(3);
         el.style.zIndex = String(l.z);
       }
-      stage.style.setProperty('--aura', f.aura.toFixed(3));
       stage.style.setProperty('--dust', f.dust.toFixed(3));
       stage.style.setProperty('--flash', f.flash.toFixed(3));
       stage.style.setProperty('--fs', f.flashScale.toFixed(3));
+      stage.style.setProperty('--orb', f.orbit.toFixed(1) + 'px');
+      stage.style.setProperty('--orbo', f.orbitO.toFixed(3));
+      stage.dataset.rot = (f.rot * 180 / Math.PI).toFixed(2);
     };
     const frame = (ts: number) => {
       if (!alive) return;
@@ -204,8 +246,7 @@ export function WelcomeHero() {
   return (
     <section className="wh" aria-label="ترحيب المجلس">
       <div className="wh5-stage" ref={stageRef} aria-hidden>
-        <span className="wh5-aurora" />
-        <span className="wh5-aurora a2" />
+        <span className="wh5-orbit" />
         {STARDUST.map((s) => (
           <span
             key={s.i}

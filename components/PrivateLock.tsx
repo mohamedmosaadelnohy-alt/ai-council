@@ -61,7 +61,7 @@ export function PrivateLock({ onUnlocked, onClose }: { onUnlocked: () => void; o
           <b>الشات الخاص</b>
           <button className="plk-x" onClick={onClose} aria-label="إغلاق">✕</button>
         </div>
-        <p className="plk-sub">جلسة معزولة تمامًا: خارج ذاكرة الأعضاء، خارج قائمة الجلسات، وما بتتحفظش.</p>
+        <p className="plk-sub">خزنة خاصة محفوظة بقفل: كمّل كلامك فيها في أي وقت، والأعضاء يفتكروا تفاصيلها بس وإنت جواها، ومعزولة تماماً عن الجلسات العادية وذاكرتها.</p>
 
         {mode === 'set' ? (
           <>

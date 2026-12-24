@@ -2146,7 +2146,7 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
 /* (٢) حاوية الحركة: 232px ثابتة + 16px قبل الجملة — الجملة الترحيبية تحتها ما تتحركش بكسل */
 .wh5-stage{position:relative;display:block;width:100%;height:232px;margin-bottom:16px;overflow:visible;
   --n1:#4C8DFF;--n2:#2FD6A0;--n3:#FF9A4D;--n4:#A46BFF;--n5:#FFD166;
-  --aura:0;--dust:0;--flash:0;--fs:1}
+  --dust:0;--flash:0;--fs:1;--orb:0px;--orbo:0}
 /* الشعارات: مواضعها بتتكتب من requestAnimationFrame (مفيش CSS keyframes) */
 .wh5-orb{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;
   will-change:transform,opacity;transform:translate3d(0,0,0)}
@@ -2164,17 +2164,10 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
              inset 0 0 7px -4px rgba(255,255,255,.5)}
 .wh5-orb[data-k="instinct"] .mlogo{filter:brightness(.9) saturate(.92)}
 
-/* أرورا زجاجية ناعمة + ذرات ضوء — بدون أي خطوط حادة أو حلقات مصمتة */
-.wh5-aurora{position:absolute;left:50%;top:50%;width:250px;height:250px;margin:-125px 0 0 -125px;
-  border-radius:50%;pointer-events:none;opacity:var(--aura,0);filter:blur(16px);
-  background:
-    radial-gradient(circle at 38% 42%, color-mix(in srgb,var(--n1) 42%,transparent), transparent 62%),
-    radial-gradient(circle at 66% 38%, color-mix(in srgb,var(--n2) 38%,transparent), transparent 60%),
-    radial-gradient(circle at 55% 68%, color-mix(in srgb,var(--n4) 40%,transparent), transparent 62%),
-    radial-gradient(circle at 42% 62%, color-mix(in srgb,var(--n3) 30%,transparent), transparent 58%);
-  transition:opacity .12s linear}
-.wh5-aurora.a2{width:180px;height:180px;margin:-90px 0 0 -90px;filter:blur(22px);opacity:calc(var(--aura,0) * .75);
-  background:radial-gradient(circle at 50% 50%, color-mix(in srgb,var(--n5) 30%,transparent), transparent 66%)}
+/* v65-8: مدار زجاجي رفيع 1px بدون أي ضباب — قطره 2r بالمللي فمراكز الشعارات على محيطه */
+.wh5-orbit{position:absolute;left:50%;top:50%;width:var(--orb,0px);height:var(--orb,0px);margin:0;
+  border-radius:50%;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);
+  transform:translate(-50%,-50%);opacity:var(--orbo,0);pointer-events:none;will-change:opacity,width,height}
 .wh5-dust{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;
   background:#fff;box-shadow:0 0 6px 1px color-mix(in srgb,var(--n1) 70%,transparent);
   transform:translate3d(var(--dx),var(--dy),0);opacity:calc(var(--dust,0) * 1)}
@@ -2225,7 +2218,7 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
   opacity:calc(var(--flash,0) * 1)}
 [data-theme="warm"] .wh5-spec,[data-theme="white"] .wh5-spec{mix-blend-mode:normal;opacity:calc(var(--flash,0) * .9)}
 [data-theme="warm"] .wh5-spark,[data-theme="white"] .wh5-spark{background:color-mix(in srgb,var(--n1) 80%,#0b0f17)}
-[data-theme="warm"] .wh5-aurora,[data-theme="white"] .wh5-aurora{filter:blur(18px) saturate(.9);opacity:calc(var(--aura,0) * .7)}
+[data-theme="warm"] .wh5-orbit,[data-theme="white"] .wh5-orbit{border-color:rgba(15,23,42,.10)}
 [data-theme="warm"] .wh5-dust,[data-theme="white"] .wh5-dust{background:color-mix(in srgb,var(--n1) 80%,#fff)}
 
 /* (٣) هيدر الترحيب: ≡ يمين، زر الواجهات جنبه ٨px، المنتصف فاضي، المظهر والشات الخاص شمال */
@@ -2252,3 +2245,11 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
   justify-content:center;gap:0;padding:0;width:100%}
 .home65-shell main.home65 .composer{flex:0 0 auto;min-width:0;margin-top:0;position:relative;z-index:2;padding-bottom:2px;
   margin-inline:auto;width:100%;max-width:100%}
+
+/* ================= v65-8 ================= */
+/* خزنة الشات الخاص: شريط إجراءات داخل الجلسة الخاصة فقط (جديد / منتقي / حذف) */
+.privbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 4px;padding:8px 10px;
+  border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--bg) 90%,transparent)}
+.privbar-t{flex:0 0 100%;font-size:12px;font-weight:600;color:var(--n5);margin-bottom:2px}
+.privbar .btn.small{flex:1 1 auto;padding:5px 8px;font-size:12px;white-space:nowrap}
+.privbar-del{color:#ff9b9b;border-color:color-mix(in srgb,#ff6b6b 45%,var(--line2))}
