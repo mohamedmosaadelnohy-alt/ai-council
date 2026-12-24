@@ -584,6 +584,8 @@ export default function SessionPage() {
   const [privPickOpen, setPrivPickOpen] = useState(false);
   const [privDelOpen, setPrivDelOpen] = useState(false);
   const [privBusy, setPrivBusy] = useState(false);
+  /* v65-10: مهلة ٥ ثواني للتحميل مع خيارات واضحة بدل تعليق */
+  const [slowLoad, setSlowLoad] = useState(false);
   /* v65-9: رسايل الشات الخاص بتيجي من الخزنة المشفّرة (مفيش نص صريح في localStorage) */
   const [privChat, setPrivChat] = useState<store2.ChatRow[] | null>(null);
   const lock = useLock();
@@ -748,6 +750,12 @@ export default function SessionPage() {
     setFromCache(true); setSavedAt(saved.saved_at); setErr(null); setLoading(false);
     return true;
   }, []);
+
+  useEffect(() => {
+    if (!loading) { setSlowLoad(false); return; }
+    const t = window.setTimeout(() => setSlowLoad(true), 5000);
+    return () => window.clearTimeout(t);
+  }, [loading, id]);
 
   useEffect(() => {
     if (!id) return;
@@ -1096,7 +1104,31 @@ export default function SessionPage() {
     } catch (e: any) { say(e?.message ?? 'تعذر الحفظ', 'err'); } finally { setBusy(false); }
   }
 
-  if (loading) return <div className="wrap" style={{ paddingTop: 70 }}><div className="skel" /><div className="skel" style={{ marginTop: 12 }} /></div>;
+  if (loading) return (
+    <div className="wrap" style={{ paddingTop: 0 }}>
+      {/* v65-10: الهيدر وزر الرجوع ظاهرين دايماً أثناء التحميل */}
+      <header className="chathead no-print">
+        <button className="chathead-ic" aria-label="رجوع للرئيسية" onClick={() => window.location.replace('/' + (demo ? '?demo=1' : ''))}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <div className="chathead-t"><b>جارٍ فتح الجلسة…</b><span className="chathead-n">لحظة</span></div>
+      </header>
+      <div style={{ padding: '14px 12px' }}>
+        <div className="skel" />
+        <div className="skel" style={{ marginTop: 12 }} />
+        {slowLoad && (
+          <div className="card" style={{ marginTop: 16 }}>
+            <h3>الجلسة بتاخد وقت أطول من المعتاد</h3>
+            <p className="hint">ممكن النت فاصل. جرّب تاني، أو ارجع للرئيسية وافتح الجلسة من الكاش.</p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" onClick={() => { setSlowLoad(false); if (id) void load(id).catch(() => setLoading(false)); }}>إعادة المحاولة</button>
+              <button className="btn ghost" onClick={() => window.location.replace('/' + (demo ? '?demo=1' : ''))}>الرجوع للرئيسية</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
   if (err || !session) return (
     <div className="wrap" style={{ paddingTop: 70 }}>
       <div className="card"><h3>{err ?? 'جلسة غير موجودة'}</h3><p className="hint">ارجع إلى قائمة الجلسات واختر جلسة.</p><button className="btn" onClick={() => { try { sessionStorage.removeItem('council_active_session'); sessionStorage.removeItem('council_skip_resume'); forgetLastSession(); } catch { /* ignore */ } window.location.replace('/' + (isDemo() ? '?demo=1' : '')); }}>رجوع</button></div>

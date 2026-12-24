@@ -133,7 +133,10 @@ Deno.serve(async (req: Request) => {
   webpush.setVapidDetails(subject, pub, priv);
 
   // عنوان الجلسة (ومعه آخر عضو ردّ لو النداء جاي من الـtrigger)
-  const { data: sess } = await db.from('sessions').select('title, task_text').eq('id', sessionId).maybeSingle();
+  const { data: sess } = await db.from('sessions').select('title, task_text, is_private').eq('id', sessionId).maybeSingle();
+  /* v65-10: جلسة خاصة = إشعار مكتوم التفاصيل (عنوان ونص ثابتين، صفر اسم أو نص رد) */
+  const priv = !!(sess as { is_private?: boolean } | null)?.is_private;
+  const privUrl = `${mAppUrl}/session/?id=${sessionId}&private=1`;
   const title = shortTitle(sess?.title || sess?.task_text || '');
 
   /* ---------- إشعار رد عضو واحد ----------
@@ -166,15 +169,15 @@ Deno.serve(async (req: Request) => {
     if (errR) return json({ error: errR.message }, 500);
     if (!subsR?.length) return json({ ok: true, mode: 'member', sent: 0, total: 0, member: mKey, tag: mTag });
     const mPayload = JSON.stringify({
-      title: `${memberName(mKey)} رد — ${title}`,
-      body: mLines.join('\n').slice(0, 240) || 'رد جديد في المجلس.',
+      title: priv ? 'المجلس' : `${memberName(mKey)} رد — ${title}`,
+      body: priv ? 'لديك تحديث جديد' : (mLines.join('\n').slice(0, 240) || 'رد جديد في المجلس.'),
       icon: `/member-icons/${mKey}.png`,
-      url: `${mAppUrl}/session/?id=${sessionId}`,
+      url: priv ? privUrl : `${mAppUrl}/session/?id=${sessionId}`,
       session_id: sessionId,
       tag: mTag,
       renotify: true,
       timestamp: Date.now(),
-      actions: [{ action: 'open', title: 'فتح المجلس' }, { action: 'mute', title: 'كتم' }],
+      actions: priv ? [] : [{ action: 'open', title: 'فتح المجلس' }, { action: 'mute', title: 'كتم' }],
       action_url: `${supabaseUrl}/functions/v1/push`
     });
     let mSent = 0;

@@ -456,7 +456,7 @@ a{color:var(--blue)}
   background:rgba(12,15,20,.96);border-top:1px solid var(--line2)}
 
 /* غطاء الشاشة (قفل / إخفاء فوري) */
-.lockscreen{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:24px 18px;
+.lockscreen{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;padding:24px 18px;
   background-color:#0A0D12;background-image:radial-gradient(700px 420px at 50% -10%, rgba(212,175,55,.10), transparent 60%)}
 .lockbox{width:100%;max-width:330px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
 .lockglyph{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;color:var(--gold);

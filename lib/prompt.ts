@@ -55,6 +55,7 @@ export type PromptOpts = { honesty?: 'balanced' | 'strict'; guidance?: string; f
 
 /** v63: بلوك الوعي عبر الجلسات — فهرس قصير، وتفاصيل الجلسة المربوطة لو موجودة */
 function crossSessionBlock(opts: PromptOpts): string {
+  if (opts.privateSession) return '';
   const idx = (opts.sessionIndex ?? []).filter((x) => x.title).slice(0, 6);
   const linked = opts.linkedSession;
   if (!idx.length && !linked) return '';
@@ -169,10 +170,10 @@ function renderMedia(l: ChatLine): string {
 }
 
 /** سطر واحد لكل رسالة في السجل: الكود + صاحبها + الاقتباس + المنشن + نصها + مرفقاتها */
-function renderChatLog(lines: ChatLine[], limit = 400): string {
+function renderChatLog(lines: ChatLine[], limit = 400, anon = false): string {
   return lines.map((l) => {
     const code = l.id ? `[#${msgCode(l.id)}] ` : '';
-    const who = l.mine ? 'محمد' : l.name;
+    const who = l.mine ? (anon ? 'المستخدم' : 'محمد') : l.name;
     const q = l.quoteName ? ` (ردًا على ${l.quoteName}: «${shortenAnswer(l.quoteText ?? '', 120)}»)` : '';
     const tg = l.targets?.length ? ` (منشن لـ ${l.targets.join('، ')})` : '';
     const body = l.text?.trim() ? shortenAnswer(l.text, limit) : (l.media?.length ? '(بدون نص — المرفقات تحت)' : '');
@@ -201,29 +202,32 @@ function identityBlock(opts: PromptOpts): string {
   if (!self) return '';
   const nameOf = (k: string) => (opts.peers ?? []).find((p) => p.key === k)?.name ?? (self.key === k ? self.name : k);
   const peers = (opts.peers ?? []).filter((p) => p.key !== self.key).map((p) => p.name);
+  /* v65-10: جلسة خاصة = وضع مجهول إجباري — صفر اسم وصفر بطاقة شخصية */
+  const anon = !!opts.privateSession;
+  const owner = anon ? 'المستخدم' : 'محمد';
   const out = [
     `إنت ${self.name} — عضو في جروب «المجلس» على تليجرام.`,
-    'محمد صاحب الجروب وهو اللي بيسأل ويناقش.',
+    `${owner} صاحب الجروب وهو اللي بيسأل ويناقش.`,
     peers.length ? `باقي الأعضاء صحابك في الجروب: ${peers.join('، ')}.` : '',
     self.key === 'instinct'
-      ? 'ودورك في اللينكات: إنت أول واحد يفتح أي لينك أو مرفق في رسالة محمد، وتقول اللي فيه بصراحة قبل الباقي.'
+      ? 'ودورك في اللينكات: إنت أول واحد يفتح أي لينك أو مرفق في رسالة المستخدم، وتقول اللي فيه بصراحة قبل الباقي.'
       : 'ولو في لينك في الرسالة: Instinct اللي يفتحه الأول — استنى ملخصه ومتخمّنش محتواه.'
   ].filter(Boolean);
   const r = opts.replyTo;
   const t = opts.targets ?? [];
   if (r) {
     out.push(r.scope === 'council'
-      ? `محمد بيرد على رسالة ${r.name} والكلام للمجلس كله — كل الأعضاء يردّوا ويبنوا على المقتبس.`
+      ? `${owner} بيرد على رسالة ${r.name} والكلام للمجلس كله — كل الأعضاء يردّوا ويبنوا على المقتبس.`
       : r.member === self.key
-        ? 'محمد بيرد على رسالتك إنت — إنت الأساسي في الرد.'
-        : `محمد بيرد على رسالة ${r.name} — إنت مش صاحب الرسالة دي. القاعدة: SKIP إلا لو فيه سبب من الأسباب اللي تحت.`);
+        ? `${owner} بيرد على رسالتك إنت — إنت الأساسي في الرد.`
+        : `${owner} بيرد على رسالة ${r.name} — إنت مش صاحب الرسالة دي. القاعدة: SKIP إلا لو فيه سبب من الأسباب اللي تحت.`);
   }
   if (t.length) {
     out.push(t.includes(self.key)
-      ? `محمد موجّه الكلام ليك إنت${t.length > 1 ? ' ومعاك ' + t.filter((k) => k !== self.key).map(nameOf).join('، ') : ' بس'}.`
-      : `محمد موجّه الكلام لـ ${t.map(nameOf).join('، ')} — إنت مش معني بالرسالة دي: SKIP إلا لو فيه سبب حقيقي.`);
+      ? `${owner} موجّه الكلام ليك إنت${t.length > 1 ? ' ومعاك ' + t.filter((k) => k !== self.key).map(nameOf).join('، ') : ' بس'}.`
+      : `${owner} موجّه الكلام لـ ${t.map(nameOf).join('، ')} — إنت مش معني بالرسالة دي: SKIP إلا لو فيه سبب حقيقي.`);
   } else if (!r) {
-    out.push('محمد بيكلم الجروب كله دلوقتي.');
+    out.push(`${owner} بيكلم الجروب كله دلوقتي.`);
   }
   return out.join('\n');
 }
@@ -267,7 +271,7 @@ export function routeAudience(memberKeys: string[], opts: { guidance?: string; t
   return out.length ? out : [...memberKeys];
 }
 
-export function buildPrompt(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
+function buildPromptInner(session: SessionRow, kind: string, prior: Msg[] | null, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   /* v64: مرفق الرسالة الحالية — معرّفه الحقيقي هو اللي في jobs.attachment_id */
   const attachBlock = opts.attachmentIds?.length
@@ -299,7 +303,7 @@ ${CHAT_STYLE}
 
   /* وضع الشات: سجل المحادثة الأخير بأسماء أصحابه وأكواد رسايلهم */
   if (opts.chatLog?.length) {
-    const log = renderChatLog(opts.chatLog.slice(opts.privateSession ? -400 : -18));
+    const log = renderChatLog(opts.chatLog.slice(opts.privateSession ? -400 : -18), 400, !!opts.privateSession);
     return `${identityBlock(opts)}
 
 موضوع الجلسة: ${session.task_text}
@@ -334,7 +338,7 @@ export const FINAL_SECTIONS = [
   '4. مؤشر اختبار واضح بعد ٧ أيام أعرف بيه أكمّل ولا أغيّر المسار'
 ];
 
-export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
+function buildFinalPromptInner(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
   const strict = opts.honesty === 'strict';
   const rules = (strict
     ? `${ANTI_SYCOPHANCY}\nدرجة الصراحة: الحقيقة الصارمة بلا مجاملة، حتى في القرار النهائي.\n${SOURCE_HONESTY}`
@@ -355,4 +359,15 @@ ${priorPart}هذه جولة الحسم النهائي. اكتب قرارًا و�
 ${FINAL_SECTIONS.join('\n')}
 
 استخدم من ٣ إلى ٦ رموز تعبيرية فقط، رمزًا واحدًا في بداية كل عنوان. لا تتجاوز ٣٠٠ كلمة، ولا مقدمات ولا خاتمة.`;
+}
+
+/* v65-10: الجلسة الخاصة = وضع مجهول إجباري. صفر اسم وصفر بطاقة شخصية في أي نص مبعوت للنموذج. */
+const anonText = (s: string) => s.replace(/محمد مسعد/g, 'المستخدم').replace(/محمد/g, 'المستخدم');
+export function buildPrompt(session: SessionRow, kind: any, prior: Msg[] | null, opts: PromptOpts = {}): string {
+  const out = buildPromptInner(session, kind, prior, opts);
+  return opts.privateSession ? anonText(out) : out;
+}
+export function buildFinalPrompt(session: SessionRow, prior: Msg[], directive: string, opts: PromptOpts = {}): string {
+  const out = buildFinalPromptInner(session, prior, directive, opts);
+  return opts.privateSession ? anonText(out) : out;
 }

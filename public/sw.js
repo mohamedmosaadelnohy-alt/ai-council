@@ -1,6 +1,24 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-9';
+const CACHE = 'ai-council-v65-10';
 const SHARE_CACHE = 'ai-council-share-target-v1';
+/* v65-10: قائمة الجلسات الخاصة + دوال التمويه (نفس الملف بيتختبر بره) */
+const PRIV_CACHE = 'ai-council-private-ids-v1';
+try { importScripts('/sw-sanitize.js'); } catch (e) { /* ignore */ }
+let PRIVATE_IDS = [];
+async function loadPrivateIds() {
+  try {
+    const c = await caches.open(PRIV_CACHE);
+    const r = await c.match('/__priv/ids');
+    if (r) PRIVATE_IDS = (await r.json()) || [];
+  } catch (e) { /* ignore */ }
+}
+async function savePrivateIds(ids) {
+  PRIVATE_IDS = Array.isArray(ids) ? ids.map(String) : [];
+  try {
+    const c = await caches.open(PRIV_CACHE);
+    await c.put('/__priv/ids', new Response(JSON.stringify(PRIVATE_IDS), { headers: { 'content-type': 'application/json' } }));
+  } catch (e) { /* ignore */ }
+}
 const PRECACHE = ['/', '/share/', '/session/', '/manifest.webmanifest', '/badge-96.png', '/badge-72.png', '/notif-icon-192.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/avatar-user.webp',
   '/member-icons/instinct.png', '/member-icons/gemini.png', '/member-icons/chatgpt.png', '/member-icons/claude.png', '/member-icons/deepseek.png'];
 
@@ -15,6 +33,8 @@ self.addEventListener('install', (event) => {
 // نسخة جديدة مستنية: تاخد مكان القديمة فورًا
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'skip-waiting') { try { self.skipWaiting(); } catch (e) { /* ignore */ } }
+  /* v65-10: التطبيق يبلّغ الـSW بمعرّفات الجلسات الخاصة عشان أي إشعار عليها يتموّه */
+  if (event.data && event.data.type === 'private-ids') { event.waitUntil(savePrivateIds(event.data.ids)); }
 });
 
 self.addEventListener('activate', (event) => {
@@ -116,6 +136,11 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; }
   catch (e) { data = { body: event.data ? event.data.text() : '' }; }
+  /* v65-10: تمويه كامل لأي إشعار على جلسة خاصة (حماية مزدوجة حتى لو الفنكشن بعت تفاصيل) */
+  try {
+    if (!PRIVATE_IDS.length) event.waitUntil(loadPrivateIds());
+    if (typeof self.__sanitizePush === 'function') data = self.__sanitizePush(data, PRIVATE_IDS);
+  } catch (e) { /* ignore */ }
 
   const title = data.title || 'المجلس';
   const body = data.body || 'فيه تحديث في المجلس.';

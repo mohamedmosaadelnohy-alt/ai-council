@@ -482,6 +482,16 @@ export function UnifiedComposer({
   }
 
   /* ---------- الإرسال ---------- */
+  /* v65-10: صور من المعرض لازم تفتح معرض الصور مباشرة (image/* بس) */
+  const pickFile = (ref: { current: HTMLInputElement | null }) => {
+    const el = ref.current;
+    if (!el) return;
+    try {
+      const anyEl = el as unknown as { showPicker?: () => void };
+      if (typeof anyEl.showPicker === 'function') { anyEl.showPicker(); return; }
+    } catch { /* fallback */ }
+    el.click();
+  };
   const canSend = !busy && !offline && !sendDisabled && !(targets.length > 0 && targets.length < minTargets);
   const hasContent = !!value.trim() || files.length > 0;
 
@@ -685,13 +695,13 @@ export function UnifiedComposer({
                 <>
                   <div className="uc-scrim" onClick={close} />
                   <div className={`uc-pop uc-pop-att${popDown ? ' down' : ''}`} role="menu" ref={popRef}>
-                    <button type="button" role="menuitem" onClick={() => imgRef.current?.click()}>
+                    <button type="button" role="menuitem" onClick={() => pickFile(imgRef)}>
                       <span className="uc-ic" aria-hidden>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
                              strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M4 17l5-5 4 4 3-3 4 4" /></svg>
                       </span> صور من المعرض
                     </button>
-                    <button type="button" role="menuitem" onClick={() => vidRef.current?.click()}>
+                    <button type="button" role="menuitem" onClick={() => pickFile(vidRef)}>
                       <span className="uc-ic" aria-hidden>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
                              strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="13.5" height="12" rx="3" /><path d="M16 11l5.5-3.2v8.4L16 13z" /></svg>

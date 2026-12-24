@@ -75,6 +75,8 @@ export default function Page() {
   /* v59: المستهدف اللي هيتبني عليه الجلسة — فاضي = المجلس كله */
   const [memberKeys, setMemberKeys] = useState<string[]>([]);
   const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
+  /* v65-10: معرّفات الجلسات الخاصة — عشان ما يظهرش ليها «إخراج» */
+  const [privIds, setPrivIds] = useState<string[]>([]);
   const [q, setQ] = useState('');
   /* v65: الواجهة المختارة من الهيدر + قفل الشات الخاص */
   const [view, setView] = useState<ViewKey>('chat');
@@ -266,6 +268,21 @@ export default function Page() {
     window.addEventListener('online', goOnline);
     return () => { window.removeEventListener('offline', goOffline); window.removeEventListener('online', goOnline); };
   }, [reload]);
+
+  // v65-10: نبلّغ الـSW بمعرّفات الجلسات الخاصة عشان أي إشعار عليها يتموّه
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    void (async () => {
+      try {
+        const priv = await store.listPrivateSessions();
+        const ids = priv.map((r) => r.id);
+        setPrivIds(ids);
+        const reg = await navigator.serviceWorker?.getRegistration();
+        const target = navigator.serviceWorker?.controller || reg?.active;
+        target?.postMessage({ type: 'private-ids', ids });
+      } catch { /* ignore */ }
+    })();
+  }, [phase, demo]);
 
   // v65-9: مزامنة خفيفة في الخلفية لرسائل آخر الجلسات — عشان تفتح أوفلاين حتى لو ما فتحتهاش النهاردة
   useEffect(() => {
@@ -701,11 +718,24 @@ export default function Page() {
                       <span className="vt">{r.title}</span>
                       <span style={{ flex: 1 }} />
                       <a className="btn small" href={`/session/?id=${r.id}&vault=1${demo ? '&demo=1' : ''}`}>فتح</a>
-                      <button className="btn small ghost" onClick={async () => {
-                        await vault.remove(r.id); vault.showId(r.id);
-                        setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
-                        say('أُخرجت من الخزنة.', 'ok');
-                      }}>إخراج</button>
+                      {privIds.includes(r.id) ? (
+                        /* v65-10: جلسة خاصة = فتح وحذف بتأكيد بس، مفيش إخراج للجلسات العادية */
+                        <button className="btn small ghost" onClick={() => setConfirm({
+                          text: 'حذف المحادثة الخاصة نهائيًا؟ مش هينفع ترجع.',
+                          run: async () => {
+                            await store.deleteSession(r.id).catch(() => null);
+                            await vault.remove(r.id); vault.showId(r.id);
+                            setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
+                            say('اتحذفت المحادثة الخاصة.', 'ok');
+                          }
+                        })}>حذف</button>
+                      ) : (
+                        <button className="btn small ghost" onClick={async () => {
+                          await vault.remove(r.id); vault.showId(r.id);
+                          setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
+                          say('أُخرجت من الخزنة.', 'ok');
+                        }}>إخراج</button>
+                      )}
                     </li>
                   ))}
                 </ul>
