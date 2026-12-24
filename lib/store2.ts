@@ -449,7 +449,12 @@ export type ChatRow = {
 
 /** رسائلي من القاعدة. null = مفيش سيرفر/فشل الطلب، فالواجهة تقرأ النسخة المحلية كـfallback للقراءة بس */
 export async function listChat(sessionId: string): Promise<ChatRow[] | null> {
-  if (isDemo() || !supabase) return null;
+  /* v65-9: الديمو بيحاكي chat_messages في مخزنه المحلي — عشان الشات الخاص يبقى قابل للقراءة أوفلاين */
+  if (isDemo()) {
+    const st = demoState(sessionId) as DemoState & { chat?: ChatRow[] };
+    return (st.chat ?? []) as ChatRow[];
+  }
+  if (!supabase) return null;
   const { data, error } = await supabase.from('chat_messages')
     .select('id,session_id,round_id,body,quote_id,quote_member,quote_text,targets,edited_at,deleted_at,created_at,media')
     .eq('session_id', sessionId).is('deleted_at', null)
@@ -463,7 +468,19 @@ export async function addChat(sessionId: string, input: {
   quote?: { id: string; member: string; text: string } | null;
   /** v60: مرفقات مرفوعة فعلاً على Storage */ media?: MediaItem[];
 }): Promise<ChatRow | null> {
-  if (isDemo() || !supabase) return null;
+  if (isDemo()) {
+    const st = demoState(sessionId) as DemoState & { chat?: ChatRow[] };
+    const row: ChatRow = {
+      id: 'c' + Math.random().toString(36).slice(2, 10), session_id: sessionId,
+      round_id: input.roundId ?? null, body: input.body,
+      quote_id: input.quote?.id ?? null, quote_member: input.quote?.member ?? null, quote_text: input.quote?.text ?? null,
+      targets: input.targets ?? [], edited_at: null, deleted_at: null, created_at: now(), media: input.media ?? []
+    };
+    st.chat = [...(st.chat ?? []), row];
+    demoWrite(sessionId, st);
+    return row;
+  }
+  if (!supabase) return null;
   const row = {
     session_id: sessionId, round_id: input.roundId ?? null, body: input.body,
     targets: input.targets ?? [], quote_id: input.quote?.id ?? null,

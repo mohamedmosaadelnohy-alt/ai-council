@@ -584,6 +584,8 @@ export default function SessionPage() {
   const [privPickOpen, setPrivPickOpen] = useState(false);
   const [privDelOpen, setPrivDelOpen] = useState(false);
   const [privBusy, setPrivBusy] = useState(false);
+  /* v65-9: رسايل الشات الخاص بتيجي من الخزنة المشفّرة (مفيش نص صريح في localStorage) */
+  const [privChat, setPrivChat] = useState<store2.ChatRow[] | null>(null);
   const lock = useLock();
   const flags: store2.JobFlags = { incognito: priv.incognito, neutral: priv.neutral };
 
@@ -707,8 +709,19 @@ export default function SessionPage() {
     setRounds(r); setMsgs(m); setAtts(a); setReport(rep); setJobs(j);
     setLoading(false);
     setFromCache(false);
-    // نسخة محلية للقراءة أوفلاين (IndexedDB) — الجلسات الخاصة مش بتتحفظ محليًا غير مشفّرة
+    // نسخة محلية للقراءة أوفلاين (IndexedDB) — الجلسة الخاصة تتخزن مشفّرة في الخزنة بعد فك القفل
     if (!s.is_private) void offline.saveBundle(sid, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j });
+    else {
+      /* v65-9: نسخة مشفّرة في الخزنة (مفتاحها مربوط بالـPIN/البصمة) — بتفتح أوفلاين بعد فك القفل */
+      const chat = await store2.listChat(sid).catch(() => null);
+      if (chat) setPrivChat(chat);
+      if (vault.isUnlocked()) {
+        void vault.put({
+          id: 'pb:' + sid, kind: 'local', title: s.title || 'شات خاص',
+          payload: { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j, chat }
+        }).catch(() => { /* ignore */ });
+      }
+    }
     setSavedAt(new Date().toISOString());
     applyPendingShare();
   }, [applyPendingShare]);
@@ -716,7 +729,18 @@ export default function SessionPage() {
   /** فشل الشبكة: نقرأ النسخة المحفوظة ونفتح وضع القراءة */
   const loadFromCache = useCallback(async (sid: string) => {
     const saved = await offline.readBundle(sid);
-    if (!saved) return false;
+    if (!saved) {
+      /* v65-9: الجلسة الخاصة ما تفتحش أوفلاين غير بعد فك قفل الخزنة (النسخة مشفّرة) */
+      if (!vault.isUnlocked()) return false;
+      const rec = await vault.get<store2.SessionSnapshot>('pb:' + sid).catch(() => null);
+      if (!rec?.payload) return false;
+      const snap = rec.payload;
+      setSession(snap.session); setRounds(snap.rounds ?? []); setMsgs(snap.messages ?? []);
+      setAtts(snap.attachments ?? []); setReport(snap.report ?? null); setJobs(snap.jobs ?? []);
+      setPrivChat((snap as { chat?: store2.ChatRow[] }).chat ?? null);
+      setFromCache(true); setSavedAt(rec.updated_at); setErr(null); setLoading(false);
+      return true;
+    }
     setSession(saved.session); setRounds(saved.rounds ?? []); setMsgs(saved.messages ?? []);
     setAtts(saved.attachments ?? []); setReport(saved.report ?? null); setJobs(saved.jobs ?? []);
     setFromCache(true); setSavedAt(saved.saved_at); setErr(null); setLoading(false);
@@ -1127,6 +1151,11 @@ export default function SessionPage() {
               </svg>
             </button>
           )}
+          {offlineMode && (
+            <span className="ch-off" title="أوفلاين — قراءة فقط. الإرسال محتاج نت.">
+              <span className="hh-off-dot" aria-hidden />أوفلاين
+            </span>
+          )}
           <button className="chathead-ic chathead-sun" aria-label="تبديل المظهر" title="تبديل المظهر"
                   onClick={(e) => { e.stopPropagation(); const t = nextTheme((localStorage.getItem('ai-council-theme') as Theme) || 'dark'); applyTheme(t); setTheme(t); }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
@@ -1158,7 +1187,8 @@ export default function SessionPage() {
         {view === 'chat' ? (
           <TelegramChat msgs={msgs} taskText={session?.task_text ?? ''}
                         memberKeys={session.member_keys} jobs={jobs} sessionId={session.id}
-                        initialChat={null}
+                        initialChat={isPrivate ? privChat : null}
+                        privateChat={isPrivate}
                         busy={busy} offline={offlineMode}
                         onSend={async (text, targets, reply) => { await nextRound(text, targets, reply ?? undefined); }}
                         onUndo={async (roundId) => {

@@ -2253,3 +2253,37 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
 .privbar-t{flex:0 0 100%;font-size:12px;font-weight:600;color:var(--n5);margin-bottom:2px}
 .privbar .btn.small{flex:1 1 auto;padding:5px 8px;font-size:12px;white-space:nowrap}
 .privbar-del{color:#ff9b9b;border-color:color-mix(in srgb,#ff6b6b 45%,var(--line2))}
+
+/* v65-9: غبار زجاجي كريستالي بعد الاندماج — ٢٢ ذرة، transform/opacity فقط، بدون أي ضباب */
+.wh5-cdust{position:absolute;left:50%;top:50%;border-radius:50%;pointer-events:none;
+  margin:calc(var(--sz,2px) / -2) 0 0 calc(var(--sz,2px) / -2);
+  background:#fff;box-shadow:0 0 4px .5px rgba(255,255,255,.7);
+  transform:translate3d(0,0,0);opacity:0;will-change:transform,opacity}
+/* معينات كريستالية حادة بدون دوران (الـtransform محجوز للحركة) */
+.wh5-cdust.d{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+/* لمعة انكسار طويلة رقيقة */
+.wh5-cdust.g{border-radius:1px;
+  clip-path:polygon(50% 0,62% 50%,50% 100%,38% 50%)}
+.wh5-cdust.c0{background:#fff;box-shadow:0 0 5px 1px rgba(255,255,255,.85)}
+.wh5-cdust.c1{background:#e6eaf2;box-shadow:0 0 5px 1px rgba(226,232,240,.7)}
+.wh5-cdust.c2{background:var(--n1);box-shadow:0 0 5px 1px color-mix(in srgb,var(--n1) 70%,transparent)}
+.wh5-cdust.c3{background:var(--n2);box-shadow:0 0 5px 1px color-mix(in srgb,var(--n2) 70%,transparent)}
+.wh5-cdust.c4{background:var(--n3);box-shadow:0 0 5px 1px color-mix(in srgb,var(--n3) 70%,transparent)}
+.wh5-cdust.c5{background:var(--n4);box-shadow:0 0 5px 1px color-mix(in srgb,var(--n4) 70%,transparent)}
+.wh5-cdust.c6{background:var(--n5);box-shadow:0 0 5px 1px color-mix(in srgb,var(--n5) 70%,transparent)}
+/* المظاهر الفاتحة: الأبيض/الفضي بيتحوّل لرمادي غامق عشان الغبار يبان */
+[data-theme="warm"] .wh5-cdust.c0,[data-theme="white"] .wh5-cdust.c0{
+  background:#0f172a;box-shadow:0 0 5px 1px rgba(15,23,42,.45)}
+[data-theme="warm"] .wh5-cdust.c1,[data-theme="white"] .wh5-cdust.c1{
+  background:#475569;box-shadow:0 0 5px 1px rgba(71,85,105,.4)}
+
+/* v65-9: شارة الأوفلاين في الهيدر — مضغوطة وما بتدفعش أي حاجة (بدون كسر 100dvh) */
+.hh-off{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border-radius:999px;
+  font-size:11px;font-weight:600;white-space:nowrap;
+  color:color-mix(in srgb,var(--n5) 80%,var(--fg));background:color-mix(in srgb,var(--n5) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--n5) 32%,transparent)}
+.hh-off-dot{width:6px;height:6px;border-radius:50%;background:currentColor;
+  box-shadow:0 0 6px 1px color-mix(in srgb,var(--n5) 60%,transparent)}
+.ch-off{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border-radius:999px;
+  font-size:10.5px;font-weight:600;white-space:nowrap;color:var(--n5);
+  background:color-mix(in srgb,var(--n5) 13%,transparent);border:1px solid color-mix(in srgb,var(--n5) 30%,transparent)}

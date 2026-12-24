@@ -241,6 +241,8 @@ export default function Page() {
           setPhase('ready');
           window.setTimeout(() => { void reload().catch(() => { /* ignore */ }); }, 0);
         } else {
+          /* v65-9: أوفلاين ممنوع يطرد المستخدم لشاشة الدخول — نفضل على النسخة المحفوظة */
+          if (offline.offlineNow()) { setPhase('ready'); return; }
           setPhase('login'); setEmail(null);
         }
       });
@@ -265,8 +267,33 @@ export default function Page() {
     return () => { window.removeEventListener('offline', goOffline); window.removeEventListener('online', goOnline); };
   }, [reload]);
 
-  // الجلسات المخفية (خزنة خاصة / تخفّي محلي) لا تظهر في القائمة العادية إطلاقًا
-  useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, sessions]);
+  // v65-9: مزامنة خفيفة في الخلفية لرسائل آخر الجلسات — عشان تفتح أوفلاين حتى لو ما فتحتهاش النهاردة
+  useEffect(() => {
+    if (phase !== 'ready' || demo || offlineMode || !sessions.length) return;
+    const KEY = 'ai-council-offline-sync';
+    try {
+      const last = Number(localStorage.getItem(KEY) || 0);
+      if (Date.now() - last < 10 * 60 * 1000) return;
+      localStorage.setItem(KEY, String(Date.now()));
+    } catch { /* ignore */ }
+    let alive = true;
+    void (async () => {
+      for (const s of sessions.slice(0, 6)) {
+        if (!alive) return;
+        if (s.is_private) continue;
+        try {
+          const [r, m, a, rep, j] = await Promise.all([
+            store2.getRounds(s.id), store2.getMessages(s.id), store2.getAttachments(s.id),
+            store2.getReport(s.id), store2.getJobs(s.id)
+          ]);
+          await offline.saveBundle(s.id, { session: s, rounds: r, messages: m, attachments: a, report: rep, jobs: j });
+        } catch { /* جلسة فشلت: نكمل الباقي */ }
+      }
+    })();
+    return () => { alive = false; };
+  }, [phase, demo, offlineMode, sessions]);
+
+  // الجلسات المخفية (خزنة خاصة / تخفّي محلي) لا تظهر في القائمة العادية إطلاقًا  useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, sessions]);
 
   useEffect(() => {
     if (!lock.unlocked) { setVaultItems([]); return; }
@@ -469,18 +496,10 @@ export default function Page() {
       {/* v65-4: شاشة الترحيب مقفولة على 100dvh — الهيدر والوسط والشريط في عمود واحد بلا سكرول */}
       <div className="home65-shell">
       <ZoomOff />
-      <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} />
+      <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} offline={offlineMode} />
 
       <main className="wrap home65" style={{ paddingBottom: 12 }}>
-        {offlineMode && (
-          <div className="offlinebar" role="status" aria-live="polite">
-            <span className="ob-dot" aria-hidden />
-            <b>أوفلاين — وضع القراءة</b>
-            {savedAt && <span className="ob-sub">آخر تحديث {offline.savedAgo(savedAt)}</span>}
-            <span style={{ flex: 1 }} />
-            <span className="ob-sub">الإنشاء والإرسال متوقفين</span>
-          </div>
-        )}
+        {/* v65-9: شارة الأوفلاين بقت في الهيدر (ما بتدفعش الصفحة ولا تكسر 100dvh) */}
         <section className="newchat">
           <WelcomeHero />
           <div className="composer">

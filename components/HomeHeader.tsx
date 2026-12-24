@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { VIEW_META, type ViewKey, viewMeta } from '@/lib/views';
 import { applyTheme, nextTheme, readTheme, THEME_LABEL, type Theme } from '@/lib/theme';
 
-export function HomeHeader({ onDrawer, view, onView, onPrivate }: {
+export function HomeHeader({ onDrawer, view, onView, onPrivate, offline }: {
   onDrawer: () => void;
   view: ViewKey;
   onView: (v: ViewKey) => void;
   onPrivate: () => void;
+  offline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>('dark');
@@ -54,6 +55,12 @@ export function HomeHeader({ onDrawer, view, onView, onPrivate }: {
         <span className="hh-spacer" aria-hidden />
 
         <div className="hh-left">
+          {offline && (
+            <span className="hh-off" title="أوفلاين — قراءة فقط. الإرسال محتاج نت.">
+              <span className="hh-off-dot" aria-hidden />
+              أوفلاين
+            </span>
+          )}
           <button className="hh-ic" aria-label={`المظهر: ${THEME_LABEL[theme]} — اضغط للتبديل`} title={`المظهر: ${THEME_LABEL[theme]}`}
                   onClick={() => { const t = nextTheme(theme); applyTheme(t); setTheme(t); }}>
             {theme === 'dark' ? (

@@ -302,7 +302,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -324,6 +324,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   linkedLabel?: string | null;
   busy: boolean;
   offline: boolean;
+  /** v65-9: شات خاص — ممنوع أي كتابة نص صريح في localStorage */
+  privateChat?: boolean;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
@@ -359,7 +361,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       if (rows && rows.length) {
         const mapped = rows.map(fromRow);
         setSent(mapped);
-        try { localStorage.setItem(storeKey, JSON.stringify(mapped.slice(-60))); } catch { /* ignore */ }
+        if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(mapped.slice(-60))); } catch { /* ignore */ } }
         return;
       }
       if (rows && !rows.length) { setSent([]); return; }
@@ -367,9 +369,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       const cached = initialChatRef.current;
       if (cached && cached.length) {
         setSent(cached.map(fromRow));
-        try { localStorage.setItem(storeKey, JSON.stringify(cached.map(fromRow).slice(-60))); } catch { /* ignore */ }
+        if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(cached.map(fromRow).slice(-60))); } catch { /* ignore */ } }
         return;
       }
+      if (privateChat) { setSent([]); return; }
       try {
         const raw = localStorage.getItem(storeKey);
         setSent(raw ? (JSON.parse(raw) as SentMsg[]) : []);
@@ -643,12 +646,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
 
   function persist(next: SentMsg[]) {
     setSent(next);
+    /* v65-9: الشات الخاص ما بيتكتبش صريح في localStorage — نسخته المشفّرة في الخزنة */
+    if (privateChat) return;
     try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-60))); } catch { /* ignore */ }
   }
 
   async function send(files: UCPick[] = []) {
     const text = stripIso(draft).trim();
-    if ((!text && !files.length) || busy || offline) return;
+    /* v65-9: محاولة إرسال أوفلاين = تنبيه لطيف بدل ما يحصل أي حاجة */
+    if (offline) { setNote('أوفلاين — قراءة فقط. الإرسال محتاج نت، ورسايلك القديمة بتتقرأ عادي.'); return; }
+    if ((!text && !files.length) || busy) return;
     const roundId = null; // الجولة الحقيقية بتيجي من السيرفر بعد الإرسال
     const ref = replyTo;
     /* خطاب جمع واضح في رسالتي (أنتوا/أنتم/كلكم/يا جماعة/يا شباب/رأيكم/مالكم) = الرسالة للمجلس كله
@@ -923,7 +930,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           }}
           placeholder="إلى كل الأعضاء — اكتب @اسم..."
           busy={busy}
-          offline={offline}
+          offline={false}
           sendOnEnter
           inputRef={boxRef}
           members={memberKeys.map((k) => {

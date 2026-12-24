@@ -107,6 +107,25 @@ const SPARKS = Array.from({ length: 10 }, (_, i) => {
   return { x: Math.round(Math.cos(a * Math.PI / 180) * d), y: Math.round(Math.sin(a * Math.PI / 180) * d), a, i };
 });
 
+/* v65-9: غبار زجاجي كريستالي بعد الاندماج — ٢٢ ذرة، مقاس ١.٥–٣.٥px، بتخرج من ٣٤px لـ٨٤px */
+const easeOutQuart = (x: number) => 1 - Math.pow(1 - x, 4);
+const CRYSTALS = Array.from({ length: 22 }, (_, i) => {
+  const a = (i * 137.508 + 11) * (Math.PI / 180);   // توزيع ذهبي منضبط
+  return {
+    x: Math.cos(a),
+    y: Math.sin(a),
+    t0: (i % 5) * 0.05,
+    size: 1.5 + ((i * 7) % 5) * 0.5,                  // ١.٥ / ٢ / ٢.٥ / ٣ / ٣.٥
+    shape: i % 3 === 0 ? 'd' : i % 3 === 1 ? 'p' : 'g',
+    color: i % 7,
+    i
+  };
+});
+const DUST_FROM = 34;
+const DUST_TO = 84;
+const DUST_START = 7.95;
+const DUST_END = 8.85;
+
 /** جملة جديدة مختلفة عن آخر جملة اتقالت */
 function pickGreeting(): string {
   let last = -1;
@@ -200,13 +219,25 @@ export function frameAt(t: number) {
     flash = k < 0.18 ? k / 0.18 : Math.max(0, 1 - (k - 0.18) / 0.82);
     flashScale = 1 + (RING_TO / RING_FROM - 1) * easeOutCubic(k);
   }
-  return { logos, dust, flash, flashScale, orbit, orbitO, rot: rotationAt(t) };
+  /* v65-9: الغبار الزجاجي بعد الاندماج — transform/opacity بس، بدون أي ضباب */
+  const crystals = CRYSTALS.map((c) => {
+    if (t < DUST_START || t >= DUST_END) return { x: 0, y: 0, s: 1, o: 0 };
+    const p = clamp01((t - DUST_START) / (DUST_END - DUST_START));
+    const u = clamp01((p - c.t0) / (1 - c.t0));
+    const dist = DUST_FROM + (DUST_TO - DUST_FROM) * easeOutQuart(u);
+    const twinkle = 0.7 + 0.3 * Math.sin((t * 6.2 + c.i * 1.7) * Math.PI);
+    const fade = p < 0.1 ? p / 0.1 : p > 0.62 ? clamp01((1 - p) / 0.38) : 1;
+    /* المقاس ثابت ١.٥–٣.٥px والوميض بيبقى في الشفافية بس (transform للحركة، opacity للوميض) */
+    return { x: c.x * dist, y: c.y * dist, s: 1, o: u > 0 ? clamp01(fade * twinkle) : 0 };
+  });
+  return { logos, dust, flash, flashScale, orbit, orbitO, crystals, rot: rotationAt(t) };
 }
 
 export function WelcomeHero() {
   const [line, setLine] = useState<string>('');
   const stageRef = useRef<HTMLDivElement | null>(null);
   const orbRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const crystalEls = useRef<(HTMLSpanElement | null)[]>([]);
 
   useEffect(() => { setLine(pickGreeting()); }, []);
 
@@ -232,6 +263,14 @@ export function WelcomeHero() {
       stage.style.setProperty('--orb', f.orbit.toFixed(1) + 'px');
       stage.style.setProperty('--orbo', f.orbitO.toFixed(3));
       stage.dataset.rot = (f.rot * 180 / Math.PI).toFixed(2);
+      const cel = crystalEls.current;
+      for (let i = 0; i < cel.length; i++) {
+        const el = cel[i];
+        const c = f.crystals[i];
+        if (!el || !c) continue;
+        el.style.transform = `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, 0) scale(${c.s.toFixed(3)})`;
+        el.style.opacity = c.o.toFixed(3);
+      }
     };
     const frame = (ts: number) => {
       if (!alive) return;
@@ -252,6 +291,15 @@ export function WelcomeHero() {
             key={s.i}
             className={`wh5-dust d${s.s}`}
             style={{ ['--dx' as string]: `${s.x}px`, ['--dy' as string]: `${s.y}px`, ['--i' as string]: String(s.i) }}
+          />
+        ))}
+
+        {CRYSTALS.map((c) => (
+          <span
+            key={'c' + c.i}
+            ref={(el) => { crystalEls.current[c.i] = el; }}
+            className={`wh5-cdust ${c.shape} c${c.color}`}
+            style={{ width: `${c.size}px`, height: `${c.size}px`, ['--sz' as string]: `${c.size}px` }}
           />
         ))}
 
