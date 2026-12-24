@@ -729,7 +729,9 @@ export default function SessionPage() {
   /** فشل الشبكة: نقرأ النسخة المحفوظة ونفتح وضع القراءة */
   const loadFromCache = useCallback(async (sid: string) => {
     const saved = await offline.readBundle(sid);
-    if (!saved) {
+    /* v65-9: جلسة خاصة ممنوع تفتح من الكاش العادي قبل فك القفل */
+    if (saved && (saved.session as { is_private?: boolean } | undefined)?.is_private && !vault.isUnlocked()) return false;
+    if (!saved || (saved.session as { is_private?: boolean } | undefined)?.is_private) {
       /* v65-9: الجلسة الخاصة ما تفتحش أوفلاين غير بعد فك قفل الخزنة (النسخة مشفّرة) */
       if (!vault.isUnlocked()) return false;
       const rec = await vault.get<store2.SessionSnapshot>('pb:' + sid).catch(() => null);
@@ -752,9 +754,38 @@ export default function SessionPage() {
     void load(id).catch(async (e) => {
       // انقطاع شبكة؟ النسخة المحلية تفتح في وضع القراءة بدل شاشة خطأ
       const cached = await loadFromCache(id);
-      if (!cached) { setErr(e?.message ?? 'تعذر التحميل'); setLoading(false); }
+      if (cached) return;
+      /* v65-9: جلسة خاصة أوفلاين والخزنة مقفولة → شاشة PIN مش رسالة خطأ */
+      if ((isPrivate || !!session?.is_private) && !vault.isUnlocked()) {
+        setErr(null); setLoading(true); lock.requireVault(); return;
+      }
+      setErr(e?.message ?? 'تعذر التحميل'); setLoading(false);
     });
   }, [id, load, loadFromCache, lock.tick]);
+
+  /* v65-9: الشات الخاص ما يتعرضش غير والخزنة مفتوحة — مهما كان مصدر البيانات (سيرفر أو محلي) */
+  const vaultAsked = useRef(false);
+  useEffect(() => {
+    if (!isPrivate || !lock.ready || vaultAsked.current) return;
+    vaultAsked.current = true;
+    if (!vault.isUnlocked()) lock.requireVault();
+  }, [isPrivate, lock.ready]);
+
+  /* v65-9: نسخة الخزنة للشات الخاص تتحدّث بعد كل رسالة/جولة، مش مرة واحدة وقت التحميل */
+  const savePrivateBundle = useCallback(async () => {
+    if (!session?.is_private || !vault.isUnlocked()) return;
+    try {
+      await vault.put({
+        id: 'pb:' + session.id, kind: 'local', title: session.title || 'شات خاص',
+        payload: { session, rounds, messages: msgs, attachments: atts, report, jobs, chat: privChat }
+      });
+    } catch { /* ignore */ }
+  }, [session, rounds, msgs, atts, report, jobs, privChat]);
+
+  useEffect(() => {
+    if (!session?.is_private) return;
+    void savePrivateBundle();
+  }, [session?.id, session?.is_private, msgs.length, rounds.length, privChat?.length, savePrivateBundle]);
 
   const debateRounds = useMemo(() => rounds.filter((r) => r.kind !== 'final'), [rounds]);
   const finalRound = useMemo(() => {

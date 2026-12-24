@@ -41,19 +41,36 @@ export async function retryOnce<T>(fn: () => PromiseLike<T> | Promise<T>, ms = 1
 }
 
 /** تأكيد وجود جلسة دخول صالحة قبل أي حفظ (بدون تعليق) */
-export async function ensureAuth(): Promise<{ ok: boolean; email?: string | null; error?: string }> {
+export async function ensureAuth(): Promise<{ ok: boolean; email?: string | null; offline?: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'إعدادات Supabase غير موجودة' };
+  /* v65-9: أوفلاين = ممنوع أي رسالة «سجّل الدخول» أو مسح للجلسة المحلية */
+  const offlineNow = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+  const netFail = (e: any) => offlineNow() || e instanceof TypeError || e?.name === 'TypeError'
+    || e?.code === 'timeout' || e?.status === 0 || e instanceof NetError;
   try {
     const { data } = await withTimeout(supabase.auth.getSession(), 10000, 'فحص الجلسة');
     const s = data?.session;
-    if (!s) return { ok: false, error: 'انتهت جلسة الدخول. سجّل الدخول من جديد ثم أعد المحاولة.' };
+    if (!s) {
+      if (offlineNow()) return { ok: true, offline: true };
+      return { ok: false, error: 'انتهت جلسة الدخول. سجّل الدخول من جديد ثم أعد المحاولة.' };
+    }
     const exp = (s.expires_at ?? 0) * 1000;
     if (exp && exp < Date.now() - 60_000) {
-      const { data: r } = await withTimeout(supabase.auth.refreshSession(), 12000, 'تجديد الجلسة');
-      if (!r?.session) return { ok: false, error: 'انتهت جلسة الدخول ولم يتم تجديدها. سجّل الدخول من جديد.' };
+      try {
+        const { data: r } = await withTimeout(supabase.auth.refreshSession(), 12000, 'تجديد الجلسة');
+        if (!r?.session) {
+          /* التوكن منتهي والنت فاصل: نكمل بالجلسة المخبّأة بدل طرد المستخدم */
+          if (netFail(null)) return { ok: true, offline: true, email: s.user?.email ?? null };
+          return { ok: false, error: 'انتهت جلسة الدخول ولم يتم تجديدها. سجّل الدخول من جديد.' };
+        }
+      } catch (e: any) {
+        if (netFail(e)) return { ok: true, offline: true, email: s.user?.email ?? null };
+        return { ok: false, error: describeError(e) };
+      }
     }
     return { ok: true, email: s.user?.email ?? null };
   } catch (e: any) {
+    if (netFail(e)) return { ok: true, offline: true };
     return { ok: false, error: describeError(e) };
   }
 }
