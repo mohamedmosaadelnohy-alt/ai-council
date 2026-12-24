@@ -736,7 +736,7 @@ export default function SessionPage() {
       if (!rec?.payload) return false;
       const snap = rec.payload;
       setSession(snap.session); setRounds(snap.rounds ?? []); setMsgs(snap.messages ?? []);
-      setAtts(snap.attachments ?? []); setReport(snap.report ?? null); setJobs(snap.jobs ?? []);
+      setAtts(snap.attachments ?? []); setReport(snap.report ?? null); setJobs((snap as { jobs?: Job[] }).jobs ?? []);
       setPrivChat((snap as { chat?: store2.ChatRow[] }).chat ?? null);
       setFromCache(true); setSavedAt(rec.updated_at); setErr(null); setLoading(false);
       return true;
