@@ -37,6 +37,18 @@ const fmt = (iso: string) => {
   } catch { return ''; }
 };
 
+/* v65-6: تعطيل zoom نهائياً على شاشة الترحيب (التكبير بقى لنصوص الشات عبر font-size بس) */
+function ZoomOff() {
+  useEffect(() => {
+    const h = document.documentElement;
+    const b = document.body;
+    h.classList.add('home-zoom-off');
+    b.classList.add('home-zoom-off');
+    return () => { h.classList.remove('home-zoom-off'); b.classList.remove('home-zoom-off'); };
+  }, []);
+  return null;
+}
+
 export default function Page() {
   const [phase, setPhase] = useState<Phase>('loading');
   const [demo, setDemo] = useState(false);
@@ -434,6 +446,7 @@ export default function Page() {
     <>
       {/* v65-4: شاشة الترحيب مقفولة على 100dvh — الهيدر والوسط والشريط في عمود واحد بلا سكرول */}
       <div className="home65-shell">
+      <ZoomOff />
       <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} />
 
       <main className="wrap home65" style={{ paddingBottom: 12 }}>
