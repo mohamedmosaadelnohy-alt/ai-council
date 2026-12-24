@@ -2249,10 +2249,11 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
 
 /* ================= v65-8 ================= */
 /* خزنة الشات الخاص: شريط إجراءات داخل الجلسة الخاصة فقط (جديد / منتقي / حذف) */
-.privbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 4px;padding:8px 10px;
+.privbar{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin:8px 0 4px;padding:8px 10px;
   border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--bg) 90%,transparent)}
-.privbar-t{flex:0 0 100%;font-size:12px;font-weight:600;color:var(--n5);margin-bottom:2px}
-.privbar .btn.small{flex:1 1 auto;padding:5px 8px;font-size:12px;white-space:nowrap}
+.privbar-t{flex:0 0 auto;font-size:11.5px;font-weight:600;color:var(--n5);white-space:nowrap}
+.privbar .btn.small{flex:0 0 auto;padding:4px 8px;font-size:11.5px;white-space:nowrap}
+.chip.stale{color:#FFB020;border-color:rgba(255,176,32,.45);background:rgba(255,176,32,.10)}
 .privbar-del{color:#ff9b9b;border-color:color-mix(in srgb,#ff6b6b 45%,var(--line2))}
 
 /* v65-9: غبار زجاجي كريستالي بعد الاندماج — ٢٢ ذرة، transform/opacity فقط، بدون أي ضباب */

@@ -1250,10 +1250,11 @@ export default function SessionPage() {
       <main className={`wrap${view === 'chat' ? ' chatmode' : ''}`} style={{ paddingBottom: view === 'chat' ? 30 : 150 }}>
         {view === 'chat' && isPrivate && (
           <div className="privbar no-print">
-            <span className="privbar-t">خزنة خاصة محفوظة</span>
-            <button className="btn small" onClick={newPrivateChat} disabled={privBusy}>محادثة خاصة جديدة</button>
-            <button className="btn small ghost" onClick={openPrivPick}>المحادثات الخاصة</button>
-            <button className="btn small ghost privbar-del" onClick={() => setPrivDelOpen(true)}>حذف المحادثة</button>
+            {/* v65-10: شريط سطر واحد مضغوط */}
+            <span className="privbar-t">خزنة خاصة</span>
+            <button className="btn small" onClick={newPrivateChat} disabled={privBusy}>＋ جديدة</button>
+            <button className="btn small ghost" onClick={openPrivPick}>المحادثات</button>
+            <button className="btn small ghost privbar-del" onClick={() => setPrivDelOpen(true)}>حذف</button>
           </div>
         )}
         {view === 'chat' ? (

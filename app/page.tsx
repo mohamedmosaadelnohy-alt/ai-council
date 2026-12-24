@@ -610,6 +610,10 @@ export default function Page() {
                       <span className="chip gold">{s.rounds} {s.rounds === 1 ? 'جولة' : 'جولات'}</span>
                       <span className="chip">{s.member_keys.length} أعضاء</span>
                       <StateBadge overview={overview[s.id]} status={s.status} />
+                      {/* v65-10: عرض فقط — جلسة شغالة من غير نشاط أكتر من 20 دقيقة تبان «متوقفة» */}
+                      {s.status === 'running' && (Date.now() - new Date(s.updated_at).getTime() > 20 * 60 * 1000) && (
+                        <span className="chip stale" title="مفيش نشاط من أكتر من 20 دقيقة">متوقفة</span>
+                      )}
                       <span className="chip">{fmt(s.created_at)}</span>
                     </div>
                     <div className="meta mchips">
