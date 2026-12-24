@@ -41,8 +41,9 @@ export function HomeHeader({ onDrawer, view, onView, onPrivate }: {
                 <button key={v.key} role="option" aria-selected={v.key === view}
                         className={`hh-item${v.key === view ? ' on' : ''}`}
                         onClick={() => { onView(v.key); setOpen(false); }}>
+                  {/* v65.2: اسم واحد بس في الصف — اللافتة القصيرة كانت نسخة مكررة من الاسم */}
                   <b>{v.label}</b>
-                  <span>{v.short}</span>
+                  {v.key === view && <span className="hh-tick" aria-hidden>✓</span>}
                 </button>
               ))}
             </div>
