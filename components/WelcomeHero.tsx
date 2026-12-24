@@ -40,15 +40,26 @@ const ROW = ROW_KEYS.map((k) => MEMBERS.find((m) => m.key === k)!).filter(Boolea
 const CYCLE = 10.8;
 const BASE_X = [112, 56, 0, -56, -112];      // من اليمين للشمال: Gemini, ChatGPT, Instinct, Claude, DeepSeek
 const WAVE_STARTS = [0.25, 1.65, 3.05];      // ٣ موجات «يكتب الآن»
-const R_CIRCLE = 70;
-const R_STRETCH = 88;
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
 const easeInCubic = (x: number) => x * x * x;
 const easeInOutQuad = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
-const TAU5 = (2 * Math.PI) / 5;
-const A0 = -Math.PI / 2;                     // بداية الدائرة من فوق
-const SPIN = (2.2 / 2.2) * 0.35;             // الدوران الهادي آخر المرحلة الثانية
+
+/* v65-7: خماسي منتظم متماثل ١٠٠٪ حول المحور الرأسي x = 0 — مفيش أي زاوية ميلان.
+   الترتيب بنفس فهرس BASE_X: [Gemini, ChatGPT, Instinct, Claude, DeepSeek]. */
+const PENTAGON_ANGLES = [
+  -Math.PI / 10,        // 0: Gemini   — أعلى اليمين  (-18°)
+  (3 * Math.PI) / 10,   // 1: ChatGPT  — أسفل اليمين  (+54°)
+  -Math.PI / 2,         // 2: Instinct — القمة في المنتصف (-90°)
+  (7 * Math.PI) / 10,   // 3: Claude   — أسفل الشمال  (+126°)
+  (-9 * Math.PI) / 10   // 4: DeepSeek — أعلى الشمال  (-162°)
+];
+const R_CIRCLE = 64;                          // نصف قطر الدائرة
+const R_STRETCH = 78;                         // الشدّة لبرّه قبل الاندماج
+const BREATH = 1.5;                           // تنفّس شعاعي ناعم جداً ±1.5px
+/* الوميض: حلقة زجاجية رفيعة من 48px إلى 74px */
+const RING_FROM = 48;
+const RING_TO = 74;
 
 /* ذرات ضوء رقيقة (مواضع ثابتة محسوبة) + شرارات الوميض المحكم */
 const STARDUST = Array.from({ length: 14 }, (_, i) => {
@@ -57,8 +68,8 @@ const STARDUST = Array.from({ length: 14 }, (_, i) => {
   return { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d), s: i % 3, i };
 });
 const SPARKS = Array.from({ length: 10 }, (_, i) => {
-  const a = i * 36 + 9;
-  const d = 22 + (i % 3) * 7;
+  const a = i * 36;
+  const d = 14 + (i % 3) * 4;
   return { x: Math.round(Math.cos(a * Math.PI / 180) * d), y: Math.round(Math.sin(a * Math.PI / 180) * d), a, i };
 });
 
@@ -89,27 +100,28 @@ export function frameAt(t: number) {
         }
       }
     } else if (t < 6.8) {
-      /* المرحلة ٢: خروج مباشر لدائرة نصف قطرها 70px */
-      const angle = A0 + i * TAU5 + ((t - 4.6) / 2.2) * 0.35;
-      const cx = Math.cos(angle) * R_CIRCLE;
-      const cy = Math.sin(angle) * R_CIRCLE;
+      /* المرحلة ٢: خروج لدائرة نصف قطرها 64px بتنفّس شعاعي ±1.5px (بدون دوران) */
+      const angle = PENTAGON_ANGLES[i];
+      const r = R_CIRCLE + BREATH * Math.sin((t - 4.6) * 1.9);
+      const cx = Math.cos(angle) * r;
+      const cy = Math.sin(angle) * r;
       if (t < 5.55) {
-        const p = easeOutCubic((t - 4.6) / 0.95);
+        const p = easeOutCubic((t - 4.6) / 0.95);   // توقيت موحّد للخمسة
         x = BASE_X[i] + (cx - BASE_X[i]) * p;
         y = cy * p;
       } else { x = cx; y = cy; }
     } else if (t < 7.45) {
-      /* المرحلة ٣أ: شدّة لبرّه 70 → 88px */
+      /* المرحلة ٣أ: شدّة لبرّه 64 → 78px (easeInOutQuad) مع تلاشي التنفّس */
       const p = easeInOutQuad((t - 6.8) / 0.65);
-      const r = R_CIRCLE + 18 * p;
-      const angle = A0 + i * TAU5 + SPIN;
+      const r = R_CIRCLE + (R_STRETCH - R_CIRCLE) * p + BREATH * Math.sin((t - 4.6) * 1.9) * (1 - p);
+      const angle = PENTAGON_ANGLES[i];
       x = Math.cos(angle) * r;
       y = Math.sin(angle) * r;
     } else if (t < 7.95) {
-      /* المرحلة ٣ب: اندماج سريع في النص — الجوانب تصغر وتختفي، Instinct فوق ويكبر */
+      /* المرحلة ٣ب: اندماج سريع ومتماثل نحو (0,0) — الجوانب تصغر وتختفي، Instinct فوق ويكبر */
       const p = easeInCubic((t - 7.45) / 0.5);
       const r = R_STRETCH * (1 - p);
-      const angle = A0 + i * TAU5 + SPIN + p * 0.55;
+      const angle = PENTAGON_ANGLES[i];
       x = Math.cos(angle) * r;
       y = Math.sin(angle) * r;
       if (i !== 2) { s = 1 - 0.55 * p; o = p > 0.92 ? 0 : 1; }
@@ -141,11 +153,12 @@ export function frameAt(t: number) {
     else if (t < 7.6) { aura = 0.5; dust = 0.42; }
     else { const k = (t - 7.6) / 1.0; aura = 0.5 * (1 - k); dust = 0.42 * (1 - k); }
   }
-  /* الوميض النيوني المحكم حوالين الشعار الموحّد فقط */
-  let flash = 0, flashScale = 0.7;
-  if (t >= 7.95 && t < 8.85) {
-    if (t < 8.1) { const k = (t - 7.95) / 0.15; flash = k; flashScale = 0.7 + 0.3 * k; }
-    else { const k = (t - 8.1) / 0.75; flash = 1 - k; flashScale = 1 + 0.25 * k; }
+  /* الوميض: حلقة زجاجية حادة تتمدد 48 → 74px وتتلاشى، متمركزة 0px على الشعار الموحّد */
+  let flash = 0, flashScale = 1;
+  if (t >= 7.95 && t < 8.8) {
+    const k = (t - 7.95) / 0.85;
+    flash = k < 0.18 ? k / 0.18 : Math.max(0, 1 - (k - 0.18) / 0.82);
+    flashScale = 1 + (RING_TO / RING_FROM - 1) * easeOutCubic(k);
   }
   return { logos, aura, dust, flash, flashScale };
 }
@@ -205,6 +218,7 @@ export function WelcomeHero() {
           <span
             key={m.key}
             className="wh5-orb"
+            data-k={m.key}
             ref={(el) => { orbRefs.current[i] = el; }}
             style={{ ['--mc' as string]: m.color }}
           >
@@ -213,7 +227,8 @@ export function WelcomeHero() {
         ))}
 
         <span className="wh5-glow" />
-        <span className="wh5-crystal" />
+        <span className="wh5-ring" />
+        <span className="wh5-spec" />
         {SPARKS.map((s) => (
           <span
             key={s.i}

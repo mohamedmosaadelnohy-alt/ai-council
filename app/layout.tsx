@@ -22,18 +22,23 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0b0f17',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover'
 };
 
-const boot = `try{var t=localStorage.getItem('ai-council-theme');if(t)document.documentElement.setAttribute('data-theme',t);var z=localStorage.getItem('ai-council-zoom');if(z)document.documentElement.setAttribute('data-zoom',z);}catch(e){}`;
+/* v65-7: theme-color واحد فقط (بدون media) + color-scheme متزامن قبل أول رسم،
+   عشان أيقونات الساعة/البطارية ما تبقاش سودا على خلفية غامقة لما نظام الموبايل فاتح. */
+const boot = `try{var t=localStorage.getItem('ai-council-theme')||'dark';if(t!=='dark'&&t!=='warm'&&t!=='white')t='dark';document.documentElement.setAttribute('data-theme',t);var z=localStorage.getItem('ai-council-zoom');if(z)document.documentElement.setAttribute('data-zoom',z);var map={dark:'#0b0f17',warm:'#F6F1E7',white:'#FFFFFF'};var dark=t==='dark';var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=1;i<ms.length;i++){ms[i].parentNode.removeChild(ms[i]);}var m=ms[0];if(m){m.removeAttribute('media');m.setAttribute('content',map[t]);}var cs=document.querySelector('meta[name="color-scheme"]');if(cs)cs.setAttribute('content',dark?'dark':'light');document.documentElement.style.colorScheme=dark?'dark':'light';}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl" className={plex.variable}>
-      <head><script dangerouslySetInnerHTML={{ __html: boot }} /></head>
+      <head>
+        <meta name="theme-color" content="#0b0f17" />
+        <meta name="color-scheme" content="dark" />
+        <script dangerouslySetInnerHTML={{ __html: boot }} />
+      </head>
       <body style={{ fontFamily: 'var(--font-plex), var(--font)' }}>
         <LockShell>{children}</LockShell>
         <Pwa />
