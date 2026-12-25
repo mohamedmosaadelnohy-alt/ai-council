@@ -519,6 +519,8 @@ export default function Page() {
               settingsLabel="شيت إعدادات الجلسة"
               seed={seedMedia}
             />
+            {/* v65-15: إضاءة خفيفة وبطيئة جوه اللوح الزجاجي بس (زخرفية، مش بتلمس أي حاجة) */}
+            <span className="dock-light" aria-hidden />
           </div>
         </section>
 

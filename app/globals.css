@@ -2356,7 +2356,8 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
 .sec-msg.ok{color:#8fd6a8;background:rgba(80,180,120,.12);border:1px solid rgba(143,214,168,.3)}
 
 
-/* ===== v65-14: لوح الكتابة في الرئيسية فقط — كلاس حصري .home-glass-dock =====
+
+/* ===== v65-15: لوح الكتابة في الرئيسية فقط — كلاس حصري .home-glass-dock =====
    الكلاس ده موجود في app/page.tsx بس (main.home65.home-glass-dock) ومش مستخدم في
    أي كلاس بيتشارك مع /session — فأي قاعدة هنا مستحيل توصل لشريط الكتابة جوه الشات. */
 main.home65.home-glass-dock{padding:0;max-width:none;width:100%}
@@ -2375,7 +2376,8 @@ main.home65.home-glass-dock .composer::before{
 }
 [data-theme="dark"] main.home65.home-glass-dock .composer::before{opacity:1}
 
-/* اللوح نفسه: زجاج حقيقي blur(28) saturate(185%) + انحناء أوسع 18px */
+/* اللوح نفسه: زجاج حقيقي blur(28) saturate(185%) + انحناء أوسع 18px
+   v65-15: ارتفاع أعلى (16 + 48 + 4 + 34 + 18 + 1 = 121px) وتنفّس أوسع للخانة */
 main.home65.home-glass-dock .uc-home{
   width:100%;max-width:none;margin:0;gap:0;
   border:0;border-top:1px solid rgba(255,255,255,.24);
@@ -2384,7 +2386,7 @@ main.home65.home-glass-dock .uc-home{
   -webkit-backdrop-filter:blur(28px) saturate(185%);
   backdrop-filter:blur(28px) saturate(185%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 -10px 30px rgba(0,0,0,.35);
-  padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));
+  padding:16px 12px calc(18px + env(safe-area-inset-bottom,0px));
 }
 [data-theme="warm"] main.home65.home-glass-dock .uc-home{
   border-top:1px solid rgba(255,255,255,.85);
@@ -2399,22 +2401,22 @@ main.home65.home-glass-dock .uc-home{
 
 /* صفّين: الخانة بعرض الشاشة فوق، وشريط الأدوات تحت — حشو 12px على الجناب = إحساس عريض */
 main.home65.home-glass-dock .uc-home .uc-row{
-  display:grid;align-items:center;gap:0;min-width:0;
+  display:grid;align-items:center;gap:0;row-gap:4px;min-width:0;
   grid-template-columns:auto auto 1fr auto;
   grid-template-areas:"ta ta ta ta" "tools att . send";
 }
 main.home65.home-glass-dock .uc-home .uc-cap{display:contents}
 main.home65.home-glass-dock .uc-home .uc-in{
-  grid-area:ta;min-height:36px;padding:6px 2px;font-size:15px;line-height:1.5;
+  grid-area:ta;min-height:48px;padding:10px 2px;font-size:15px;line-height:1.5;
   border:0;background:transparent;border-radius:0;
 }
 main.home65.home-glass-dock .uc-home .uc-attwrap{grid-area:att;display:flex;align-items:center;justify-self:start}
 main.home65.home-glass-dock .uc-home .uc-toolswrap{grid-area:tools;display:flex;align-items:center;justify-self:start}
-main.home65.home-glass-dock .uc-home .uc-send{grid-area:send;justify-self:end;width:32px;height:32px}
-main.home65.home-glass-dock .uc-home .uc-att{width:32px;height:32px}
+main.home65.home-glass-dock .uc-home .uc-send{grid-area:send;justify-self:end;width:34px;height:34px}
+main.home65.home-glass-dock .uc-home .uc-att{width:34px;height:34px}
 /* زر ≡ أيقونة نضيفة: بدون مربع/برواز */
 main.home65.home-glass-dock .uc-home .uc-menu-btn{
-  width:32px;height:32px;border:0;background:transparent;border-radius:10px;box-shadow:none;
+  width:34px;height:34px;border:0;background:transparent;border-radius:10px;box-shadow:none;
 }
 main.home65.home-glass-dock .uc-home .uc-menu-btn:hover,
 main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"]{
@@ -2426,3 +2428,75 @@ main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"]{
 }
 main.home65.home-glass-dock .uc-home .uc-prev,
 main.home65.home-glass-dock .uc-home .uc-hint{padding:0 2px}
+
+/* ===== v65-15: إضاءة خفيفة وبطيئة جوه اللوح الزجاجي بس =====
+   طبقة زخرفية واحدة (.dock-light) فوق خلفية الزجاج وتحت محتواه:
+   overflow:hidden عليها هي (مش على اللوح) عشان الضباب ما يسرّبش برّه،
+   ومن غير ما نقصّ قوائم 📎 و≡ اللي بتفتح فوق اللوح. pointer-events:none دايمًا. */
+main.home65.home-glass-dock .composer > .dock-light{
+  position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;
+  border-radius:18px 18px 0 0;
+  --dock-gold:.13; --dock-sky:.12; --dock-green:.10; --dock-thread:1;
+}
+[data-theme="warm"] main.home65.home-glass-dock .composer > .dock-light{
+  --dock-gold:.10; --dock-sky:.08; --dock-green:.06; --dock-thread:.9;
+}
+[data-theme="white"] main.home65.home-glass-dock .composer > .dock-light{
+  --dock-gold:.09; --dock-sky:.08; --dock-green:.06; --dock-thread:.9;
+}
+/* (١) خيط ضوئي ١px يمشي ببطء على الحافة العلوية (دورة كاملة ١١ ثانية) */
+main.home65.home-glass-dock .composer > .dock-light::before{
+  content:"";position:absolute;top:0;left:0;height:1px;width:38%;
+  background:linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,var(--dock-thread)) 50%, rgba(255,255,255,0) 100%);
+  animation:dockThread 11s ease-in-out infinite;
+  will-change:transform;
+}
+[data-theme="warm"] main.home65.home-glass-dock .composer > .dock-light::before,
+[data-theme="white"] main.home65.home-glass-dock .composer > .dock-light::before{
+  background:linear-gradient(90deg, rgba(226,181,103,0) 0%, rgba(226,181,103,.75) 50%, rgba(226,181,103,0) 100%);
+}
+/* (٢) تنفّس ضوئي واسع جدًا جوه الزجاج: ذهبي/أزرق سماوي/أخضر زمردي بشفافية خفيفة */
+main.home65.home-glass-dock .composer > .dock-light::after{
+  content:"";position:absolute;inset:-30% -25%;
+  background:
+    radial-gradient(45% 62% at 28% 62%, rgba(226,181,103,var(--dock-gold)) 0%, rgba(226,181,103,0) 68%),
+    radial-gradient(42% 58% at 72% 38%, rgba(96,165,250,var(--dock-sky)) 0%, rgba(96,165,250,0) 68%),
+    radial-gradient(38% 54% at 52% 86%, rgba(52,211,153,var(--dock-green)) 0%, rgba(52,211,153,0) 70%);
+  animation:dockBreath 12s ease-in-out infinite alternate;
+  will-change:transform,opacity;
+}
+/* المحتوى فوق طبقة الإضاءة (الخانة والأزرار والقوائم) */
+main.home65.home-glass-dock .uc-home .uc-row,
+main.home65.home-glass-dock .uc-home .uc-prev,
+main.home65.home-glass-dock .uc-home .uc-hint,
+main.home65.home-glass-dock .uc-home .uc-ac{position:relative;z-index:3}
+
+@keyframes dockThread{
+  0%{transform:translate3d(-105%,0,0)}
+  50%{transform:translate3d(265%,0,0)}
+  100%{transform:translate3d(-105%,0,0)}
+}
+@keyframes dockBreath{
+  0%{transform:translate3d(-5%,3%,0) scale(1);opacity:.55}
+  50%{transform:translate3d(3%,-3%,0) scale(1.07);opacity:.82}
+  100%{transform:translate3d(7%,2%,0) scale(1.03);opacity:1}
+}
+@media (prefers-reduced-motion: reduce){
+  main.home65.home-glass-dock .composer > .dock-light::before,
+  main.home65.home-glass-dock .composer > .dock-light::after{animation:none}
+  main.home65.home-glass-dock .composer > .dock-light::before{transform:translate3d(80%,0,0);opacity:.5}
+}
+
+/* الكيبورد مفتوح (شاشة قصيرة): اللوح ينكمش بنعومة لـ~91px عشان الترحيب يفضل مرتاح
+   (10 + 36 + 2 + 30 + 12 + 1 = 91px) */
+@media (max-height: 420px){
+  main.home65.home-glass-dock .uc-home{
+    padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));
+    transition:padding .18s ease;
+  }
+  main.home65.home-glass-dock .uc-home .uc-row{row-gap:2px}
+  main.home65.home-glass-dock .uc-home .uc-in{min-height:36px;padding:6px 2px;font-size:14px}
+  main.home65.home-glass-dock .uc-home .uc-send,
+  main.home65.home-glass-dock .uc-home .uc-att,
+  main.home65.home-glass-dock .uc-home .uc-menu-btn{width:30px;height:30px}
+}

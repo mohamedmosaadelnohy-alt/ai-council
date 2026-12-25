@@ -1,5 +1,7 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-14';
+const CACHE = 'ai-council-v65-15';
+/* v65-15: مهلة الشبكة قبل الرجوع للكاش في ملفات CSS/JS */
+const NET_TIMEOUT = 1800;
 const SHARE_CACHE = 'ai-council-share-target-v1';
 /* v65-10: قائمة الجلسات الخاصة + دوال التمويه (نفس الملف بيتختبر بره) */
 const PRIV_CACHE = 'ai-council-private-ids-v1';
@@ -118,8 +120,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // أصول ثابتة (JS/CSS/خطوط/أيقونات): Stale-While-Revalidate — الكاش فورًا والتحديث في الخلفية
-  if (url.pathname.startsWith('/_next/static/') || /\.(css|js|png|webp|jpg|jpeg|gif|svg|webmanifest|woff2?)$/.test(url.pathname)) {
+  // v65-15: CSS/JS = network-first بمهلة قصيرة (١٨٠٠ms) — أي تحديث يوصل كامل من أول فتحة،
+  // ولو النت قطع أو المهلة ضربت نرجع النسخة المخزّنة فورًا (من غير 504 فاضي لو الكاش موجود)
+  const isCode = /\.(css|js)$/.test(url.pathname);
+  const isAsset = /\.(png|webp|jpg|jpeg|gif|svg|webmanifest|woff2?)$/.test(url.pathname);
+  if (isCode) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(req);
+      const net = fetch(req).then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; });
+      if (!cached) {
+        try { return await net; } catch (e) { return new Response('', { status: 504, statusText: 'offline' }); }
+      }
+      try {
+        return await Promise.race([
+          net,
+          new Promise((_, reject) => setTimeout(() => reject(new Error('sw-timeout')), NET_TIMEOUT))
+        ]);
+      } catch (e) {
+        event.waitUntil(net.catch(() => null));   // الشبكة تكمّل في الخلفية وتحدّث الكاش
+        return cached;
+      }
+    })());
+    return;
+  }
+
+  // أصول ثابتة (صور/خطوط/أيقونات): Stale-While-Revalidate — الكاش فورًا والتحديث في الخلفية
+  if (isAsset) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(req);
