@@ -426,7 +426,7 @@ export default function Page() {
             }
             uploaded.push(item);
           }
-          if (uploaded.length) await store2.addChat(row.id, { body: '', targets: [], media: uploaded });
+          if (uploaded.length) { await store2.addChat(row.id, { body: '', targets: [], media: uploaded }); }
         } catch (e: any) {
           say(`الجلسة اتفتحت، لكن رفع المرفقات فشل — ${(e as Error).message}`, 'err');
         }

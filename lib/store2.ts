@@ -506,11 +506,14 @@ export async function listChat(sessionId: string): Promise<ChatRow[] | null> {
   return (data ?? []) as ChatRow[];
 }
 
+/** v65-18: نتيجة الإدخال بالتفصيل — عشان الخطأ ما يفضلش صامت زي الأول */
+export type AddChatResult = { row: ChatRow | null; error: string | null };
+
 export async function addChat(sessionId: string, input: {
   body: string; roundId?: string | null; targets?: string[];
   quote?: { id: string; member: string; text: string } | null;
   /** v60: مرفقات مرفوعة فعلاً على Storage */ media?: MediaItem[];
-}): Promise<ChatRow | null> {
+}): Promise<AddChatResult> {
   if (isDemo()) {
     const st = demoState(sessionId) as DemoState & { chat?: ChatRow[] };
     const row: ChatRow = {
@@ -521,9 +524,9 @@ export async function addChat(sessionId: string, input: {
     };
     st.chat = [...(st.chat ?? []), row];
     demoWrite(sessionId, st);
-    return row;
+    return { row, error: null };
   }
-  if (!supabase) return null;
+  if (!supabase) return { row: null, error: 'إعدادات المشروع غير مكتملة' };
   const row = {
     session_id: sessionId, round_id: input.roundId ?? null, body: input.body,
     targets: input.targets ?? [], quote_id: input.quote?.id ?? null,
@@ -531,8 +534,12 @@ export async function addChat(sessionId: string, input: {
     media: input.media ?? []
   };
   const { data, error } = await supabase.from('chat_messages').insert(row).select('*').single();
-  if (error) return null;
-  return data as ChatRow;
+  if (error) {
+    /* v65-18: بنطلّع كود/نص الخطأ بدل null صامت — ده اللي كان بيخلي رسايل محمد تتحفظ محليًا بس */
+    const msg = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' · ');
+    return { row: null, error: msg || 'فشل الحفظ على السيرفر' };
+  }
+  return { row: data as ChatRow, error: null };
 }
 
 /* v62: مرفقات الشات (chat-media) بتتسجّل كمان في session_attachments

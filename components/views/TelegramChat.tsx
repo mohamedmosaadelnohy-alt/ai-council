@@ -161,7 +161,7 @@ function splitQuote(text: string): { code: string | null; body: string } {
   return { code: m[1].toLowerCase(), body: (text || '').slice(m[0].length) };
 }
 
-type SentMsg = { id: string; sid?: string | null; roundId: string | null; text: string; at: string; quote?: string | null; quoteId?: string | null; quoteText?: string | null; targets?: string[]; edited?: boolean; media?: MediaItem[] };
+type SentMsg = { id: string; sid?: string | null; roundId: string | null; text: string; at: string; quote?: string | null; quoteId?: string | null; quoteText?: string | null; targets?: string[]; edited?: boolean; media?: MediaItem[]; pending?: boolean };
 
 /** صف السيرفر → شكل الواجهة */
 function fromRow(r: store2.ChatRow): SentMsg {
@@ -440,6 +440,36 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     })();
     return () => { alive = false; };
   }, [storeKey, sessionId]);
+
+  /* ---------- v65-18: طابور رفع تلقائي لرسايل محمد اللي اتحفظت محليًا بس ==========
+     أي رسالة فشل حفظها على السيرفر بتتحفظ بـpending:true، وهنا بنحاول نرفعها تاني
+     لوحدنا (عند الفتح وبعد أي إرسال جديد) — من غير أي ضغطة من محمد. */
+  const flushing = useRef(false);
+  useEffect(() => {
+    if (privateChat) return;                      /* الخاص بيفضل معزول — مفيش رفع تلقائي */
+    const pend = sent.filter((x) => x.pending);
+    if (!pend.length || flushing.current) return;
+    flushing.current = true;
+    let cancelled = false;
+    (async () => {
+      let list = [...sent];
+      for (const m of pend) {
+        const res = await store2.addChat(sessionId, {
+          body: stripIso(m.text), targets: m.targets ?? [],
+          quote: m.quoteId ? { id: m.quoteId, member: m.quote ?? 'user', text: m.quoteText ?? '' } : null,
+          media: m.media
+        });
+        if (cancelled) break;
+        if (res.row) {
+          const row = res.row;
+          list = list.map((x) => (x.id === m.id ? { ...x, id: row.id, sid: row.id, at: row.created_at, pending: false } : x));
+        } else break;                            /* لسه فيه مشكلة — نجرب المرة الجاية */
+      }
+      persist(list);
+      flushing.current = false;
+    })();
+    return () => { cancelled = true; flushing.current = false; };
+  }, [sent.length, sessionId, privateChat]);
 
   /* ---------- v62: زر زجاجي ذكي (نزول بعدّاد / طلوع يختفي بعد سكون) + حفظ مكان الوقوف ---------- */
   const posKey = `ai-council-scroll-${sessionId}`;
@@ -772,11 +802,12 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     setDraft(''); setReplyTo(null); setPicked([]);
     if (boxRef.current) { boxRef.current.style.height = 'auto'; }
     persist([...sent, entry]);
-    const saved = await store2.addChat(sessionId, {
+    const savedRes = await store2.addChat(sessionId, {
       body: stripIso(text), roundId, targets: to ?? [],
       quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null,
       media: uploaded
     });
+    const saved = savedRes.row;
     /* v62: نفس المرفقات بتتسجّل في session_attachments كمان، فتظهر في «المرفقات والمراجعة المزدوجة» */
     let mediaIds: string[] = [];
     if (uploaded.length) {
@@ -789,7 +820,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       persist([...sent, { ...entry, id: saved.id, sid: saved.id, at: saved.created_at }]);
       setNote('');
     } else {
-      setNote('الرسالة محفوظة على الجهاز بس — مفيش اتصال بالسيرفر دلوقتي.');
+      /* v65-18: بنسجّل الرسالة في طابور محلي (pending) وبنحاول ترفعها لوحدها بعدين،
+         وبنطلّع سبب الفشل الحقيقي بدل «مفيش اتصال» العام. */
+      persist([...sent, { ...entry, pending: true }]);
+      setNote(`الرسالة اتحفظت على الجهاز — ${savedRes.error ?? 'فشل الحفظ على السيرفر'} · هتترفع لوحدها أول ما السيرفر يستجيب.`);
     }
     const payload: ReplyPayload | null = (ref || mediaIds.length)
       ? { id: ref?.id ?? (saved?.id ?? ''), name: quotedName ?? 'محمد', member: ref?.member, text: ref?.text ?? '',
