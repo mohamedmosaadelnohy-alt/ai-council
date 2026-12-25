@@ -420,7 +420,18 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         const byId = new Map<string, SentMsg>();
         for (const m of local) byId.set(m.id, m);
         for (const m of mapped) byId.set(m.id, m);
-        const merged = [...byId.values()].sort((a, b) => tsOf(a.at) - tsOf(b.at));
+        /* v65-18: أي رسالة محلية لسه معاهاش صف على السيرفر (id بيبدأ بـme- ومفيش صف بنفس النص
+           في نفس الثانية) بتتحوّل pending وتترفع لوحدها في الطابور. */
+        const serverKeys = new Set(mapped.map((r) => `${r.text.trim()}|${Math.round(tsOf(r.at) / 10000)}`));
+        const merged = [...byId.values()]
+          .map((m) => {
+            if (!m.pending && String(m.id).startsWith('me-') && !privateChat) {
+              const k = `${(m.text || '').trim()}|${Math.round(tsOf(m.at) / 10000)}`;
+              if (!serverKeys.has(k)) return { ...m, pending: true };
+            }
+            return m;
+          })
+          .sort((a, b) => tsOf(a.at) - tsOf(b.at));
         setSent(merged);
         if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(merged.slice(-60))); } catch { /* ignore */ } }
         return;
