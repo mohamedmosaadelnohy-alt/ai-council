@@ -636,11 +636,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     }
   };
 
+  const sentRef = useRef(sent);
+  sentRef.current = sent;
+  const taskTextRef = useRef(taskText);
+  taskTextRef.current = taskText;
+
   const refreshUserLps = async () => {
     if (privateChat) return;
     const targets: { key: string; roundId: string | null; text: string }[] = [];
-    if (hasTopic && taskText) targets.push({ key: 'open:' + (openingRoundId ?? ''), roundId: openingRoundId ?? null, text: taskText });
-    for (const sm of sent) if (sm.text) targets.push({ key: 's:' + sm.id, roundId: openingRoundId ?? null, text: sm.text });
+    const tt = taskTextRef.current;
+    if (hasTopic && tt) targets.push({ key: 'open:' + (openingRoundId ?? ''), roundId: openingRoundId ?? null, text: tt });
+    for (const sm of sentRef.current) if (sm.text) targets.push({ key: 's:' + sm.id, roundId: openingRoundId ?? null, text: sm.text });
     for (const t of targets) {
       if (!firstLink(t.text)) continue;
       const have = ulp[t.key];
@@ -666,7 +672,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       window.removeEventListener('focus', kick);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, privateChat, msgs.length]);
+  }, [sessionId, privateChat, msgs.length, sent.length, taskText]);
 
   async function startTts(m: Msg) {
     if (privateChat) return;
