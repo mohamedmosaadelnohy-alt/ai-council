@@ -625,7 +625,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     for (const m of msgs) {
       try {
         const cur = lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? null;
-        if (cur && (cur.image_url || cur.title)) continue;
+        if (cur && cur.title) continue;
         if (!firstLink(m.content || '')) continue;
         const lp = await syncLinkPreview(sessionId, {
           id: m.id, member_key: m.member_key, round_id: m.round_id,
@@ -644,7 +644,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     for (const t of targets) {
       if (!firstLink(t.text)) continue;
       const have = ulp[t.key];
-      if (have && (have.image_url || have.title)) continue;
+      if (have && have.title) continue;
       try {
         const lp = await userLinkPreview(sessionId, t.roundId, t.text);
         if (lp) setUlp((prev) => ({ ...prev, [t.key]: lp }));
@@ -1214,6 +1214,19 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     );
   };
 
+  /* v65-29: نفس الكارت لنفس الفقاعة، ومن غير تكرار الرابط الخام لما الكارت ناجح */
+  const lpForMember = (m: Msg): LinkPreview | null =>
+    lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? instantPreview(firstLink(m.content || ''));
+  const lpForUser = (key: string, text: string): LinkPreview | null =>
+    ulp[key] ?? instantPreview(firstLink(text || ''));
+  const cardOk = (lp: LinkPreview | null) => !!lp && (!!lp.image_url || !!lp.title);
+  const withCard = (text: string, lp: LinkPreview | null) => {
+    if (!cardOk(lp)) return text;
+    const u = firstLink(text || '');
+    if (!u) return text;
+    return (text || '').split(u).join(' ').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  };
+
   const opening: QuoteTarget = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' };
 
   return (
@@ -1239,8 +1252,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                 </div>
               ) : (
                 <>
-                  <LpCard lp={ulp['open:' + (openingRoundId ?? '')] ?? instantPreview(firstLink(taskText || ''))} />
-                  <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+                  <LpCard lp={lpForUser('open:' + (openingRoundId ?? ''), taskText)} />
+                  <p className="tg-me-tx"><Body text={isoMentions(plainLines(withCard(taskText, lpForUser('open:' + (openingRoundId ?? ''), taskText))))} /></p>
                 </>
               )}
               <div className="tg-me-f">
@@ -1273,8 +1286,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{qq.name}</b><span>{cut(qq.text, 70)}</span>
                     </button>
                   )}
-                  <LpCard lp={ulp['s:' + s.id] ?? instantPreview(firstLink(s.text || ''))} />
-                  <p className="tg-me-tx"><Body text={isoMentions(plainLines(s.text))} /></p>
+                  <LpCard lp={lpForUser('s:' + s.id, s.text)} />
+                  <p className="tg-me-tx"><Body text={isoMentions(plainLines(withCard(s.text, lpForUser('s:' + s.id, s.text))))} /></p>
                   {s.media?.length ? <ChatMedia items={s.media} /> : null}
                   {editing === s.id ? (
                     <div className="tg-edit">
@@ -1349,8 +1362,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{quoted.name}</b><span>{cut(quoted.text, 64)}</span>
                     </button>
                   )}
-                  <LpCard lp={lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? instantPreview(firstLink(m.content || ''))} />
-                  <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}><Body text={isoMentions(plainLines(body))} /></p>
+                  <LpCard lp={lpForMember(m)} />
+                  <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}><Body text={isoMentions(plainLines(withCard(body, lpForMember(m))))} /></p>
                   <div className="tg-foot">
                     {long && (
                       <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>

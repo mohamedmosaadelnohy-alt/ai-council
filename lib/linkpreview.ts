@@ -74,8 +74,8 @@ export async function syncLinkPreview(
   if (saved && (saved.image_url || saved.title)) return saved;
   const url = firstLink(msg.content || '');
   if (!url) return null;
+  /* v65-29: يوتيوب بيدي الصورة فورًا، بس العنوان الحقيقي بييجي من الجوب */
   const inst = instantPreview(url);
-  if (inst) return inst;
 
   const { data: jobs } = await supabase.from('jobs')
     .select('id,status,result,round_id')
@@ -114,7 +114,7 @@ export async function syncLinkPreview(
       site: (r.site as string) ?? null,
       title: (r.title as string) ?? null,
       account: (r.account as string) ?? null,
-      image_url
+      image_url: image_url || inst?.image_url || null
     };
     if (!preview.title && !preview.image_url) return null;
     await supabase.from('messages').update({ link_preview: preview }).eq('id', msg.id);
@@ -127,7 +127,7 @@ export async function syncLinkPreview(
       member_key: msg.member_key, kind: 'link_preview', prompt: url, status: 'queued'
     });
   }
-  return null;
+  return inst;
 }
 
 /** معاينة لرسالة من محمد نفسه (الافتتاحية أو رسالة متابعة): مبتتكتبش في messages،
@@ -145,7 +145,6 @@ export async function userLinkPreview(
   const url = firstLink(text || '');
   if (!url) return null;
   const inst = instantPreview(url);
-  if (inst) return inst;
 
   const { data: jobs } = await supabase.from('jobs')
     .select('id,status,result,round_id,prompt')
@@ -179,7 +178,8 @@ export async function userLinkPreview(
     const preview: LinkPreview = {
       url: finalUrl, platform: String(r.platform || platformOf(finalUrl)),
       site: (r.site as string) ?? null, title: (r.title as string) ?? null,
-      account: (r.account as string) ?? null, image_url
+      account: (r.account as string) ?? null,
+      image_url: image_url || inst?.image_url || null
     };
     if (!preview.title && !preview.image_url) return null;
     return preview;
@@ -191,5 +191,5 @@ export async function userLinkPreview(
       kind: 'link_preview', prompt: url, status: 'queued', neutral_context: true
     });
   }
-  return null;
+  return inst;
 }
