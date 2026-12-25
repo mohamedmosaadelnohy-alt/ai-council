@@ -1578,7 +1578,8 @@ main.chatmode .tg-composer{margin-top:auto}
 
 .tg-stamp{display:inline-flex;align-items:center;gap:4px;direction:ltr;unicode-bidi:isolate;line-height:1}
 
-.tg-stamp .tg-tm{font-size:10px;line-height:1;color:var(--faint);font-variant-numeric:tabular-nums}
+.tg-stamp .tg-tm{white-space:nowrap;flex-shrink:0;
+font-size:10px;line-height:1;color:var(--faint);font-variant-numeric:tabular-nums}
 
 .tg-ticks{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
   margin:0;line-height:0;color:var(--tick-sent)}
@@ -2706,5 +2707,10 @@ body.kb-open{overflow:hidden}
 [data-theme="warm"] .vp,[data-theme="white"] .vp{background:rgba(15,23,42,.05);border-color:rgba(15,23,42,.10)}
 [data-theme="warm"] .vp-rate,[data-theme="white"] .vp-rate{border-color:rgba(15,23,42,.15)}
 
-.tg-tts-note{font-size:10.5px;color:var(--muted);margin-inline-end:6px;white-space:nowrap}
+.tg-tts-note{font-size:10.5px;color:var(--muted);margin-inline-end:6px;white-space:nowrap;flex:0 1 auto;min-width:0;overflow-wrap:anywhere;text-align:start}
 .tg-tts-note.err{color:#f08a8a;background:transparent;border:0;font-family:inherit;cursor:pointer;padding:0}
+
+/* v65-25: الوقت على سطر واحد دايمًا + نص الخطأ ياخد المساحة الزايدة بدل ما يزق الوقت */
+.tg-f, .tg-me-f { flex-wrap:nowrap; min-width:0 }
+.tg-tm{white-space:nowrap;flex-shrink:0}
+.tg-tts-note{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:start;line-height:1.35}

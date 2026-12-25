@@ -658,6 +658,16 @@ export async function requestTts(sessionId: string, msg: { id: string; member_ke
   }
   if (!supabase) return { jobId: null, error: 'إعدادات المشروع غير مكتملة' };
   try {
+    /* v65-24: منع التكرار — لو فيه جوب صوت شغال لنفس الرسالة (نفس الجولة + نفس العضو)
+       ما بنعملش جوب جديد، بنستخدم اللي شغال. */
+    const { data: active } = await supabase.from('jobs')
+      .select('id,status').eq('session_id', sessionId).eq('kind', 'tts')
+      .eq('member_key', msg.member_key)
+      .eq('round_id', msg.round_id ?? null)
+      .in('status', ['queued', 'generating', 'running'])
+      .order('created_at', { ascending: false }).limit(1);
+    const act = ((active ?? []) as { id: string }[])[0];
+    if (act) return { jobId: act.id, error: null };
     const { data, error } = await supabase.from('jobs').insert({
       session_id: sessionId,
       round_id: msg.round_id ?? null,
@@ -677,19 +687,26 @@ export async function requestTts(sessionId: string, msg: { id: string; member_ke
 /** حالة جوبات الصوت + مسار الصوت المخزّن لكل رسالة */
 /* v65-24: استلام صوت الجوب من الرنر (base64) ورفعه على Storage بجلسة المستخدم،
    وبعدها حفظ المسار مع الرسالة (caching: أي تشغيل بعد كده من الملف نفسه). */
-export async function takeTtsResult(sessionId: string, msg: { id: string; member_key: string; round_id?: string | null }): Promise<string | null> {
-  if (isDemo() || !supabase) return null;
+export async function takeTtsResult(sessionId: string, msg: { id: string; member_key: string; round_id?: string | null }): Promise<{ url: string | null; error: string | null }> {
+  if (isDemo() || !supabase) return { url: null, error: null };
   try {
     /* لو الرسالة عندها مسار محفوظ أصلًا، مفيش رفع جديد */
     const { data: row } = await supabase.from('messages').select('audio_url').eq('id', msg.id).single();
-    if ((row as { audio_url?: string | null } | null)?.audio_url) return (row as { audio_url: string }).audio_url;
+    const have = (row as { audio_url?: string | null } | null)?.audio_url;
+    if (have) return { url: have, error: null };
     const { data: jobs } = await supabase.from('jobs')
       .select('id,status,result,error')
       .eq('session_id', sessionId).eq('kind', 'tts').eq('member_key', msg.member_key)
       .order('created_at', { ascending: false }).limit(3);
-    const job = ((jobs ?? []) as { id: string; status: string; result?: { audio_base64?: string; mime?: string } | null }[])
-      .find((j) => j.status === 'done' && j.result && j.result.audio_base64);
-    if (!job) return null;
+    const list = (jobs ?? []) as { id: string; status: string; result?: { audio_base64?: string; mime?: string } | null }[];
+    const job = list.find((j) => j.status === 'done' && j.result && j.result.audio_base64);
+    /* v65-24: أي فشل بيتقال بالنص بدل ما يتبلع — عشان محمد يشوف السبب */
+    if (!job) {
+      const doneNoPayload = list.some((j) => j.status === 'done');
+      return { url: null, error: doneNoPayload
+        ? 'الجوب رجع done من غير audio_base64 في jobs.result'
+        : null };
+    }
     const b64 = String(job.result!.audio_base64 || '');
     const mime = String(job.result!.mime || 'audio/mpeg');
     const bin = atob(b64);
@@ -699,7 +716,7 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
     const ext = mime.includes('wav') ? 'wav' : 'mp3';
     const path = `${sessionId}/${msg.id}.${ext}`;
     const up = await supabase.storage.from('voice').upload(path, blob, { upsert: true, contentType: mime });
-    if (up.error) return null;
+    if (up.error) return { url: null, error: `رفع الصوت فشل: ${up.error.message}` };
     const pub = supabase.storage.from('voice').getPublicUrl(path);
     const url = pub.data.publicUrl;
     const meta = (job.result || {}) as { voice?: string; engine?: string };
@@ -712,8 +729,10 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
       delete kept.audio_base64;
       await supabase.from('jobs').update({ result: { ...kept, uploaded: true } }).eq('id', job.id);
     } catch { /* ignore */ }
-    return url;
-  } catch { return null; }
+    return { url, error: null };
+  } catch (e) {
+    return { url: null, error: (e as Error).message || 'فشل فك/رفع الصوت' };
+  }
 }
 
 export async function ttsState(sessionId: string): Promise<{ jobs: Record<string, string>; audio: Record<string, string> }> {
@@ -721,8 +740,9 @@ export async function ttsState(sessionId: string): Promise<{ jobs: Record<string
   if (isDemo()) {
     /* وضع المعاينة: الصوت بيتقرا من المخزن المحلي (مفتاحه round_id|member_key) */
     try {
-      const st = demoState(sessionId) as DemoState & { tts?: Record<string, string> };
+      const st = demoState(sessionId) as DemoState & { tts?: Record<string, string>; ttsError?: Record<string, string> };
       out.audio = { ...(st.tts || {}) };
+      out.jobs = { ...(st.ttsError || {}) };
     } catch { /* ignore */ }
     return out;
   }
