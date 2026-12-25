@@ -53,6 +53,8 @@ export default function SharePage() {
   const [sending, setSending] = useState(false);
   const [quickErr, setQuickErr] = useState<string | null>(null);
   const [destName, setDestName] = useState<string>('آخر جلسة');
+  /* v65-29: بعد الإرسال ممنوع تحويل تلقائي — تأكيد + فتح اختياري */
+  const [openTarget, setOpenTarget] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -88,7 +90,11 @@ export default function SharePage() {
         const member_keys = MEMBERS.map((m) => m.key);
         const row = await store2.createSessionOnly({ folder_id: null, title: '', task_text: text, rounds: DEFAULT_ROUNDS, member_keys });
         try { await store2.startEngine({ ...row, member_keys }); } catch { /* ignore */ }
-        window.location.replace(`/session/?id=${encodeURIComponent(row.id)}${isDemo ? '&demo=1' : ''}`);
+        stashShare({ text, mode: 'session', sessionId: row.id });
+        setOpenTarget(row.id);
+        setNote('تم الإرسال ✓ — الجلسة اتحفظت وبدأت.');
+        setSending(false);
+        setStage('done');
         return;
       }
       /* (١) الطابور المحلي أول */
@@ -102,12 +108,28 @@ export default function SharePage() {
       } catch { /* ignore */ }
       /* (٢) تسليم الإرسال للجلسة (رسالة + جولة) وبعدها تقفل نفسها بهدوء */
       stashShare({ text, mode: 'session', sessionId: target });
-      window.location.replace(`/session/?id=${encodeURIComponent(target)}&autosend=1&share=1${isDemo ? '&demo=1' : ''}`);
+      setOpenTarget(target);
+      setNote('تم الإرسال ✓');
+      setSending(false);
+      setStage('done');
     } catch (e) {
       setQuickErr((e as Error).message || 'فشل الإرسال');
       setSending(false);
     }
   }, [comment, dest, sending]);
+
+  /* v65-29: تحميل قائمة الجلسات بهدوء لاختيار الوجهة من بطاقة المشاركة السريعة */
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const store = await import('@/lib/store');
+        const rows = await store.listSessions();
+        if (alive) setSessions(rows as SessionRow[]);
+      } catch { /* ignore */ }
+    })();
+    return () => { alive = false; };
+  }, []);
 
   const autoSent = useRef(false);
   const autoSend = useCallback(async (r: ShareRoute, demo: boolean) => {
@@ -314,10 +336,35 @@ export default function SharePage() {
                     placeholder="تعليقك (اختياري) — لو سيبته فاضي هيتبعت اللينك لوحده" />
           <div className="qshare-dest">
             <button className={`btn small ${dest === 'last' ? 'primary' : 'ghost'}`} onClick={() => setDest('last')}>
-              آخر جلسة{dest === 'last' && destName ? `: ${destName}` : ''}
+              آخر جلسة{dest === 'last' && destName && destName !== 'آخر جلسة' ? `: ${destName}` : ''}
             </button>
             <button className={`btn small ${dest === 'new' ? 'primary' : 'ghost'}`} onClick={() => setDest('new')}>جلسة جديدة</button>
           </div>
+          {sessions.filter((x) => !hidden.includes(x.id)).length ? (
+            <select className="qshare-pick" defaultValue="" onChange={(e) => {
+              const id = e.target.value;
+              if (!id) return;
+              const r = routeRef.current;
+              if (!r) return;
+              const link = (r.link || '').trim();
+              const text = comment.trim() ? `${comment.trim()}\n${link}` : link;
+              try {
+                const key = `ai-council-chat-${id}`;
+                const raw = localStorage.getItem(key);
+                const list = raw ? JSON.parse(raw) : [];
+                list.push({ id: 'me-' + Date.now(), roundId: null, text, at: new Date().toISOString(),
+                            quote: null, quoteId: null, quoteText: null, targets: [], media: [], pending: true });
+                localStorage.setItem(key, JSON.stringify(list.slice(-60)));
+              } catch { /* ignore */ }
+              stashShare({ text, mode: 'session', sessionId: id });
+              setOpenTarget(id); setNote('تم الإرسال ✓'); setStage('done');
+            }}>
+              <option value="">أو اختار جلسة تانية…</option>
+              {sessions.filter((x) => !hidden.includes(x.id)).map((x) => (
+                <option key={x.id} value={x.id}>{x.title || 'بدون عنوان'}</option>
+              ))}
+            </select>
+          ) : null}
           {quickErr ? <p className="share-err">{quickErr}</p> : null}
           <button className="btn primary qshare-send" disabled={sending} onClick={() => void quickSend()}>
             {sending ? '…' : 'إرسال'}
@@ -395,8 +442,14 @@ export default function SharePage() {
             <span className="tick" aria-hidden>✓</span>
             <b>تم</b>
             <p className="share-prev" style={{ margin: 0, textAlign: 'center' }}>
-              {note ?? 'الجلسة اتحفظت وبدأت بالإعدادات الافتراضية.'}
+              {note ?? 'تم الإرسال ✓'}
             </p>
+            {openTarget ? (
+              <button className="btn ghost share-btn" onClick={() => {
+                const d = new URLSearchParams(window.location.search).get('demo') === '1';
+                window.location.replace(`/session/?id=${encodeURIComponent(openTarget)}&autosend=1&share=1${d ? '&demo=1' : ''}`);
+              }}>فتح الجلسة</button>
+            ) : null}
             <button className="btn ghost share-btn" onClick={backOut}>رجوع للتطبيق</button>
           </div>
         ) : stage === 'list' ? (

@@ -12,7 +12,7 @@ import { plainText, plainLines, cut, pickQuote } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
 import * as mediaLib from '@/lib/media';
-import { firstLink, instantPreview, syncLinkPreview, PLATFORM_LABEL, type LinkPreview } from '@/lib/linkpreview';
+import { firstLink, instantPreview, syncLinkPreview, userLinkPreview, PLATFORM_LABEL, type LinkPreview } from '@/lib/linkpreview';
 import { isDemo } from '@/lib/store';
 import type { MediaItem } from '@/lib/media';
 import type { UCPick } from '@/components/UnifiedComposer';
@@ -540,6 +540,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [tts, setTts] = useState<Record<string, { state: string; url?: string; err?: string }>>({});
   /* v65-28: كارت معاينة اللينك لكل رسالة */
   const [lps, setLps] = useState<Record<string, LinkPreview | null>>({});
+  /* v65-29: معاينة لينكات رسايل محمد نفسه (الافتتاحية والمتابعة) */
+  const [ulp, setUlp] = useState<Record<string, LinkPreview | null>>({});
   /* v65-24: تعديل سؤال الافتتاح — يكتب في rounds.user_text و sessions.task_text */
   const [openEditing, setOpenEditing] = useState(false);
   const [openText, setOpenText] = useState('');
@@ -634,11 +636,28 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     }
   };
 
+  const refreshUserLps = async () => {
+    if (privateChat) return;
+    const targets: { key: string; roundId: string | null; text: string }[] = [];
+    if (hasTopic && taskText) targets.push({ key: 'open:' + (openingRoundId ?? ''), roundId: openingRoundId ?? null, text: taskText });
+    for (const sm of sent) if (sm.text) targets.push({ key: 's:' + sm.id, roundId: openingRoundId ?? null, text: sm.text });
+    for (const t of targets) {
+      if (!firstLink(t.text)) continue;
+      const have = ulp[t.key];
+      if (have && (have.image_url || have.title)) continue;
+      try {
+        const lp = await userLinkPreview(sessionId, t.roundId, t.text);
+        if (lp) setUlp((prev) => ({ ...prev, [t.key]: lp }));
+      } catch { /* ignore */ }
+    }
+  };
+
   useEffect(() => {
     if (privateChat) return;
     void refreshLps();
-    const t = window.setInterval(() => { void refreshLps(); }, 8000);
-    const kick = () => { void refreshLps(); };
+    void refreshUserLps();
+    const t = window.setInterval(() => { void refreshLps(); void refreshUserLps(); }, 8000);
+    const kick = () => { void refreshLps(); void refreshUserLps(); };
     document.addEventListener('visibilitychange', kick);
     window.addEventListener('focus', kick);
     return () => {
@@ -1176,6 +1195,25 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   }
 
   const menuTarget = menu ? (menu.mine ? (sent.find((x) => x.id === menu.id) ?? null) : (ordered.find((x) => x.id === menu.id) ?? null)) : null;
+  /* v65-29: كارت المعاينة — صورة عريضة فوق، وتحتها العنوان وشارة المنصة (زي واتساب) */
+  const LpCard = ({ lp }: { lp: LinkPreview | null | undefined }) => {
+    if (!lp || privateChat) return null;
+    const label = PLATFORM_LABEL[lp.platform] || 'Web';
+    const title = (lp.title || '').trim();
+    return (
+      <a className="tg-lp" href={lp.url} target="_blank" rel="noopener noreferrer">
+        {lp.image_url ? (
+          <img className="tg-lp-img" src={lp.image_url} alt="" loading="lazy"
+               onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+        ) : null}
+        <span className="tg-lp-txt">
+          {title ? <b>{cut(title, 90)}</b> : null}
+          <i><span className="tg-lp-badge">{label}</span>{lp.account ? ` · ${lp.account}` : (lp.site ? ` · ${lp.site}` : '')}</i>
+        </span>
+      </a>
+    );
+  };
+
   const opening: QuoteTarget = { id: taskText, name: 'محمد', text: taskText, color: 'var(--gold)' };
 
   return (
@@ -1200,7 +1238,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                   </div>
                 </div>
               ) : (
-                <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+                <>
+                  <LpCard lp={ulp['open:' + (openingRoundId ?? '')] ?? instantPreview(firstLink(taskText || ''))} />
+                  <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+                </>
               )}
               <div className="tg-me-f">
                 {openingEdited ? <span className="tg-ed">معدّلة</span> : null}
@@ -1232,6 +1273,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{qq.name}</b><span>{cut(qq.text, 70)}</span>
                     </button>
                   )}
+                  <LpCard lp={ulp['s:' + s.id] ?? instantPreview(firstLink(s.text || ''))} />
                   <p className="tg-me-tx"><Body text={isoMentions(plainLines(s.text))} /></p>
                   {s.media?.length ? <ChatMedia items={s.media} /> : null}
                   {editing === s.id ? (
@@ -1307,24 +1349,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{quoted.name}</b><span>{cut(quoted.text, 64)}</span>
                     </button>
                   )}
-                  {(() => {
-                    const lp = lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? instantPreview(firstLink(m.content || ''));
-                    if (!lp || privateChat) return null;
-                    const label = PLATFORM_LABEL[lp.platform] || 'Web';
-                    const title = (lp.title || '').trim();
-                    return (
-                      <a className="tg-lp" href={lp.url} target="_blank" rel="noopener noreferrer">
-                        {lp.image_url ? (
-                          <img className="tg-lp-img" src={lp.image_url} alt="" loading="lazy"
-                               onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-                        ) : null}
-                        <span className="tg-lp-txt">
-                          {title ? <b>{cut(title, 70)}</b> : null}
-                          <i><span className="tg-lp-badge">{label}</span>{lp.account ? ` · ${lp.account}` : (lp.site ? ` · ${lp.site}` : '')}</i>
-                        </span>
-                      </a>
-                    );
-                  })()}
+                  <LpCard lp={lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? instantPreview(firstLink(m.content || ''))} />
                   <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}><Body text={isoMentions(plainLines(body))} /></p>
                   <div className="tg-foot">
                     {long && (

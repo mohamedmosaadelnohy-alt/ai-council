@@ -129,3 +129,67 @@ export async function syncLinkPreview(
   }
   return null;
 }
+
+/** معاينة لرسالة من محمد نفسه (الافتتاحية أو رسالة متابعة): مبتتكتبش في messages،
+    بتتعرض من نتيجة الجوب مباشرة (أو فورًا ليوتيوب). */
+function hashOf(s: string): string {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; }
+  return Math.abs(h).toString(36);
+}
+
+export async function userLinkPreview(
+  sessionId: string, roundId: string | null, text: string
+): Promise<LinkPreview | null> {
+  if (isDemo() || !supabase) return null;
+  const url = firstLink(text || '');
+  if (!url) return null;
+  const inst = instantPreview(url);
+  if (inst) return inst;
+
+  const { data: jobs } = await supabase.from('jobs')
+    .select('id,status,result,round_id,prompt')
+    .eq('session_id', sessionId).eq('kind', 'link_preview').eq('member_key', 'user')
+    .order('created_at', { ascending: false }).limit(6);
+  const wantRound = roundId ?? null;
+  const list = ((jobs ?? []) as JobRow[]).filter((j) => (j.round_id ?? null) === wantRound);
+
+  const done = list.find((j) => j.status === 'done' && j.result);
+  if (done) {
+    const r = (done.result || {}) as Record<string, any>;
+    let image_url: string | null = null;
+    if (typeof r.image_base64 === 'string' && r.image_base64) {
+      try {
+        const bin = atob(String(r.image_base64));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const mime = String(r.mime || 'image/jpeg');
+        const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+        const path = `${sessionId}/u-${hashOf(url)}.${ext}`;
+        const up = await supabase.storage.from('link-previews').upload(path, new Blob([bytes], { type: mime }), { upsert: true, contentType: mime });
+        if (!up.error) {
+          image_url = supabase.storage.from('link-previews').getPublicUrl(path).data.publicUrl;
+          const kept: Record<string, unknown> = { ...r };
+          delete kept.image_base64;
+          await supabase.from('jobs').update({ result: { ...kept, uploaded: true } }).eq('id', done.id);
+        }
+      } catch { /* ignore */ }
+    }
+    const finalUrl = String(r.url || url);
+    const preview: LinkPreview = {
+      url: finalUrl, platform: String(r.platform || platformOf(finalUrl)),
+      site: (r.site as string) ?? null, title: (r.title as string) ?? null,
+      account: (r.account as string) ?? null, image_url
+    };
+    if (!preview.title && !preview.image_url) return null;
+    return preview;
+  }
+
+  if (!list.length) {
+    await supabase.from('jobs').insert({
+      session_id: sessionId, round_id: roundId ?? null, member_key: 'user',
+      kind: 'link_preview', prompt: url, status: 'queued', neutral_context: true
+    });
+  }
+  return null;
+}
