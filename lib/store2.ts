@@ -689,6 +689,13 @@ export async function requestTts(sessionId: string, msg: { id: string; member_ke
    وبعدها حفظ المسار مع الرسالة (caching: أي تشغيل بعد كده من الملف نفسه). */
 export async function takeTtsResult(sessionId: string, msg: { id: string; member_key: string; round_id?: string | null }): Promise<{ url: string | null; error: string | null }> {
   if (isDemo() || !supabase) return { url: null, error: null };
+  /* v65-25: أي فشل في مسار الرفع يتكتب كمان في jobs.error بصيغة client:<السبب>
+     عشان يتشاف من قاعدة البيانات من غير ما حد يقرا الشاشة. */
+  let jobId: string | null = null;
+  const mark = async (code: string) => {
+    if (!jobId) return;
+    try { await supabase!.from('jobs').update({ error: 'client:' + String(code).slice(0, 400) }).eq('id', jobId); } catch { /* ignore */ }
+  };
   try {
     /* لو الرسالة عندها مسار محفوظ أصلًا، مفيش رفع جديد */
     const { data: row } = await supabase.from('messages').select('audio_url').eq('id', msg.id).single();
@@ -707,6 +714,7 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
         ? 'الجوب رجع done من غير audio_base64 في jobs.result'
         : null };
     }
+    jobId = job.id;
     const b64 = String(job.result!.audio_base64 || '');
     const mime = String(job.result!.mime || 'audio/mpeg');
     const bin = atob(b64);
@@ -716,7 +724,7 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
     const ext = mime.includes('wav') ? 'wav' : 'mp3';
     const path = `${sessionId}/${msg.id}.${ext}`;
     const up = await supabase.storage.from('voice').upload(path, blob, { upsert: true, contentType: mime });
-    if (up.error) return { url: null, error: `رفع الصوت فشل: ${up.error.message}` };
+    if (up.error) { await mark('upload ' + (up.error.message || up.error.name || 'unknown')); return { url: null, error: `رفع الصوت فشل: ${up.error.message}` }; }
     const pub = supabase.storage.from('voice').getPublicUrl(path);
     const url = pub.data.publicUrl;
     const meta = (job.result || {}) as { voice?: string; engine?: string };
@@ -731,7 +739,9 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
     } catch { /* ignore */ }
     return { url, error: null };
   } catch (e) {
-    return { url: null, error: (e as Error).message || 'فشل فك/رفع الصوت' };
+    const m = (e as Error).message || 'فشل فك/رفع الصوت';
+    await mark(m);
+    return { url: null, error: m };
   }
 }
 

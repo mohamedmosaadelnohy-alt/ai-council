@@ -35,9 +35,13 @@ Deno.serve(async (req) => {
     const { data: prefRows, error: prefErr } = await db.from('prompt_prefixes').select('member_key,prefix');
     if (prefErr) return json({ error: 'prompt_prefixes read failed: ' + prefErr.message }, 500);
     const prefixMap = new Map<string, string>((prefRows ?? []).map((r: any) => [r.member_key, r.prefix]));
-    const { data: jobs, error } = await db
+    // v65-25: فلتر أنواع اختياري — الرنر يحجز tts بس من غير ما يقرا الجدول بالـPAT
+    const kinds = Array.isArray(body.kinds) ? body.kinds.filter((k: any) => typeof k === 'string' && k) : [];
+    let jq = db
       .from('jobs').select('id,session_id,round_id,member_key,kind,prompt,attachment_id,incognito,neutral_context')
-      .eq('status', 'queued').order('created_at').limit(limit);
+      .eq('status', 'queued');
+    if (kinds.length) jq = jq.in('kind', kinds);
+    const { data: jobs, error } = await jq.order('created_at').limit(limit);
     if (error) return json({ error: error.message }, 500);
     const missing = [...new Set((jobs ?? []).filter((j: any) => !(j as any).neutral_context && !prefixMap.get(j.member_key)).map((j: any) => j.member_key as string))];
     if (missing.length) return json({ error: 'missing context card for members: ' + missing.join(', ') + ' - nothing claimed' }, 500);
@@ -52,7 +56,14 @@ Deno.serve(async (req) => {
       const incognito = !!(j as any).incognito;
       if (updated) out.push({ ...j, prompt: neutral ? (j as any).prompt : (pfx ? pfx + '\n\n' + (j as any).prompt : (j as any).prompt), incognito, neutral_context: neutral, lease_token: lease });
     }
-    return json({ jobs: out });
+    // v65-25: is_private للجلسة مع كل جوب — عشان الرنر ما يحتاجش يقرا sessions
+    const sids = [...new Set(out.map((j: any) => j.session_id))];
+    const privMap = new Map<string, boolean>();
+    if (sids.length) {
+      const { data: sess } = await db.from('sessions').select('id,is_private').in('id', sids);
+      for (const s of sess ?? []) privMap.set((s as any).id, !!(s as any).is_private);
+    }
+    return json({ jobs: out.map((j: any) => ({ ...j, is_private: privMap.get(j.session_id) ?? false })) });
   }
 
   if (body.op === 'complete') {
@@ -103,6 +114,47 @@ Deno.serve(async (req) => {
     await db.from('audit_log').insert({ session_id: job.session_id, actor: 'agent', action: 'needs_human', detail: { reason, job: job_id } });
     // التوكن الخام يُعاد مرة واحدة فقط؛ لا يُخزَّن.
     return json({ ok: true, check_id: check.id, token: raw, expires_at: expires });
+  }
+
+  // v65-25: استلام صوت الجوب من الرنر بدل ما يكتبه بالـPAT.
+  // body: { op:'tts_result', job_id, lease_token, result:{ audio_base64, mime, duration_ms, bytes, cached, engine, voice } }
+  if (body.op === 'tts_result') {
+    const { job_id, lease_token, result } = body;
+    if (!job_id || !lease_token || !result || typeof result !== 'object') return json({ error: 'missing fields' }, 400);
+    const b64 = typeof result.audio_base64 === 'string' ? result.audio_base64 : '';
+    if (!b64) return json({ error: 'result.audio_base64 missing or empty' }, 400);
+    const { data: job, error: jErr } = await db.from('jobs')
+      .select('id,kind,lease_token,status,session_id,member_key').eq('id', job_id).maybeSingle();
+    if (jErr) return json({ error: 'jobs read failed: ' + jErr.message }, 500);
+    if (!job) return json({ error: 'job not found' }, 404);
+    if ((job as any).lease_token !== lease_token) return json({ error: 'invalid lease' }, 409);
+    if ((job as any).kind !== 'tts') return json({ error: 'job is not kind=tts' }, 409);
+    const clean: any = { audio_base64: b64 };
+    for (const k of ['mime', 'engine', 'voice', 'cached', 'bytes', 'duration_ms']) {
+      if (result[k] !== undefined && result[k] !== null) clean[k] = result[k];
+    }
+    const { error: upErr } = await db.from('jobs')
+      .update({ result: clean, status: 'done', finished_at: new Date().toISOString(), error: null })
+      .eq('id', job_id);
+    if (upErr) return json({ error: 'jobs update failed: ' + upErr.message }, 500);
+    return json({ ok: true, result_len: JSON.stringify(clean).length, job_id, member_key: (job as any).member_key });
+  }
+
+  // v65-25: فشل جوب الصوت من الرنر (بدل الكتابة بالـPAT)
+  // body: { op:'tts_fail', job_id, lease_token, error }
+  if (body.op === 'tts_fail') {
+    const { job_id, lease_token, error: reason } = body;
+    if (!job_id || !lease_token) return json({ error: 'missing fields' }, 400);
+    const { data: job, error: jErr } = await db.from('jobs').select('id,kind,lease_token').eq('id', job_id).maybeSingle();
+    if (jErr) return json({ error: 'jobs read failed: ' + jErr.message }, 500);
+    if (!job) return json({ error: 'job not found' }, 404);
+    if ((job as any).lease_token !== lease_token) return json({ error: 'invalid lease' }, 409);
+    if ((job as any).kind !== 'tts') return json({ error: 'job is not kind=tts' }, 409);
+    const msg = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 500) : 'tts_failed';
+    const { error: upErr } = await db.from('jobs')
+      .update({ status: 'error', error: msg, finished_at: new Date().toISOString() }).eq('id', job_id);
+    if (upErr) return json({ error: 'jobs update failed: ' + upErr.message }, 500);
+    return json({ ok: true, job_id, error: msg });
   }
 
   return json({ error: 'unknown op' }, 400);
