@@ -1311,7 +1311,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                     const lp = lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? instantPreview(firstLink(m.content || ''));
                     if (!lp || privateChat) return null;
                     const label = PLATFORM_LABEL[lp.platform] || 'Web';
-                    const title = (lp.title || lp.site || '').trim();
+                    const title = (lp.title || '').trim();
                     return (
                       <a className="tg-lp" href={lp.url} target="_blank" rel="noopener noreferrer">
                         {lp.image_url ? (
