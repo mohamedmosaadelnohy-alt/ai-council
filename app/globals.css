@@ -2528,3 +2528,16 @@ main.home65.home-glass-dock.kb-open .wh{padding:2px 0;gap:6px}
 main.home65.home-glass-dock.kb-open .wh5-stage{margin-bottom:6px}
 /* منع أي قفزة سكرول وقت الكتابة */
 body.kb-open{overflow:hidden}
+
+/* ===== v65-17: زر نسخ صغير في زاوية كل فقاعة (رسايلي وردود الأعضاء) ===== */
+.tg-copy{display:inline-grid;place-items:center;width:20px;height:20px;padding:0;flex:0 0 auto;
+  border:0;border-radius:6px;background:transparent;color:var(--faint);cursor:pointer;
+  opacity:.5;transition:opacity .15s ease,background .15s ease,color .15s ease;
+  -webkit-tap-highlight-color:transparent}
+.tg-copy:hover,.tg-copy:active{opacity:1;color:var(--text);background:rgba(255,255,255,.08)}
+[data-theme="warm"] .tg-copy:hover,[data-theme="warm"] .tg-copy:active{background:rgba(15,23,42,.07)}
+[data-theme="white"] .tg-copy:hover,[data-theme="white"] .tg-copy:active{background:rgba(15,23,42,.06)}
+.tg-copy.done{opacity:1;color:#2FD6A0;background:transparent}
+.tg-copy-ok{font-size:12px;line-height:1;font-weight:800}
+.tg-me-f .tg-copy{margin-inline-end:4px}
+.tg-foot .tg-copy{margin-inline-end:6px}

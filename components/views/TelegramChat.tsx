@@ -45,6 +45,60 @@ function Body({ text }: { text: string }) {
   );
 }
 
+/** v65-17: مقارنة زمنية رقمية بالمللي/الثانية (مش مقارنة نصية) عشان الترتيب يبقى مضبوط */
+const tsOf = (v?: string | null): number => {
+  if (!v) return 0;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? 0 : t;
+};
+
+/** v65-17: نسخ نص بـclipboard مع fallback لـexecCommand على أندرويد */
+async function copyText(text: string): Promise<boolean> {
+  const clean = text ?? '';
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(clean);
+      return true;
+    }
+  } catch { /* نكمل بالبديل */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = clean;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, clean.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch { return false; }
+}
+
+function CopyBtn({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const run = async () => {
+    const ok = await copyText(text);
+    if (!ok) return;
+    setDone(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setDone(false), 1500);
+  };
+  return (
+    <button type="button" className={`tg-copy${done ? ' done' : ''}`} aria-label="نسخ نص الرسالة"
+            title="نسخ" onClick={(e) => { e.stopPropagation(); void run(); }}>
+      {done
+        ? <span className="tg-copy-ok">✓</span>
+        : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+               strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>}
+    </button>
+  );
+}
+
 const time = (iso?: string | null) => {
   if (!iso) return '';
   try { return new Intl.DateTimeFormat('ar-EG', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch { return ''; }
@@ -358,13 +412,23 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     (async () => {
       const rows = await store2.listChat(sessionId);
       if (!alive) return;
-      if (rows && rows.length) {
+      if (rows) {
         const mapped = rows.map(fromRow);
-        setSent(mapped);
-        if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(mapped.slice(-60))); } catch { /* ignore */ } }
+        /* v65-17: ممنوع مسح رسايله المحلية لما السيرفر يرجع أقل (كان بيحصل: صفوف السيرفر
+           صفر ⇒ setSent([]) ⇒ رسايله تختفي وتفضل ردود الأعضاء بس ككتلة).
+           الحل: ندمج السيرفر مع النسخة المحلية ونرتّبهم زمنيًا. */
+        let local: SentMsg[] = [];
+        if (!privateChat) {
+          try { const raw = localStorage.getItem(storeKey); local = raw ? (JSON.parse(raw) as SentMsg[]) : []; } catch { local = []; }
+        }
+        const byId = new Map<string, SentMsg>();
+        for (const m of local) byId.set(m.id, m);
+        for (const m of mapped) byId.set(m.id, m);
+        const merged = [...byId.values()].sort((a, b) => tsOf(a.at) - tsOf(b.at));
+        setSent(merged);
+        if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(merged.slice(-60))); } catch { /* ignore */ } }
         return;
       }
-      if (rows && !rows.length) { setSent([]); return; }
       // أوفلاين أو فشل طلب: النسخة المحفوظة (IndexedDB ثم الجهاز)
       const cached = initialChatRef.current;
       if (cached && cached.length) {
@@ -456,7 +520,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
 
   const ordered = useMemo(() => [...msgs]
     .filter((m) => !store2.isSkipText(m.content))
-    .sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1)), [msgs]);
+    .sort((a, b) => tsOf(a.captured_at) - tsOf(b.captured_at)), [msgs]);
   /* v64: «يكتب الآن» لآخر جولة جارية بس */
   const currentRoundId = useMemo(() => {
     const withJobs = jobs.filter((j) => j.round_id);
@@ -513,7 +577,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       ...ordered.map((m) => ({ kind: 'msg' as const, at: m.captured_at, m })),
       ...sent.map((s) => ({ kind: 'me' as const, at: s.at, s }))
     ];
-    return items.sort((a, b) => (a.at < b.at ? -1 : 1));
+    return items.sort((a, b) => tsOf(a.at) - tsOf(b.at));
   }, [ordered, sent]);
 
   /** رسالة محمد الأخيرة قبل كل رسالة عضو + الرسالة اللي محمد رد عليها (اللي جوّه اقتباسه).
@@ -778,6 +842,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             <div className="tg-me-b">
               <MeHead />
               <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+              <div className="tg-me-f">
+                <CopyBtn text={taskText} />
+              </div>
             </div>
           </div>
         )}
@@ -813,6 +880,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                   <div className="tg-me-f">
                     {s.targets?.length ? <span className="tg-to">{s.targets.map((k) => memberByKey(k)?.name ?? k).join(' · ')}</span> : null}
                     {s.edited ? <span className="tg-ed">معدّلة</span> : null}
+                    <CopyBtn text={s.text} />
                     <span className="tg-stampwrap">
                       <span className="tg-stamp">
                         <span className="tg-tm">{time(s.at)}</span>
@@ -879,6 +947,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <button className="tg-more" onClick={() => setOpen((o) => ({ ...o, [m.id]: !isOpen }))}>{isOpen ? 'عرض أقل' : 'عرض المزيد'}</button>
                     )}
                     <span style={{ flex: 1 }} />
+                    <CopyBtn text={plainText(body)} />
                     <span className="tg-tm">{time(m.captured_at)}</span>
                   </div>
                 </div>
