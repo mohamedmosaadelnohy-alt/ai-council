@@ -142,13 +142,9 @@ function mentionedKeys(raw: string, keys: string[]): string[] {
   return out;
 }
 
-/** عزل علامة @ وحدها جوه خانة الكتابة عشان مايتقلبش وسط النص العربي */
-function isoAt(v: string): string {
-  return v.replace(/[\u2066\u2069]/g, '').replace(/@[^\u0600-\u06FF@]*/g, (m) => {
-    const core = m.replace(/\s+$/, '');
-    return '\u2066' + core + '\u2069' + m.slice(core.length);
-  });
-}
+/* v65-18: شلنا isoAt من خانة الكتابة — كانت بتعيد كتابة الـvalue مع كل ضغطة وتلفّ @ بعلامات
+   عزل غير مرئية، فـBackspace على أندرويد كان بيمسح العلامة وترجع تتحط تاني، وعلامة @ نفسها
+   ما تتمسحش أبدًا. العزل بقى في العرض بس (isoMentions)، والـdir بقى على الخانة نفسها. */
 const stripIso = (v: string) => v.replace(/[\u2066\u2069]/g, '');
 
 function isoMentions(t: string): string {
@@ -998,8 +994,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       <div className="tg-composer">
         <UnifiedComposer
           variant="chat"
+          textDir="auto"
           value={draft}
-          onChange={(v) => setDraft(isoAt(v))}
+          onChange={(v) => setDraft(v)}
           onSubmit={(_text, _targets, files) => send(files)}
           onVoice={async (blob, secs) => {
             await send([{ id: `v-${Date.now()}`, name: `ملاحظة-صوتية-${Date.now().toString().slice(-5)}.webm`, size: blob.size, kind: 'audio', blob, mime: blob.type, duration: secs }]);

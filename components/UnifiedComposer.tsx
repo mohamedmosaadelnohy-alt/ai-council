@@ -63,7 +63,7 @@ function audioMime(): string {
 export function UnifiedComposer({
   value, onChange, onSubmit, placeholder, busy, offline, sendDisabled,
   members = [], targets = [], onTargets, onFinal, onSettings, settingsLabel,
-  top, sendOnEnter = false, autoMention = false, variant = 'home',
+  top, sendOnEnter = false, autoMention = false, variant = 'home', textDir = 'rtl' as 'rtl' | 'auto',
   sendLabel = 'إرسال', inputId, inputRef, autoFocus, minTargets = 0,
   onVoice, seed, onLinkSession, onUnlinkSession, linkedLabel
 }: {
@@ -725,7 +725,7 @@ export function UnifiedComposer({
             </div>
 
             <textarea ref={(el) => { taRef.current = el; if (inputRef) inputRef.current = el; }}
-                      id={inputId} className="uc-in" rows={1} value={value}
+                      id={inputId} className="uc-in" rows={1} value={value} dir={textDir}
                       spellCheck={false} autoCorrect="off" autoCapitalize="off" enterKeyHint="enter"
                       placeholder={placeholder}
                       onChange={(e) => { onChange(e.target.value); grow(e.target); }}
