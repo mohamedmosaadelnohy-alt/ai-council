@@ -383,6 +383,16 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [scope, setScope] = useState<'member' | 'council'>('member');
   const [sent, setSent] = useState<SentMsg[]>([]);
   const storeKey = `ai-council-chat-${sessionId}`;
+  /* v65-20: المسوّدة بتتحفظ على الجهاز — لو بدّل تطبيق والاتصال قطع قبل ما يدوس إرسال، كلامه لسه موجود */
+  const draftKey = `ai-council-draft-${sessionId}`;
+  useEffect(() => {
+    if (privateChat) return;
+    try { const d = localStorage.getItem(draftKey); if (d) setDraft((cur) => cur || d); } catch { /* ignore */ }
+  }, [draftKey, privateChat]);
+  useEffect(() => {
+    if (privateChat) return;
+    try { if (draft) localStorage.setItem(draftKey, draft); else localStorage.removeItem(draftKey); } catch { /* ignore */ }
+  }, [draft, draftKey, privateChat]);
   const initialChatRef = useRef(initialChat);
   initialChatRef.current = initialChat;
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -490,11 +500,14 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       for (const m of pend) {
         const hit = seen.get(keyOf(m.text, m.at));
         if (hit) { list = list.map((x) => (x.id === m.id ? fromRow(hit) : x)); continue; }
-        const res = await store2.addChat(sessionId, {
-          body: stripIso(m.text), targets: m.targets ?? [],
-          quote: m.quoteId ? { id: m.quoteId, member: m.quote ?? 'user', text: m.quoteText ?? '' } : null,
-          media: m.media
-        });
+        let res: store2.AddChatResult;
+        try {
+          res = await store2.addChat(sessionId, {
+            body: stripIso(m.text), targets: m.targets ?? [],
+            quote: m.quoteId ? { id: m.quoteId, member: m.quote ?? 'user', text: m.quoteText ?? '' } : null,
+            media: m.media
+          });
+        } catch { break; }
         if (cancelled) break;
         if (res.row) {
           const row = res.row;
@@ -855,11 +868,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     setDraft(''); setReplyTo(null); setPicked([]);
     if (boxRef.current) { boxRef.current.style.height = 'auto'; }
     persist([...sent, entry]);
-    const savedRes = await store2.addChat(sessionId, {
-      body: stripIso(text), roundId, targets: to ?? [],
-      quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null,
-      media: uploaded
-    });
+    /* v65-20: أي استثناء شبكة يتحوّل لصف pending بدل ما الرسالة تضيع */
+    let savedRes: store2.AddChatResult;
+    try {
+      savedRes = await store2.addChat(sessionId, {
+        body: stripIso(text), roundId, targets: to ?? [],
+        quote: ref ? { id: ref.id, member: ref.member ?? 'user', text: quotedText ?? '' } : null,
+        media: uploaded
+      });
+    } catch (e) {
+      savedRes = { row: null, error: (e as Error).message || 'فشل الاتصال بالسيرفر' };
+    }
     const saved = savedRes.row;
     /* v62: نفس المرفقات بتتسجّل في session_attachments كمان، فتظهر في «المرفقات والمراجعة المزدوجة» */
     let mediaIds: string[] = [];

@@ -533,7 +533,16 @@ export async function addChat(sessionId: string, input: {
     quote_member: input.quote?.member ?? null, quote_text: input.quote?.text ?? null,
     media: input.media ?? []
   };
-  const { data, error } = await supabase.from('chat_messages').insert(row).select('*').single();
+  /* v65-20: انقطاع الشبكة في نص الطلب بيرمي استثناء مش بيرجّع error —
+     بنمسكه هنا عشان الرسالة تتحفظ محليًا وتترفع لوحدها بدل ما تضيع. */
+  let data: unknown = null;
+  let error: { code?: string; message?: string; details?: string; hint?: string } | null = null;
+  try {
+    const out = await supabase.from('chat_messages').insert(row).select('*').single();
+    data = out.data; error = out.error;
+  } catch (e) {
+    return { row: null, error: `الشبكة قطعت قبل الحفظ · ${(e as Error).message || 'fetch failed'}` };
+  }
   if (error) {
     /* v65-18: بنطلّع كود/نص الخطأ بدل null صامت — ده اللي كان بيخلي رسايل محمد تتحفظ محليًا بس */
     const msg = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' · ');
