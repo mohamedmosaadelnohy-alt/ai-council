@@ -149,12 +149,35 @@ Deno.serve(async (req) => {
     if (jErr) return json({ error: 'jobs read failed: ' + jErr.message }, 500);
     if (!job) return json({ error: 'job not found' }, 404);
     if ((job as any).lease_token !== lease_token) return json({ error: 'invalid lease' }, 409);
-    if ((job as any).kind !== 'tts') return json({ error: 'job is not kind=tts' }, 409);
+    if (!['tts', 'link', 'link_preview'].includes((job as any).kind)) return json({ error: 'job is not kind=tts|link|link_preview' }, 409);
     const msg = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 500) : 'tts_failed';
     const { error: upErr } = await db.from('jobs')
       .update({ status: 'error', error: msg, finished_at: new Date().toISOString() }).eq('id', job_id);
     if (upErr) return json({ error: 'jobs update failed: ' + upErr.message }, 500);
     return json({ ok: true, job_id, error: msg });
+  }
+
+  // v65-28: نتيجة معاينة اللينك من الرنر — صورة مصغّرة base64 (20-40KB) + عنوان/حساب/منصة
+  // body: { op:'link_result', job_id, lease_token, result:{ title, site, account, platform, url, image_base64, mime } }
+  if (body.op === 'link_result') {
+    const { job_id, lease_token, result } = body;
+    if (!job_id || !lease_token || !result || typeof result !== 'object') return json({ error: 'missing fields' }, 400);
+    const { data: job, error: jErr } = await db.from('jobs')
+      .select('id,kind,lease_token,session_id,member_key').eq('id', job_id).maybeSingle();
+    if (jErr) return json({ error: 'jobs read failed: ' + jErr.message }, 500);
+    if (!job) return json({ error: 'job not found' }, 404);
+    if ((job as any).lease_token !== lease_token) return json({ error: 'invalid lease' }, 409);
+    if (!['link', 'link_preview'].includes((job as any).kind)) return json({ error: 'job is not kind=link_preview' }, 409);
+    const clean: any = {};
+    for (const k of ['title', 'site', 'account', 'platform', 'url', 'image_base64', 'mime', 'width', 'height']) {
+      if (result[k] !== undefined && result[k] !== null) clean[k] = result[k];
+    }
+    if (!clean.title && !clean.image_base64) return json({ error: 'result needs title or image_base64' }, 400);
+    if (typeof clean.image_base64 === 'string' && clean.image_base64.length > 400000) return json({ error: 'image too large (max ~300KB base64)' }, 413);
+    const { error: upErr } = await db.from('jobs')
+      .update({ result: clean, status: 'done', finished_at: new Date().toISOString(), error: null }).eq('id', job_id);
+    if (upErr) return json({ error: 'jobs update failed: ' + upErr.message }, 500);
+    return json({ ok: true, result_len: JSON.stringify(clean).length, job_id, has_image: !!clean.image_base64 });
   }
 
   return json({ error: 'unknown op' }, 400);

@@ -153,6 +153,27 @@ export default function Page() {
 
   /* ---------- استقبال المشاركة من أندرويد (Web Share Target) ---------- */
   useEffect(() => {
+    /* v65-28: Cold Start — بارامترات المشاركة اتلقطت في sessionStorage قبل أي auth/redirect.
+       لو الـquery ضاع في الطريق، من الرزمة المحفوظة نكمّل للموجّه. */
+    try {
+      const raw = sessionStorage.getItem('council_share_pending');
+      if (raw) {
+        sessionStorage.removeItem('council_share_pending');
+        const p = JSON.parse(raw) as { title?: string | null; text?: string | null; url?: string | null; share?: string | null; media?: string | null; at?: number };
+        const fresh = !p.at || (Date.now() - p.at) < 15 * 60 * 1000;
+        const here = new URLSearchParams(window.location.search);
+        const already = here.has('title') || here.has('text') || here.has('url') || here.get('share') === '1' || here.get('media') === '1';
+        if (fresh && !already) {
+          const nq = new URLSearchParams();
+          if (p.title) nq.set('title', p.title);
+          if (p.text) nq.set('text', p.text);
+          if (p.url) nq.set('url', p.url);
+          if (p.media === '1') nq.set('media', '1');
+          if (p.share === '1') nq.set('share', '1');
+          if ([...nq.keys()].length) { window.location.replace('/share/?' + nq.toString()); return; }
+        }
+      }
+    } catch { /* ignore */ }
     const q = new URLSearchParams(window.location.search);
 
     // مشاركة مباشرة على الجذر (أو رابط قديم): نحوّلها للموجّه /share ليختار القالب الصح

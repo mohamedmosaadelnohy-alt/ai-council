@@ -8,6 +8,8 @@ export type Msg = {
   /** v65-24: مسار MP3 على Storage لو اتولّد صوت للرد ده */
   audio_url?: string | null;
   audio_voice?: string | null;
+  /** v65-28: كارت معاينة اللينك المحفوظ على الرسالة */
+  link_preview?: any;
 };
 export type Attachment = {
   id: string; session_id: string; kind: string; source: string; title: string | null;

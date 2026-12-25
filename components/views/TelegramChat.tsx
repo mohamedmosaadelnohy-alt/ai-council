@@ -12,6 +12,7 @@ import { plainText, plainLines, cut, pickQuote } from '@/lib/views';
 import { msgCode, isPluralAddress } from '@/lib/prompt';
 import * as store2 from '@/lib/store2';
 import * as mediaLib from '@/lib/media';
+import { firstLink, instantPreview, syncLinkPreview, PLATFORM_LABEL, type LinkPreview } from '@/lib/linkpreview';
 import { isDemo } from '@/lib/store';
 import type { MediaItem } from '@/lib/media';
 import type { UCPick } from '@/components/UnifiedComposer';
@@ -537,6 +538,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const [flushTick, setFlushTick] = useState(0);
   /* ---------- v65-24: ريكوردات يدوية (بالطلب فقط) ---------- */
   const [tts, setTts] = useState<Record<string, { state: string; url?: string; err?: string }>>({});
+  /* v65-28: كارت معاينة اللينك لكل رسالة */
+  const [lps, setLps] = useState<Record<string, LinkPreview | null>>({});
   /* v65-24: تعديل سؤال الافتتاح — يكتب في rounds.user_text و sessions.task_text */
   const [openEditing, setOpenEditing] = useState(false);
   const [openText, setOpenText] = useState('');
@@ -611,6 +614,39 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       window.removeEventListener('focus', kick);
       window.removeEventListener('online', kick);
     };
+  }, [sessionId, privateChat, msgs.length]);
+
+  /* v65-28: معاينة روابط اللينكات — يوتيوب فوري، والباقي عبر جوب link_preview.
+     الشات الخاص معزول: مفيش أي جلب سيرفري ولا رفع صور منه. */
+  const refreshLps = async () => {
+    if (privateChat) return;
+    for (const m of msgs) {
+      try {
+        const cur = lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? null;
+        if (cur && (cur.image_url || cur.title)) continue;
+        if (!firstLink(m.content || '')) continue;
+        const lp = await syncLinkPreview(sessionId, {
+          id: m.id, member_key: m.member_key, round_id: m.round_id,
+          content: m.content || '', link_preview: (m.link_preview as LinkPreview | null) ?? null
+        });
+        if (lp) setLps((prev) => ({ ...prev, [m.id]: lp }));
+      } catch { /* ignore */ }
+    }
+  };
+
+  useEffect(() => {
+    if (privateChat) return;
+    void refreshLps();
+    const t = window.setInterval(() => { void refreshLps(); }, 8000);
+    const kick = () => { void refreshLps(); };
+    document.addEventListener('visibilitychange', kick);
+    window.addEventListener('focus', kick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', kick);
+      window.removeEventListener('focus', kick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, privateChat, msgs.length]);
 
   async function startTts(m: Msg) {
@@ -1271,6 +1307,24 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <b>{quoted.name}</b><span>{cut(quoted.text, 64)}</span>
                     </button>
                   )}
+                  {(() => {
+                    const lp = lps[m.id] ?? (m.link_preview as LinkPreview | null) ?? instantPreview(firstLink(m.content || ''));
+                    if (!lp || privateChat) return null;
+                    const label = PLATFORM_LABEL[lp.platform] || 'Web';
+                    const title = (lp.title || lp.site || '').trim();
+                    return (
+                      <a className="tg-lp" href={lp.url} target="_blank" rel="noopener noreferrer">
+                        {lp.image_url ? (
+                          <img className="tg-lp-img" src={lp.image_url} alt="" loading="lazy"
+                               onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                        ) : null}
+                        <span className="tg-lp-txt">
+                          {title ? <b>{cut(title, 70)}</b> : null}
+                          <i><span className="tg-lp-badge">{label}</span>{lp.account ? ` · ${lp.account}` : (lp.site ? ` · ${lp.site}` : '')}</i>
+                        </span>
+                      </a>
+                    );
+                  })()}
                   <p className={`tg-tx${isOpen || !long ? ' open' : ''}`}><Body text={isoMentions(plainLines(body))} /></p>
                   <div className="tg-foot">
                     {long && (
