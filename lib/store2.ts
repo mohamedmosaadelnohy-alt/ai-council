@@ -701,18 +701,20 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
     const { data: row } = await supabase.from('messages').select('audio_url').eq('id', msg.id).single();
     const have = (row as { audio_url?: string | null } | null)?.audio_url;
     if (have) return { url: have, error: null };
+    /* v65-27: الجوب لازم يكون بنفس الجولة — قبل كده كان الربط بـmember_key بس،
+       فصوت جولة قديمة اتعلّق على رسالة جولة جديدة. */
     const { data: jobs } = await supabase.from('jobs')
-      .select('id,status,result,error')
+      .select('id,status,result,error,round_id')
       .eq('session_id', sessionId).eq('kind', 'tts').eq('member_key', msg.member_key)
-      .order('created_at', { ascending: false }).limit(3);
-    const list = (jobs ?? []) as { id: string; status: string; result?: { audio_base64?: string; mime?: string } | null }[];
+      .order('created_at', { ascending: false }).limit(6);
+    const all = (jobs ?? []) as { id: string; status: string; round_id?: string | null; result?: { audio_base64?: string; mime?: string } | null }[];
+    const wantRound = msg.round_id ?? null;
+    const list = all.filter((j) => (j.round_id ?? null) === wantRound);
     const job = list.find((j) => j.status === 'done' && j.result && j.result.audio_base64);
     /* v65-24: أي فشل بيتقال بالنص بدل ما يتبلع — عشان محمد يشوف السبب */
     if (!job) {
       const doneNoPayload = list.some((j) => j.status === 'done');
-      return { url: null, error: doneNoPayload
-        ? 'الجوب رجع done من غير audio_base64 في jobs.result'
-        : null };
+      return { url: null, error: doneNoPayload ? 'الجوب خلص من غير ملف صوت' : null };
     }
     jobId = job.id;
     const b64 = String(job.result!.audio_base64 || '');

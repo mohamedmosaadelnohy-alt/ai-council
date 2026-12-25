@@ -1297,7 +1297,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                     {!privateChat && tts[ttsKeyOf(m)]?.state === 'error' ? (
                       <button type="button" className="tg-tts-note err" title={tts[ttsKeyOf(m)]?.err || ''}
                               onClick={() => { setTts((cur) => ({ ...cur, [ttsKeyOf(m)]: { state: 'queued' } })); void startTts(m); }}>
-                        مقدرتش أولّد الصوت{tts[ttsKeyOf(m)]?.err ? ` (${String(tts[ttsKeyOf(m)]!.err).slice(0, 46)})` : ''} — إعادة محاولة
+                        مقدرتش أولّد الصوت — إعادة محاولة
                       </button>
                     ) : null}
                     <span className="tg-tm">{time(m.captured_at)}</span>
