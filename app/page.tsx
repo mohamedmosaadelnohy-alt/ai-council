@@ -495,7 +495,7 @@ export default function Page() {
       <HomeHeader onDrawer={() => setDrawer(true)} onPrivate={openPrivate} offline={offlineMode} />
 
       {/* v65-13: مربع الكتابة ملتصق بأسفل الشاشة — مفيش فراغ سفلي */}
-      <main className="wrap home65">
+      <main className="wrap home65 home-glass-dock">
         {/* v65-9: شارة الأوفلاين بقت في الهيدر (ما بتدفعش الصفحة ولا تكسر 100dvh) */}
         <section className="newchat">
           <WelcomeHero />

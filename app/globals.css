@@ -2355,43 +2355,74 @@ html[data-zoom="sm"] .tg-tx, html[data-zoom="sm"] .tg-me-tx, html[data-zoom="sm"
 .sec-msg.err{color:#f08a8a;background:rgba(220,80,80,.12);border:1px solid rgba(240,138,138,.35)}
 .sec-msg.ok{color:#8fd6a8;background:rgba(80,180,120,.12);border:1px solid rgba(143,214,168,.3)}
 
-/* ===== v65-13: مربع الكتابة في الرئيسية — لوح زجاجي ملتصق بأسفل الشاشة ===== */
-.home65-shell main.home65{padding:0;max-width:none;width:100%}
-.home65-shell main.home65 .composer{padding:0;margin:0;width:100%;max-width:none;
-  border:0;border-radius:0;background:transparent;box-shadow:none}
-.home65-shell .uc-home{
-  width:100%;max-width:none;margin:0;gap:0;
-  border:0;border-top:1px solid rgba(255,255,255,.14);
-  border-radius:26px 26px 0 0;
-  background:rgba(18,24,34,.72);
-  -webkit-backdrop-filter:blur(20px) saturate(145%);
-  backdrop-filter:blur(20px) saturate(145%);
-  box-shadow:0 -10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06);
-  padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));
-}
-[data-theme="warm"] .home65-shell .uc-home{
-  background:rgba(255,252,244,.76);border-top-color:rgba(15,23,42,.09);
-  box-shadow:0 -8px 24px rgba(15,23,42,.06)}
-[data-theme="white"] .home65-shell .uc-home{
-  background:rgba(255,255,255,.78);border-top-color:rgba(15,23,42,.09);
-  box-shadow:0 -8px 24px rgba(15,23,42,.06)}
 
-/* صفّين جوه نفس اللوح: الخانة فوق بعرض كامل، والأدوات تحت */
-.home65-shell .uc-home .uc-row{
-  display:grid;align-items:center;gap:8px;row-gap:4px;min-width:0;
+/* ===== v65-14: لوح الكتابة في الرئيسية فقط — كلاس حصري .home-glass-dock =====
+   الكلاس ده موجود في app/page.tsx بس (main.home65.home-glass-dock) ومش مستخدم في
+   أي كلاس بيتشارك مع /session — فأي قاعدة هنا مستحيل توصل لشريط الكتابة جوه الشات. */
+main.home65.home-glass-dock{padding:0;max-width:none;width:100%}
+
+main.home65.home-glass-dock .composer{
+  padding:0;margin:0;width:100%;max-width:none;border:0;border-radius:0;
+  background:transparent;box-shadow:none;
+  position:relative;z-index:2;
+}
+/* وهج ناعم جدًا في خلفية أسفل الشاشة ورا اللوح (الداكن بس) — يبان انكسار الزجاج */
+main.home65.home-glass-dock .composer::before{
+  content:"";position:absolute;inset-inline:-24px;bottom:0;height:210px;
+  pointer-events:none;z-index:-1;opacity:0;
+  background:
+    radial-gradient(120% 100% at 50% 100%, rgba(226,181,103,.12) 0%, rgba(96,165,250,.09) 42%, rgba(0,0,0,0) 74%);
+}
+[data-theme="dark"] main.home65.home-glass-dock .composer::before{opacity:1}
+
+/* اللوح نفسه: زجاج حقيقي blur(28) saturate(185%) + انحناء أوسع 18px */
+main.home65.home-glass-dock .uc-home{
+  width:100%;max-width:none;margin:0;gap:0;
+  border:0;border-top:1px solid rgba(255,255,255,.24);
+  border-radius:18px 18px 0 0;
+  background:linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(16,22,33,.48) 100%);
+  -webkit-backdrop-filter:blur(28px) saturate(185%);
+  backdrop-filter:blur(28px) saturate(185%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 -10px 30px rgba(0,0,0,.35);
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));
+}
+[data-theme="warm"] main.home65.home-glass-dock .uc-home{
+  border-top:1px solid rgba(255,255,255,.85);
+  background:linear-gradient(180deg, rgba(255,253,247,.62) 0%, rgba(246,241,231,.48) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7), 0 -8px 24px rgba(15,23,42,.07);
+}
+[data-theme="white"] main.home65.home-glass-dock .uc-home{
+  border-top:1px solid rgba(255,255,255,.95);
+  background:linear-gradient(180deg, rgba(255,255,255,.65) 0%, rgba(241,245,249,.50) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 -8px 24px rgba(15,23,42,.08);
+}
+
+/* صفّين: الخانة بعرض الشاشة فوق، وشريط الأدوات تحت — حشو 12px على الجناب = إحساس عريض */
+main.home65.home-glass-dock .uc-home .uc-row{
+  display:grid;align-items:center;gap:0;min-width:0;
   grid-template-columns:auto auto 1fr auto;
   grid-template-areas:"ta ta ta ta" "tools att . send";
-  padding:0 16px;
 }
-.home65-shell .uc-home .uc-cap{display:contents}
-.home65-shell .uc-home .uc-in{
-  grid-area:ta;min-height:46px;padding:16px 2px 8px;font-size:15px;line-height:1.55;
+main.home65.home-glass-dock .uc-home .uc-cap{display:contents}
+main.home65.home-glass-dock .uc-home .uc-in{
+  grid-area:ta;min-height:36px;padding:6px 2px;font-size:15px;line-height:1.5;
   border:0;background:transparent;border-radius:0;
 }
-.home65-shell .uc-home .uc-attwrap{grid-area:att}
-.home65-shell .uc-home .uc-toolswrap{grid-area:tools}
-.home65-shell .uc-home .uc-send{grid-area:send;justify-self:end}
-.home65-shell .uc-home .uc-attwrap,
-.home65-shell .uc-home .uc-toolswrap{display:flex;align-items:center;justify-self:start}
-.home65-shell .uc-home .uc-prev,
-.home65-shell .uc-home .uc-hint{padding:0 16px}
+main.home65.home-glass-dock .uc-home .uc-attwrap{grid-area:att;display:flex;align-items:center;justify-self:start}
+main.home65.home-glass-dock .uc-home .uc-toolswrap{grid-area:tools;display:flex;align-items:center;justify-self:start}
+main.home65.home-glass-dock .uc-home .uc-send{grid-area:send;justify-self:end;width:32px;height:32px}
+main.home65.home-glass-dock .uc-home .uc-att{width:32px;height:32px}
+/* زر ≡ أيقونة نضيفة: بدون مربع/برواز */
+main.home65.home-glass-dock .uc-home .uc-menu-btn{
+  width:32px;height:32px;border:0;background:transparent;border-radius:10px;box-shadow:none;
+}
+main.home65.home-glass-dock .uc-home .uc-menu-btn:hover,
+main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"]{
+  background:rgba(255,255,255,.10);border-color:transparent;color:var(--gold);
+}
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-menu-btn:hover,
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"]{
+  background:rgba(15,23,42,.07);
+}
+main.home65.home-glass-dock .uc-home .uc-prev,
+main.home65.home-glass-dock .uc-home .uc-hint{padding:0 2px}
