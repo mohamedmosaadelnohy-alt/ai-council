@@ -352,7 +352,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared, roundNotes }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -379,6 +379,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   /** v65-20: مشاركة أندرويد — الرسالة بتتبعت لوحدها من غير أي ضغطة */
   autoShare?: { text: string; at: number } | null;
   onAutoShared?: () => void;
+  /** v65-21: نصوص رسايل محمد اللي بدأت جولات (rounds.user_text) — تتدمج في الخط الزمني
+     لو مفيش صف chat_messages مطابق، عشان رسالة ضايعة ما تختفيش من الشات. */
+  roundNotes?: { id: string; text: string; at: string }[];
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
@@ -388,6 +391,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const storeKey = `ai-council-chat-${sessionId}`;
   /* v65-20: المسوّدة بتتحفظ على الجهاز — لو بدّل تطبيق والاتصال قطع قبل ما يدوس إرسال، كلامه لسه موجود */
   const draftKey = `ai-council-draft-${sessionId}`;
+  const roundNotesKey = (roundNotes ?? []).map((n) => `${n.id}:${(n.text || '').length}`).join('|');
   useEffect(() => {
     if (privateChat) return;
     try { const d = localStorage.getItem(draftKey); if (d) setDraft((cur) => cur || d); } catch { /* ignore */ }
@@ -436,7 +440,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         /* v65-18: أي رسالة محلية لسه معاهاش صف على السيرفر (id بيبدأ بـme- ومفيش صف بنفس النص
            في نفس الثانية) بتتحوّل pending وتترفع لوحدها في الطابور. */
         const serverKeys = new Set(mapped.map((r) => `${r.text.trim()}|${Math.round(tsOf(r.at) / 10000)}`));
-        const merged = [...byId.values()]
+        const mergedBase = [...byId.values()]
           .map((m) => {
             if (!m.pending && String(m.id).startsWith('me-') && !privateChat) {
               const k = `${(m.text || '').trim()}|${Math.round(tsOf(m.at) / 10000)}`;
@@ -445,6 +449,15 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             return m;
           })
           .sort((a, b) => tsOf(a.at) - tsOf(b.at));
+        /* v65-21: نص رسالة محمد اللي بدأت الجولة (rounds.user_text) بيتضاف في الخط الزمني
+           بتوقيت الجولة لو مفيش صف شات مطابق — قبل رد العضو اللي جاي بعدها. */
+        const key = (t: string, at: string) => `${(t || '').trim()}|${Math.round(tsOf(at) / 10000)}`;
+        const have = new Set(mergedBase.map((m) => key(m.text, m.at)));
+        const notes: SentMsg[] = (roundNotes ?? [])
+          .filter((n) => (n.text || '').trim() && !have.has(key(n.text, n.at)))
+          .map((n) => ({ id: `rn-${n.id}`, sid: null, roundId: n.id, text: n.text, at: n.at,
+                         quote: null, quoteId: null, quoteText: null, targets: [], media: [] }));
+        const merged = [...mergedBase, ...notes].sort((a, b) => tsOf(a.at) - tsOf(b.at));
         setSent(merged);
         if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(merged.slice(-60))); } catch { /* ignore */ } }
         return;
@@ -463,7 +476,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       } catch { setSent([]); }
     })();
     return () => { alive = false; };
-  }, [storeKey, sessionId]);
+  }, [storeKey, sessionId, roundNotesKey]);
 
   /* ---------- v65-18: طابور رفع تلقائي لرسايل محمد اللي اتحفظت محليًا بس ==========
      أي رسالة فشل حفظها على السيرفر بتتحفظ بـpending:true، وهنا بنحاول نرفعها تاني

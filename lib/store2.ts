@@ -450,7 +450,18 @@ export async function requestSessionReport(session: SessionRow, memberKey: strin
 export async function addRound(session: SessionRow, idx: number, prior: Msg[], opts: PromptOpts = {}): Promise<string> {
   if (isDemo()) { const st = demoState(session.id); st.rounds.push({ id: 'r' + idx, session_id: session.id, idx, kind: 'debate', started_at: now(), closed_at: null }); demoWrite(session.id, st); return 'r' + idx; }
   if (!supabase) throw new Error('إعدادات Supabase غير موجودة');
-  const { data, error } = await supabase.from('rounds').insert({ session_id: session.id, idx, kind: 'debate', started_at: now() }).select('id').single();
+  /* v65-21: بنحفظ نص رسالة محمد مع الجولة نفسها — لو صف chat_messages فشل، الشات لسه يعرف يعرضها.
+     ولو العمود لسه ما اتضافش على القاعدة، بنرجع للإدخال القديم من غير ما نكسر أي حاجة. */
+  let roundRow = await supabase.from('rounds')
+    .insert({ session_id: session.id, idx, kind: 'debate', started_at: now(), user_text: opts.guidance ?? null })
+    .select('id').single();
+  if (roundRow.error && /user_text/i.test(roundRow.error.message ?? '')) {
+    roundRow = await supabase.from('rounds')
+      .insert({ session_id: session.id, idx, kind: 'debate', started_at: now() })
+      .select('id').single();
+  }
+  const data = roundRow.data;
+  const error = roundRow.error;
   if (error) throw error;
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
   /* التوجيه: صاحب الرسالة المقتبسة (أو الممنشن) هو الأساسي في الرد، وأي عضو اتذكر بالاسم

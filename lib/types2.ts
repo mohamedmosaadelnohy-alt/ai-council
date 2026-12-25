@@ -1,4 +1,6 @@
-export type Round = { id: string; session_id: string; idx: number; kind: string; started_at: string | null; closed_at: string | null };
+export type Round = { id: string; session_id: string; idx: number; kind: string; started_at: string | null; closed_at: string | null;
+  /** v65-21: نص رسالة محمد اللي بدأت الجولة — عشان الشات يرجّعه لو صف chat_messages ضاع */
+  user_text?: string | null };
 export type Msg = {
   id: string; session_id: string; round_id: string | null; member_key: string;
   role: string; content: string; sources: any; confidence: string | null;
