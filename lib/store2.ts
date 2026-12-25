@@ -201,11 +201,17 @@ export async function startEngine(session: SessionRow, flags: JobFlags = {}): Pr
 
   const jobs = await getJobs(session.id);
   const have = new Set(jobs.filter((j) => j.round_id === roundId).map((j) => j.member_key));
-  const missing = session.member_keys.filter((k) => !have.has(k));
+  /* v65-21: سؤال الافتتاح لو فيه @منشن، الجوبات تتعمل للممنشنين بس.
+     كان الباج هنا: الجوبات كانت بتتعمل لكل session.member_keys مهما كان المنشن،
+     فجولة @منشن واحدة كانت بتطلع ٥ جوبات (واحد done و٤ cancelled) — ده اللي حصل في b7710495.
+     مفيش @منشن؟ audience = كل الأعضاء، فالسلوك العادي ما اتغيرش. */
+  const audience = audienceFor(session, { guidance: session.task_text });
+  const narrowed = audience.length < session.member_keys.length;
+  const missing = audience.filter((k) => !have.has(k));
   if (missing.length) {
     /* v65-8: الجلسة الخاصة ما تشوفش فهرس الجلسات العادية، وبتاخد ملاحظة الوضع الخاص */
     const sessionIndex = session.is_private ? [] : await recentSessionIndex(session.id).catch(() => []);
-    const prompt = buildPrompt(session, 'round0', null, { sessionIndex, privateSession: !!session.is_private });
+    const prompt = buildPrompt(session, 'round0', null, { sessionIndex, privateSession: !!session.is_private, targets: narrowed ? audience : undefined });
     await insertJobs(missing.map((k) => ({
       session_id: session.id, round_id: roundId, member_key: k, kind: 'member_answer', prompt, status: 'queued',
       incognito: !!flags.incognito, neutral_context: !!flags.neutral
