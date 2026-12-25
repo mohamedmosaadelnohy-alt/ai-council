@@ -702,7 +702,9 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
     if (up.error) return null;
     const pub = supabase.storage.from('voice').getPublicUrl(path);
     const url = pub.data.publicUrl;
-    await supabase.from('messages').update({ audio_url: url }).eq('id', msg.id);
+    const meta = (job.result || {}) as { voice?: string; engine?: string };
+    const voiceLabel = [meta.engine, meta.voice].filter(Boolean).join(' · ') || null;
+    await supabase.from('messages').update({ audio_url: url, ...(voiceLabel ? { audio_voice: voiceLabel } : {}) }).eq('id', msg.id);
     /* v65-24: بعد الرفع بنصفّر الـbase64 من صف الجوب عشان القاعدة ما تكبرش —
        المسار على Storage بقى هو المصدر، والجوب بيفضل عليه cached/uploaded. */
     try {

@@ -575,28 +575,23 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         } catch { /* ignore */ }
       }
       const st = await store2.ttsState(sessionId);
+      /* v65-24: دفاعي — أي جوب «done» من غير ملف صوت ولا audio_url = فشل،
+         مش نجاح فاضي. وده كمان بيفتح الباب لجوب جديد لنفس الرسالة. */
       setTts((cur) => {
         const next = { ...cur };
-        for (const [k, jobState] of Object.entries(st.jobs)) {
-          const mapped = jobState === 'failed' || jobState === 'error' ? 'error' : jobState;
-          if (!next[k] || next[k].state === 'queued' || next[k].state === 'generating') {
-            if (next[k]?.url) continue;
-            next[k] = { ...(next[k] || {}), state: mapped };
-          }
+        for (const m of msgs) {
+          const k = ttsKeyOf(m);
+          const url = st.audio[m.id] || st.audio[k];
+          if (url) { next[k] = { state: 'done', url }; continue; }
+          const js = st.jobs[k];
+          if (!js) continue;
+          if (next[k]?.url) continue;
+          if (js === 'failed' || js === 'error') { next[k] = { state: 'error' }; continue; }
+          if (js === 'done') { next[k] = { state: 'error' }; continue; }
+          next[k] = { state: js };
         }
         return next;
       });
-      const keys = Object.keys(st.audio);
-      if (keys.length) {
-        setTts((cur) => {
-          const next = { ...cur };
-          for (const m of msgs) {
-            const url = st.audio[m.id] || st.audio[ttsKeyOf(m)];
-            if (url) next[ttsKeyOf(m)] = { state: 'done', url };
-          }
-          return next;
-        });
-      }
     } catch { /* ignore */ }
   };
 
@@ -610,6 +605,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   async function startTts(m: Msg) {
     if (privateChat) return;
     const k = ttsKeyOf(m);
+    /* v65-24: أي محاولة جديدة = جوب جديد فعلًا (مفيش منع بسبب جوب قديم done فاضي) */
     setTts((cur) => ({ ...cur, [k]: { state: 'queued' } }));
     const res = await store2.requestTts(sessionId, { id: m.id, member_key: m.member_key, round_id: m.round_id, content: plainText(m.content) });
     if (res.error) setTts((cur) => ({ ...cur, [k]: { state: 'error' } }));
@@ -1274,7 +1270,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                     {!privateChat && tts[ttsKeyOf(m)]?.url ? null : (!privateChat ? (
                       <button type="button" className={`tg-tts${tts[ttsKeyOf(m)]?.state === 'queued' || tts[ttsKeyOf(m)]?.state === 'generating' ? ' busy' : ''}`}
                               aria-label="تحويل الرد لريكورد صوتي"
-                              onClick={() => { if (!tts[ttsKeyOf(m)]) void startTts(m); }}>
+                              onClick={() => { void startTts(m); }}>
                         {tts[ttsKeyOf(m)]?.state === 'queued' || tts[ttsKeyOf(m)]?.state === 'generating' ? (
                           <span className="tg-tts-spin" aria-hidden />
                         ) : (
