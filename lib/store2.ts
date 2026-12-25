@@ -463,6 +463,7 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
   const data = roundRow.data;
   const error = roundRow.error;
   if (error) throw error;
+  if (!data) throw new Error('تعذر إنشاء الجولة — مفيش معرّف رجع من السيرفر');
   await supabase.from('sessions').update({ current_round: idx }).eq('id', session.id);
   /* التوجيه: صاحب الرسالة المقتبسة (أو الممنشن) هو الأساسي في الرد، وأي عضو اتذكر بالاسم
      جوه رسالة محمد أو جوه الرسالة المقتبسة بياخد دور تعقيب واحد في نفس الجولة عشان يصحح
