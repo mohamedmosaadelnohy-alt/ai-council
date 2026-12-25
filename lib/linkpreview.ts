@@ -148,10 +148,10 @@ export async function userLinkPreview(
 
   const { data: jobs } = await supabase.from('jobs')
     .select('id,status,result,round_id,prompt')
-    .eq('session_id', sessionId).eq('kind', 'link_preview').eq('member_key', 'user')
-    .order('created_at', { ascending: false }).limit(6);
+    .eq('session_id', sessionId).eq('kind', 'link_preview').eq('member_key', 'instinct')
+    .order('created_at', { ascending: false }).limit(8);
   const wantRound = roundId ?? null;
-  const list = ((jobs ?? []) as JobRow[]).filter((j) => (j.round_id ?? null) === wantRound);
+  const list = ((jobs ?? []) as JobRow[]).filter((j) => (j.round_id ?? null) === wantRound && String((j as any).prompt || '') === url);
 
   const done = list.find((j) => j.status === 'done' && j.result);
   if (done) {
@@ -187,7 +187,7 @@ export async function userLinkPreview(
 
   if (!list.length) {
     await supabase.from('jobs').insert({
-      session_id: sessionId, round_id: roundId ?? null, member_key: 'user',
+      session_id: sessionId, round_id: roundId ?? null, member_key: 'instinct',
       kind: 'link_preview', prompt: url, status: 'queued', neutral_context: true
     });
   }
