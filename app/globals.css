@@ -2487,6 +2487,97 @@ main.home65.home-glass-dock .uc-home .uc-ac{position:relative;z-index:3}
   main.home65.home-glass-dock .composer > .dock-light::before{transform:translate3d(80%,0,0);opacity:.5}
 }
 
+/* ===== v65-20: Smoked Obsidian Glass — لوح الرئيسية بس =====
+   الحصر زي v65-15 بالحرف: main.home65.home-glass-dock فقط (app/page.tsx).
+   صفر مساس بـ/session، وصفر مساس بـ.kb-open، وصفر مساس بأي كلاس مشترك. */
+main.home65.home-glass-dock .uc-home{
+  border-top:1px solid rgba(255,255,255,.12);
+  border-radius:20px 20px 0 0;
+  background:linear-gradient(180deg, rgba(20,26,38,.82) 0%, rgba(10,14,22,.94) 100%);
+  -webkit-backdrop-filter:blur(32px) saturate(160%);
+  backdrop-filter:blur(32px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 -18px 40px rgba(0,0,0,.55);
+  padding:14px 12px calc(18px + env(safe-area-inset-bottom,0px));
+}
+/* الكريمي والأبيض الناصع: نفس النقاء، حدود زجاجية أنعم وظل أخف — بدون بهتان */
+[data-theme="warm"] main.home65.home-glass-dock .uc-home{
+  border-top:1px solid rgba(196,176,138,.34);
+  background:linear-gradient(180deg, rgba(255,253,249,.90) 0%, rgba(246,240,229,.80) 100%);
+  -webkit-backdrop-filter:blur(30px) saturate(150%);
+  backdrop-filter:blur(30px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85), 0 -12px 30px rgba(120,96,52,.10);
+}
+[data-theme="white"] main.home65.home-glass-dock .uc-home{
+  border-top:1px solid rgba(148,163,184,.30);
+  background:linear-gradient(180deg, rgba(255,255,255,.92) 0%, rgba(240,244,249,.84) 100%);
+  -webkit-backdrop-filter:blur(30px) saturate(150%);
+  backdrop-filter:blur(30px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 -12px 30px rgba(15,23,42,.09);
+}
+
+/* النص: تباعد أصفى وحشو علوي متوازن مع حشو اللوح 14px */
+main.home65.home-glass-dock .uc-home .uc-in{letter-spacing:.15px;padding:11px 2px 9px}
+main.home65.home-glass-dock .uc-home .uc-in::placeholder{letter-spacing:.3px;color:rgba(226,232,240,.62)}
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-in::placeholder,
+[data-theme="white"] main.home65.home-glass-dock .uc-home .uc-in::placeholder{color:rgba(100,116,139,.78)}
+
+/* زر المايك/الإرسال: تدرج ذهبي + ظل ذهبي ناعم */
+main.home65.home-glass-dock .uc-home .uc-send{
+  background:linear-gradient(135deg,#F3CA7A,#D4A14A);
+  border:1px solid rgba(243,202,122,.5);
+  color:#20160a;
+  box-shadow:0 8px 20px -11px rgba(212,161,74,.8), inset 0 1px 0 rgba(255,255,255,.35);
+}
+main.home65.home-glass-dock .uc-home .uc-send:disabled{
+  box-shadow:none;border-color:rgba(243,202,122,.22);
+}
+
+/* ≡ و📎: فضي هادي متناسق */
+main.home65.home-glass-dock .uc-home .uc-menu-btn,
+main.home65.home-glass-dock .uc-home .uc-att{color:rgba(226,232,240,.74)}
+main.home65.home-glass-dock .uc-home .uc-menu-btn:hover,
+main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"],
+main.home65.home-glass-dock .uc-home .uc-att:hover,
+main.home65.home-glass-dock .uc-home .uc-att[aria-expanded="true"]{color:#F3CA7A}
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-menu-btn,
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-att,
+[data-theme="white"] main.home65.home-glass-dock .uc-home .uc-menu-btn,
+[data-theme="white"] main.home65.home-glass-dock .uc-home .uc-att{color:rgba(100,116,139,.82)}
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-menu-btn:hover,
+[data-theme="warm"] main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"],
+[data-theme="white"] main.home65.home-glass-dock .uc-home .uc-menu-btn:hover,
+[data-theme="white"] main.home65.home-glass-dock .uc-home .uc-menu-btn[aria-expanded="true"]{color:#B8862F}
+
+/* الإضاءة: خيط ذهبي دافئ خافت (شفافية قصوى 0.45 في النص، تلاشي ناعم للأطراف)
+   وهالات داخلية أهدى (0.07 في الداكن) — بريق كريستالي من غير ما يغبّش سواد الزجاج */
+main.home65.home-glass-dock .composer > .dock-light{
+  --dock-thread:.45; --dock-gold:.07; --dock-sky:.055; --dock-green:.045;
+  border-radius:20px 20px 0 0;
+}
+main.home65.home-glass-dock .composer > .dock-light::before{
+  height:1px;width:46%;
+  background:linear-gradient(90deg, rgba(243,202,122,0) 0%, rgba(243,202,122,.45) 50%, rgba(243,202,122,0) 100%);
+  animation:dockThread 14s ease-in-out infinite;
+}
+[data-theme="warm"] main.home65.home-glass-dock .composer > .dock-light{
+  --dock-thread:.32; --dock-gold:.06; --dock-sky:.05; --dock-green:.04;
+}
+[data-theme="white"] main.home65.home-glass-dock .composer > .dock-light{
+  --dock-thread:.30; --dock-gold:.05; --dock-sky:.045; --dock-green:.035;
+}
+[data-theme="warm"] main.home65.home-glass-dock .composer > .dock-light::before,
+[data-theme="white"] main.home65.home-glass-dock .composer > .dock-light::before{
+  background:linear-gradient(90deg, rgba(212,161,74,0) 0%, rgba(212,161,74,.34) 50%, rgba(212,161,74,0) 100%);
+}
+/* التنفّس أهدى: نفس الحركة بمدى أضيق عشان ما يبقاش فيه وميض */
+main.home65.home-glass-dock .composer > .dock-light::after{
+  animation:dockBreath20 16s ease-in-out infinite alternate;
+}
+@keyframes dockBreath20{
+  0%{transform:translate3d(-3%,2%,0) scale(1);opacity:.42}
+  50%{transform:translate3d(2%,-2%,0) scale(1.04);opacity:.6}
+  100%{transform:translate3d(4%,1%,0) scale(1.02);opacity:.72}
+}
 /* الكيبورد مفتوح (شاشة قصيرة): اللوح ينكمش بنعومة لـ~91px عشان الترحيب يفضل مرتاح
    (10 + 36 + 2 + 30 + 12 + 1 = 91px) */
 @media (max-height: 420px){

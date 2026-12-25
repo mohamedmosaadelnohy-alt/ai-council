@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-19';
+const CACHE = 'ai-council-v65-20';
 /* v65-15: مهلة الشبكة قبل الرجوع للكاش في ملفات CSS/JS */
 const NET_TIMEOUT = 1800;
 const SHARE_CACHE = 'ai-council-share-target-v1';
@@ -210,18 +210,21 @@ self.addEventListener('push', (event) => {
         data: { url: '/', session_id: '', tag: 'council', icon: '/notif-icon-192.png', actions: [], action_url: '' }
       });
     } catch (e) {
-      console.error('[sw v65-19] masked notification failed', reason, e);
+      console.error('[sw v65-20] masked notification failed', reason, e);
     }
   };
 
   event.waitUntil((async () => {
+    /* v65-20: payload مش JSON ⇒ صفر عرض للنص الخام — على طول الإشعار المموّه */
     let data = {};
+    let badPayload = false;
     try {
       data = event.data ? event.data.json() : {};
     } catch (e) {
-      try { data = { body: event.data ? event.data.text() : '' }; }
-      catch (e2) { data = {}; console.error('[sw v65-19] push payload unreadable', e, e2); }
+      badPayload = true;
+      console.error('[sw v65-20] push payload is not JSON — masked notification only', e);
     }
+    if (badPayload) { await showMasked('bad-payload'); return; }
 
     /* v65-10: تمويه كامل لأي إشعار على جلسة خاصة — بنستنى تحميل القائمة الأول (مفيش سباق)،
        ولو الكاش بطيء بنكمل على وضع fail-closed (نموّه) بدل ما نسرّب. */
@@ -233,7 +236,7 @@ self.addEventListener('push', (event) => {
         ]);
       }
     } catch (e) {
-      console.error('[sw v65-19] private-ids load failed — continuing fail-closed', e);
+      console.error('[sw v65-20] private-ids load failed — continuing fail-closed', e);
     }
 
     try {
@@ -262,7 +265,7 @@ self.addEventListener('push', (event) => {
       await self.registration.showNotification(title, opts);
     } catch (e) {
       /* فشل التمويه أو العرض نفسه: إشعار مموّه بديل + الخطأ مسجّل (مش متبلّع) */
-      console.error('[sw v65-19] push handler failed — falling back to masked notification', e);
+      console.error('[sw v65-20] push handler failed — falling back to masked notification', e);
       await showMasked(e);
     }
   })());

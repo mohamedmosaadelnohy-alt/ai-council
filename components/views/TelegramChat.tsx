@@ -456,6 +456,21 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
      أي رسالة فشل حفظها على السيرفر بتتحفظ بـpending:true، وهنا بنحاول نرفعها تاني
      لوحدنا (عند الفتح وبعد أي إرسال جديد) — من غير أي ضغطة من محمد. */
   const flushing = useRef(false);
+  const [flushTick, setFlushTick] = useState(0);
+  /* v65-20: الطابور بيحاول لوحده — أول ما النت يرجع (online)، وأول ما التطبيق يرجع للشاشة،
+     وكل ٢٠ ثانية كضمانة لو الحدث ما وصلش. مفيش أي ضغطة من محمد. */
+  useEffect(() => {
+    if (privateChat) return;
+    const kick = () => setFlushTick((t) => t + 1);
+    window.addEventListener('online', kick);
+    document.addEventListener('visibilitychange', kick);
+    const iv = window.setInterval(kick, 20000);
+    return () => {
+      window.removeEventListener('online', kick);
+      document.removeEventListener('visibilitychange', kick);
+      window.clearInterval(iv);
+    };
+  }, [privateChat]);
   useEffect(() => {
     if (privateChat) return;                      /* الخاص بيفضل معزول — مفيش رفع تلقائي */
     const pend = sent.filter((x) => x.pending);
@@ -464,7 +479,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     let cancelled = false;
     (async () => {
       let list = [...sent];
+      /* v65-20: قبل الرفع بنقرا صفوف السيرفر — أي رسالة وصلت فعلًا (نفس النص في نفس العشر ثواني)
+         بتتبدّل بصف السيرفر بدل ما تترفع تاني، فمفيش تكرار حتى لو الرد ضاع في النص. */
+      let serverRows: store2.ChatRow[] | null = null;
+      try { serverRows = await store2.listChat(sessionId); } catch { serverRows = null; }
+      if (cancelled) { flushing.current = false; return; }
+      const keyOf = (t: string, at: string) => `${(t || '').trim()}|${Math.round(tsOf(at) / 10000)}`;
+      const seen = new Map<string, store2.ChatRow>();
+      for (const r of serverRows ?? []) seen.set(keyOf(r.body, r.created_at), r);
       for (const m of pend) {
+        const hit = seen.get(keyOf(m.text, m.at));
+        if (hit) { list = list.map((x) => (x.id === m.id ? fromRow(hit) : x)); continue; }
         const res = await store2.addChat(sessionId, {
           body: stripIso(m.text), targets: m.targets ?? [],
           quote: m.quoteId ? { id: m.quoteId, member: m.quote ?? 'user', text: m.quoteText ?? '' } : null,
@@ -473,6 +498,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         if (cancelled) break;
         if (res.row) {
           const row = res.row;
+          seen.set(keyOf(row.body, row.created_at), row);
           list = list.map((x) => (x.id === m.id ? { ...x, id: row.id, sid: row.id, at: row.created_at, pending: false } : x));
         } else break;                            /* لسه فيه مشكلة — نجرب المرة الجاية */
       }
@@ -480,7 +506,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       flushing.current = false;
     })();
     return () => { cancelled = true; flushing.current = false; };
-  }, [sent.length, sessionId, privateChat]);
+  }, [sent.length, sessionId, privateChat, flushTick]);
 
   /* ---------- v62: زر زجاجي ذكي (نزول بعدّاد / طلوع يختفي بعد سكون) + حفظ مكان الوقوف ---------- */
   const posKey = `ai-council-scroll-${sessionId}`;
@@ -759,8 +785,6 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
 
   async function send(files: UCPick[] = []) {
     const text = stripIso(draft).trim();
-    /* v65-9: محاولة إرسال أوفلاين = تنبيه لطيف بدل ما يحصل أي حاجة */
-    if (offline) { setNote('أوفلاين — قراءة فقط. الإرسال محتاج نت، ورسايلك القديمة بتتقرأ عادي.'); return; }
     if ((!text && !files.length) || busy) return;
     const roundId = null; // الجولة الحقيقية بتيجي من السيرفر بعد الإرسال
     const ref = replyTo;
@@ -771,6 +795,24 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     const to = ref && scopeNow === 'member' && ref.member ? [ref.member] : (targets.length ? targets : undefined);
     const quotedName = ref ? (ref.member ? (memberByKey(ref.member)?.name ?? ref.name) : 'محمد') : null;
     const quotedText = ref ? cut(ref.text, 90) : null;
+
+    /* v65-20: أوفلاين مش معناه إن الرسالة تضيع. بتتحفظ على الجهاز في نفس اللحظة
+       (قبل أي طلب شبكة) بـpending، والطابور بيرفعها لوحده أول ما النت يرجع. */
+    if (offline) {
+      if (!text) { setNote('أوفلاين — المرفقات محتاجة نت، فمفيش حاجة اتحفظت.'); return; }
+      const offEntry: SentMsg = {
+        id: 'me-' + Date.now(), roundId, text, at: new Date().toISOString(),
+        quote: quotedName, quoteId: ref?.id ?? null, quoteText: quotedText, targets: to,
+        media: [], pending: true
+      };
+      setDraft(''); setReplyTo(null); setPicked([]);
+      if (boxRef.current) { boxRef.current.style.height = 'auto'; }
+      persist([...sent, offEntry]);
+      setNote(files.length
+        ? 'مفيش نت دلوقتي — الرسالة اتحفظت على الجهاز (من غير المرفقات) وهتترفع لوحدها أول ما النت يرجع.'
+        : 'مفيش نت دلوقتي — الرسالة اتحفظت على الجهاز وهتترفع لوحدها أول ما النت يرجع.');
+      return;
+    }
 
     /* v60: رفع حقيقي للمرفقات على Storage + تفريغ صوتي عربي قبل ما الرسالة تتحفظ،
        عشان التفريغ يدخل في سياق الأعضاء من أول لحظة (addRound بيقرأ من القاعدة). */
