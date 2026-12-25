@@ -516,6 +516,8 @@ export default function SessionPage() {
   const [paste, setPaste] = useState<{ roundId: string; memberKey: string } | null>(null);
   const [pasteText, setPasteText] = useState('');
   const [busy, setBusy] = useState(false);
+  /* v65-20: مشاركة أندرويد اللي بتتبعت لوحدها */
+  const [autoShare, setAutoShare] = useState<{ text: string; at: number } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get('private') === '1') setIsPrivate(true);
@@ -633,6 +635,11 @@ export default function SessionPage() {
   const applyPendingShare = useCallback(() => {
     const st = takeShare();
     if (!st || !st.text) return;
+    /* v65-20: وصول من مشاركة أندرويد = إرسال تلقائي فورًا، بدون مربع توجيه وبدون أي ضغطة */
+    if (new URLSearchParams(window.location.search).get('autosend') === '1') {
+      setAutoShare({ text: st.text, at: Date.now() });
+      return;
+    }
     setGuide({ intent: 'guide' });
     setGuideText(st.text);
   }, []);
@@ -1245,7 +1252,16 @@ export default function SessionPage() {
                         seed={seed}
                         onLinkSession={() => setLinkOpen(true)}
                         onUnlinkSession={() => { setLinkedId(null); setLinkedTitle(null); }}
-                        linkedLabel={linkedTitle} />
+                        linkedLabel={linkedTitle}
+                        autoShare={autoShare}
+                        onAutoShared={() => {
+                          setAutoShare(null);
+                          /* v65-20: قفل فوري — window.close() وإلا history.back() بعد ٢٥٠ms، وبلا أي رسالة */
+                          try { window.close(); } catch { /* ignore */ }
+                          window.setTimeout(() => {
+                            try { if (!window.closed) window.history.back(); } catch { /* ignore */ }
+                          }, 250);
+                        }} />
         ) : null}
       </main>
 

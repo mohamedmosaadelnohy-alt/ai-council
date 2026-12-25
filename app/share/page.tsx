@@ -4,7 +4,7 @@
    وتدّي خيارين بس: جلسة جديدة بضغطة، أو جلسة جارية من قائمة سريعة.
    بعد الحفظ: «تم ✓» وتقفل نفسها تلقائيًا. الـquery يتنضّف فور الاستقبال. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, KIND_LABEL, composePrompt, resolveKind, CHOICES, TEMPLATE_BY_KIND, peekSharedMedia, clearSharedMedia } from '@/lib/share';
+import { routeShare, shareParamsFromSearch, stashShare, cleanShareParams, recentSession, lastSession, KIND_LABEL, composePrompt, resolveKind, CHOICES, TEMPLATE_BY_KIND, peekSharedMedia, clearSharedMedia } from '@/lib/share';
 import type { SharedPreview } from '@/lib/share';
 import type { ShareRoute, KindChoice } from '@/lib/share';
 import { MEMBERS } from '@/lib/types';
@@ -43,6 +43,46 @@ export default function SharePage() {
   const lock = useLock();
   const routeRef = useRef<ShareRoute | null>(null);
 
+  /* ---------- v65-20: مشاركة لينك/نص = صفر ضغطات ----------
+     آخر جلسة عادية مفتوحة (ممنوع الخاص نهائيًا) ← حفظ محلي فورًا ← تسليم الإرسال للجلسة نفسها
+     (نفس مسار الضغط بالظبط: رسالة في الشات + جولة للأعضاء) ← الصفحة تقفل لوحدها. */
+  const autoSent = useRef(false);
+  const autoSend = useCallback(async (r: ShareRoute, demo: boolean) => {
+    if (autoSent.current) return;
+    autoSent.current = true;
+    const text = composePrompt(r, { choice: r.mode === 'user' ? 'none' : 'auto', target: 'session' });
+    try {
+      const vaultMod = await import('@/lib/vault');
+      const hidden = vaultMod.hiddenIds();
+      const last = lastSession();
+      const target = last && !hidden.includes(last.id) ? last.id : null;
+      if (!target) {
+        /* مفيش جلسة عادية سابقة: نعمل واحدة عادية تلقائيًا ونبدأها بنفس النص */
+        const store2 = await import('@/lib/store2');
+        const member_keys = MEMBERS.map((m) => m.key);
+        const row = await store2.createSessionOnly({ folder_id: null, title: '', task_text: text, rounds: DEFAULT_ROUNDS, member_keys });
+        try { await store2.startEngine({ ...row, member_keys }); } catch { /* ignore */ }
+        window.location.replace(`/session/?id=${encodeURIComponent(row.id)}${demo ? '&demo=1' : ''}`);
+        return;
+      }
+      /* (١) الطابور المحلي أول — قبل أي طلب شبكة */
+      try {
+        const key = `ai-council-chat-${target}`;
+        const raw = localStorage.getItem(key);
+        const list = raw ? JSON.parse(raw) : [];
+        list.push({ id: 'me-' + Date.now(), roundId: null, text, at: new Date().toISOString(),
+                    quote: null, quoteId: null, quoteText: null, targets: [], media: [], pending: true });
+        localStorage.setItem(key, JSON.stringify(list.slice(-60)));
+      } catch { /* ignore */ }
+      /* (٢) تسليم الإرسال للجلسة (رسالة + جولة) — وبعدها الجلسة تقفل نفسها */
+      stashShare({ text, mode: 'session', sessionId: target });
+      window.location.replace(`/session/?id=${encodeURIComponent(target)}&autosend=1&share=1${demo ? '&demo=1' : ''}`);
+    } catch {
+      /* أي فشل: رجوع هادي للرئيسية، بلا أي رسالة */
+      window.location.replace('/' + (demo ? '?demo=1' : ''));
+    }
+  }, []);
+
   /* ---------- الاستقبال: نص جاهز + تنظيف الـquery ---------- */
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -80,6 +120,8 @@ export default function SharePage() {
     setRecentId(recentSession()?.id ?? null);
     // كلام محمد مع الرابط = مفيش قالب افتراضيًا (قاعدته الثابتة)، ويقدر يختار قالب بنفسه
     setChoice(r.mode === 'user' ? 'none' : 'auto');
+    /* v65-20: إرسال تلقائي فورًا — مفيش شاشة اختيار ولا ضغطة */
+    void autoSend(r, q.get('demo') === '1');
   }, []);
 
   // معرّفات جلسات الخزنة: تتقرأ من الجهاز، والعنوان ما يظهرش غير بعد فتح القفل

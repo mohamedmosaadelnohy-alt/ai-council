@@ -352,7 +352,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -376,6 +376,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   offline: boolean;
   /** v65-9: شات خاص — ممنوع أي كتابة نص صريح في localStorage */
   privateChat?: boolean;
+  /** v65-20: مشاركة أندرويد — الرسالة بتتبعت لوحدها من غير أي ضغطة */
+  autoShare?: { text: string; at: number } | null;
+  onAutoShared?: () => void;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
@@ -520,6 +523,24 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     })();
     return () => { cancelled = true; flushing.current = false; };
   }, [sent.length, sessionId, privateChat, flushTick]);
+
+  /* v65-20: مشاركة أندرويد (Zero-Click) — أول ما الشات يجهز، الرسالة بتتبعت لوحدها
+     بنفس مسار الضغط بالظبط (حفظ محلي → addChat → جولة للأعضاء)، وبعدها بنبلّغ الصفحة تقفل. */
+  const autoFired = useRef(0);
+  useEffect(() => {
+    if (!autoShare || autoShare.at === autoFired.current) return;
+    autoFired.current = autoShare.at;
+    let alive = true;
+    void (async () => {
+      for (let i = 0; i < 3 && alive; i++) {
+        if (!busy) { try { await send([], autoShare.text); } catch { /* ignore */ } break; }
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      if (!alive) return;
+      try { onAutoShared?.(); } catch { /* ignore */ }
+    })();
+    return () => { alive = false; };
+  }, [autoShare]);
 
   /* ---------- v62: زر زجاجي ذكي (نزول بعدّاد / طلوع يختفي بعد سكون) + حفظ مكان الوقوف ---------- */
   const posKey = `ai-council-scroll-${sessionId}`;
@@ -796,8 +817,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     try { localStorage.setItem(storeKey, JSON.stringify(next.slice(-60))); } catch { /* ignore */ }
   }
 
-  async function send(files: UCPick[] = []) {
-    const text = stripIso(draft).trim();
+  async function send(files: UCPick[] = [], textOverride?: string) {
+    const text = stripIso(textOverride ?? draft).trim();
     if ((!text && !files.length) || busy) return;
     const roundId = null; // الجولة الحقيقية بتيجي من السيرفر بعد الإرسال
     const ref = replyTo;
