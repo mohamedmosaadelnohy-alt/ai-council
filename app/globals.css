@@ -776,8 +776,16 @@ body{background-image:
 
 /* ===== نافذة «جلسة جديدة»: خلفية معتمة تمامًا + قالب مطوي ===== */
 .overlay{background:rgba(6,9,14,.97)}
+/* v65-12: القوائم السفلية بتتبع المظهر — فاتح في الأبيض والكريمي، داكن في الداكن */
+[data-theme="warm"] .overlay{background:rgba(24,20,16,.42)}
+[data-theme="white"] .overlay{background:rgba(16,20,24,.38)}
+[data-theme="warm"] .sheet,[data-theme="white"] .sheet{background:var(--panel);color:var(--text);
+  border-top-color:color-mix(in srgb,var(--gold) 45%,transparent);box-shadow:0 -18px 50px -30px rgba(0,0,0,.35)}
+[data-theme="warm"] .sheet-head h3,[data-theme="white"] .sheet-head h3{color:var(--text)}
+.reportlist{display:flex;flex-direction:column;gap:8px}
+.reportlist .btn{width:100%;justify-content:flex-start;display:flex;gap:8px}
 [data-theme="warm"] .overlay{background:rgba(30,24,16,.55)}
-.sheet{background:#0E1218}
+.sheet{background:var(--panel)}
 [data-theme="warm"] .sheet{background:#FFFDF8}
 .tplrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px}
 .presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}

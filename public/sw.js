@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-11';
+const CACHE = 'ai-council-v65-12';
 const SHARE_CACHE = 'ai-council-share-target-v1';
 /* v65-10: قائمة الجلسات الخاصة + دوال التمويه (نفس الملف بيتختبر بره) */
 const PRIV_CACHE = 'ai-council-private-ids-v1';

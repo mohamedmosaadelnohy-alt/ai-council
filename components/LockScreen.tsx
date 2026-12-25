@@ -32,7 +32,7 @@ export function LockScreen() {
   }
 
   return (
-    <div className="lockscreen" role="dialog" aria-modal="true" aria-label="فتح الخزنة" onClick={tapGlass}>
+    <div className="lockscreen" role="dialog" aria-modal="true" aria-label="فتح الشات الخاص" onClick={tapGlass}>
       <div className="lockcard">
         <span className="lockglyph" aria-hidden>
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -41,9 +41,9 @@ export function LockScreen() {
             <circle cx="12" cy="15.4" r="1.3" />
           </svg>
         </span>
-        <h2>{shield ? 'الشاشة مخفية' : 'الخزنة الخاصة'}</h2>
+        <h2>{shield ? 'الشاشة مخفية' : 'الشات الخاص مقفول'}</h2>
         <p className="locksub">
-          {shield ? 'لمسة واحدة في أي مكان تفتحها بالبصمة.' : 'محتوى الخزنة محمي. المس الشاشة لفتحها بالبصمة.'}
+          {shield ? 'لمسة واحدة في أي مكان تفتحها بالبصمة.' : 'افتح بالبصمة أو رمز PIN للمتابعة'}
         </p>
 
         {hasBio ? (
@@ -61,7 +61,7 @@ export function LockScreen() {
         {showPin ? (
           <div className="pinwrap">
             <label className="pinlbl" htmlFor="pininput" dir="rtl">
-              {hasPin ? <><bdi>PIN</bdi> الاحتياطي (٤ أرقام)</> : 'لا يوجد قفل مضبوط'}
+              {hasPin ? <>رمز <bdi>PIN</bdi> (٤ أرقام)</> : 'لا يوجد قفل مضبوط'}
             </label>
             <input
               id="pininput" ref={inputRef} className="pininput" inputMode="numeric" autoComplete="off"
@@ -72,7 +72,7 @@ export function LockScreen() {
             <div className="pindots" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i} className={pin.length > i ? 'on' : ''} />)}</div>
           </div>
         ) : (
-          <button className="linkbtn" dir="rtl" onClick={() => setShowPin(true)}>استخدم <bdi>PIN</bdi> الاحتياطي</button>
+          <button className="linkbtn" dir="rtl" onClick={() => setShowPin(true)}>الدخول برمز <bdi>PIN</bdi></button>
         )}
 
         {error && <p className="lockerr">{error}</p>}
