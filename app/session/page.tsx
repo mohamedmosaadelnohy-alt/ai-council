@@ -688,6 +688,8 @@ export default function SessionPage() {
       store2.getRounds(sid), store2.getMessages(sid), store2.getAttachments(sid), store2.getReport(sid), store2.getJobs(sid)
     ]);
     setRounds(r); setMsgs(m); setAtts(a); setReport(rep); setJobs(j);
+    /* v65-17: أي جولة كل جوباتها نهائية (done/cancelled/skipped) تتقفل أوتوماتيك عند الفتح */
+    void store2.closeFinishedRounds(sid, r, j).then((rr) => { if (rr !== r) setRounds(rr); }).catch(() => null);
     setLoading(false);
     setFromCache(false);
     // نسخة محلية للقراءة أوفلاين (IndexedDB) — الجلسة الخاصة تتخزن مشفّرة في الخزنة بعد فك القفل

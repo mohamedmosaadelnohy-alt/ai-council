@@ -29,6 +29,7 @@ import { useLock } from '@/lib/lock';
 import * as vault from '@/lib/vault';
 import { ensureAuth, describeError } from '@/lib/net';
 import { peekShare, takeShare, cleanShareParams, takeSharedMedia, lastSession } from '@/lib/share';
+import { mentionedKeys } from '@/lib/mentions';
 
 type Phase = 'loading' | 'login' | 'ready';
 const fmt = (iso: string) => {
@@ -368,9 +369,13 @@ export default function Page() {
     }
     if (busy) return;
     setTask('');
+    /* v65-17: لو مفيش شيبس مختارة والرسالة فيها @منشن، الجلسة تبدأ بالممنشنين بس —
+       ممنوع جوبات لأعضاء ما اتذكرناش. لو مفيش منشن، الجلسة للخمسة زي العادة. */
+    const allKeys = MEMBERS.map((m) => m.key);
+    const fromText = memberKeys.length ? [] : mentionedKeys(text, allKeys);
     await addSession({
       folder_id: activeFolder, title: '', task_text: text, rounds: 2,
-      member_keys: memberKeys.length ? memberKeys : MEMBERS.map((m) => m.key)
+      member_keys: memberKeys.length ? memberKeys : (fromText.length ? fromText : allKeys)
     }, files);
   }
 

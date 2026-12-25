@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-16';
+const CACHE = 'ai-council-v65-17';
 /* v65-15: مهلة الشبكة قبل الرجوع للكاش في ملفات CSS/JS */
 const NET_TIMEOUT = 1800;
 const SHARE_CACHE = 'ai-council-share-target-v1';

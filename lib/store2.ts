@@ -8,6 +8,7 @@ import { withTimeout, describeError } from './net';
 import type { Attachment, Job, Msg, Round } from './types2';
 import type { SessionRow } from './types';
 import { buildPrompt, buildFinalPrompt, routeAudience, type PromptOpts, type ChatLine } from './prompt';
+import { resolveAudience, audienceFor, roundsToClose } from './mentions';
 import * as media from './media';
 import type { MediaItem } from './media';
 import { buildReportMarkdown } from './report';
@@ -62,6 +63,23 @@ export async function getSession(id: string): Promise<SessionRow | null> {
   const { data, error } = await supabase.from('sessions').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   return data as SessionRow | null;
+}
+
+export async function closeFinishedRounds(sessionId: string, rounds: Round[], jobs: Job[]): Promise<Round[]> {
+  const ids = roundsToClose(rounds, jobs);
+  if (!ids.length) return rounds;
+  const stamp = now();
+  const merged = rounds.map((r) => (ids.includes(r.id) ? { ...r, closed_at: stamp } : r));
+  if (isDemo()) {
+    const st = demoState(sessionId);
+    st.rounds = st.rounds.map((r) => (ids.includes(r.id) ? { ...r, closed_at: stamp } : r));
+    demoWrite(sessionId, st);
+    return merged;
+  }
+  if (!supabase) return rounds;
+  const { error } = await supabase.from('rounds').update({ closed_at: stamp }).in('id', ids).is('closed_at', null);
+  if (error) return rounds;   /* ما نكسرش الشاشة لو الصلاحية رفضت */
+  return merged;
 }
 
 export async function getRounds(id: string): Promise<Round[]> {
@@ -434,7 +452,9 @@ export async function addRound(session: SessionRow, idx: number, prior: Msg[], o
      لو حاجة نسبتله. غير كده الرسالة للجروب كله. */
   const reply = opts.replyTo;
   const all = session.member_keys;
-  const audience = routeAudience(all, { guidance: opts.guidance, targets: opts.targets, replyTo: reply ?? null });
+  /* v65-17: الممنشنين بس هم اللي ياخدوا جوبات. لو فيه @منشن في نص الرسالة ومفيش شيبس مختارة
+     يدويًا، الجمهور هو الممنشنين فقط — وممنوع إنشاء جوبات لأعضاء ما اتذكرناش. */
+  const audience = audienceFor(session, opts);
   const narrowed = audience.length < all.length;
   const chatLog = opts.chatLog ?? await recentChatLog(session).catch(() => []);
   /* v63: وعي عبر الجلسات — فهرس خفيف + تفاصيل الجلسة اللي محمد بيشاور عليها */
