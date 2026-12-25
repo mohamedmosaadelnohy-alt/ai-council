@@ -2716,7 +2716,7 @@ body.kb-open{overflow:hidden}
 .tg-tts-note{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:start;line-height:1.35}
 
 /* v65-28: كارت معاينة اللينك فوق نص الرسالة */
-.tg-lp{display:flex;gap:9px;align-items:center;margin:2px 0 8px;padding:6px;border-radius:12px;text-align:start;
+.tg-lp{display:flex;direction:rtl;gap:9px;align-items:center;margin:2px 0 8px;padding:6px;border-radius:12px;text-align:start;
   background:color-mix(in srgb,var(--fg) 6%,transparent);border:1px solid color-mix(in srgb,var(--fg) 10%,transparent);
   text-decoration:none;color:inherit;max-width:100%;overflow:hidden}
 .tg-lp:active{opacity:.85}
