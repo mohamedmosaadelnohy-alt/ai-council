@@ -494,7 +494,8 @@ export default function Page() {
       <ViewportFit />
       <HomeHeader onDrawer={() => setDrawer(true)} onPrivate={openPrivate} offline={offlineMode} />
 
-      <main className="wrap home65" style={{ paddingBottom: 12 }}>
+      {/* v65-13: مربع الكتابة ملتصق بأسفل الشاشة — مفيش فراغ سفلي */}
+      <main className="wrap home65">
         {/* v65-9: شارة الأوفلاين بقت في الهيدر (ما بتدفعش الصفحة ولا تكسر 100dvh) */}
         <section className="newchat">
           <WelcomeHero />
