@@ -74,7 +74,7 @@ export default function SharePage() {
     const r = routeRef.current;
     if (!r || sending) return;
     setSending(true); setQuickErr(null);
-    const link = (r.url || '').trim() || (r.text || '').trim();
+    const link = (r.link || '').trim();
     const text = comment.trim() ? `${comment.trim()}\n${link}` : link;
     if (!text) { setQuickErr('مفيش لينك ولا نص في المشاركة'); setSending(false); return; }
     const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
@@ -293,7 +293,7 @@ export default function SharePage() {
 
   /* v65-23: بطاقة الإرسال السريعة — معاينة الرابط + تعليق اختياري + الوجهة + زر واحد */
   if (quickOpen && route && !filesMode) {
-    const link = ((route as { url?: string }).url || (route as { text?: string }).text || '').trim();
+    const link = (route.link || '').trim();
     let host = '';
     try { host = new URL(link).hostname.replace(/^www\./, ''); } catch { host = ''; }
     return (
