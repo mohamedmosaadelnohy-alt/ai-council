@@ -536,7 +536,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   const flushing = useRef(false);
   const [flushTick, setFlushTick] = useState(0);
   /* ---------- v65-24: ريكوردات يدوية (بالطلب فقط) ---------- */
-  const [tts, setTts] = useState<Record<string, { state: string; url?: string }>>({});
+  const [tts, setTts] = useState<Record<string, { state: string; url?: string; err?: string }>>({});
   /* v65-24: تعديل سؤال الافتتاح — يكتب في rounds.user_text و sessions.task_text */
   const [openEditing, setOpenEditing] = useState(false);
   const [openText, setOpenText] = useState('');
@@ -571,7 +571,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           const jobKey = ttsKeyOf(m);
           if (tts[jobKey]?.url) continue;
           const up = await store2.takeTtsResult(sessionId, { id: m.id, member_key: m.member_key, round_id: m.round_id });
-          if (up) setTts((cur) => ({ ...cur, [jobKey]: { state: 'done', url: up } }));
+          if (up.url) setTts((cur) => ({ ...cur, [jobKey]: { state: 'done', url: up.url! } }));
+          else if (up.error) setTts((cur) => ({ ...cur, [jobKey]: { state: 'error', err: up.error! } }));
         } catch { /* ignore */ }
       }
       const st = await store2.ttsState(sessionId);
@@ -599,7 +600,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     if (privateChat) return;
     void refreshTts();
     ttsPoll.current = window.setInterval(() => { void refreshTts(); }, 5000);
-    return () => { if (ttsPoll.current) window.clearInterval(ttsPoll.current); };
+    /* v65-24: الرفع بيحصل في أي لحظة — أول فتح، وأول ما الشاشة ترجع، وأول ما النت يرجع */
+    const kick = () => { void refreshTts(); };
+    document.addEventListener('visibilitychange', kick);
+    window.addEventListener('focus', kick);
+    window.addEventListener('online', kick);
+    return () => {
+      if (ttsPoll.current) window.clearInterval(ttsPoll.current);
+      document.removeEventListener('visibilitychange', kick);
+      window.removeEventListener('focus', kick);
+      window.removeEventListener('online', kick);
+    };
   }, [sessionId, privateChat, msgs.length]);
 
   async function startTts(m: Msg) {
@@ -608,7 +619,7 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     /* v65-24: أي محاولة جديدة = جوب جديد فعلًا (مفيش منع بسبب جوب قديم done فاضي) */
     setTts((cur) => ({ ...cur, [k]: { state: 'queued' } }));
     const res = await store2.requestTts(sessionId, { id: m.id, member_key: m.member_key, round_id: m.round_id, content: plainText(m.content) });
-    if (res.error) setTts((cur) => ({ ...cur, [k]: { state: 'error' } }));
+    if (res.error) setTts((cur) => ({ ...cur, [k]: { state: 'error', err: res.error! } }));
     else window.setTimeout(() => { void refreshTts(); }, 2500);
   }
 
@@ -1284,8 +1295,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                       <span className="tg-tts-note">جاري التوليد…</span>
                     ) : null}
                     {!privateChat && tts[ttsKeyOf(m)]?.state === 'error' ? (
-                      <button type="button" className="tg-tts-note err" onClick={() => { setTts((cur) => ({ ...cur, [ttsKeyOf(m)]: { state: 'queued' } })); void startTts(m); }}>
-                        مقدرتش أولّد الصوت — إعادة محاولة
+                      <button type="button" className="tg-tts-note err" title={tts[ttsKeyOf(m)]?.err || ''}
+                              onClick={() => { setTts((cur) => ({ ...cur, [ttsKeyOf(m)]: { state: 'queued' } })); void startTts(m); }}>
+                        مقدرتش أولّد الصوت{tts[ttsKeyOf(m)]?.err ? ` (${String(tts[ttsKeyOf(m)]!.err).slice(0, 46)})` : ''} — إعادة محاولة
                       </button>
                     ) : null}
                     <span className="tg-tm">{time(m.captured_at)}</span>
