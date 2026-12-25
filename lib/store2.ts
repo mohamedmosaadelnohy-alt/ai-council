@@ -680,6 +680,9 @@ export async function requestTts(sessionId: string, msg: { id: string; member_ke
 export async function takeTtsResult(sessionId: string, msg: { id: string; member_key: string; round_id?: string | null }): Promise<string | null> {
   if (isDemo() || !supabase) return null;
   try {
+    /* لو الرسالة عندها مسار محفوظ أصلًا، مفيش رفع جديد */
+    const { data: row } = await supabase.from('messages').select('audio_url').eq('id', msg.id).single();
+    if ((row as { audio_url?: string | null } | null)?.audio_url) return (row as { audio_url: string }).audio_url;
     const { data: jobs } = await supabase.from('jobs')
       .select('id,status,result,error')
       .eq('session_id', sessionId).eq('kind', 'tts').eq('member_key', msg.member_key)
@@ -700,6 +703,13 @@ export async function takeTtsResult(sessionId: string, msg: { id: string; member
     const pub = supabase.storage.from('voice').getPublicUrl(path);
     const url = pub.data.publicUrl;
     await supabase.from('messages').update({ audio_url: url }).eq('id', msg.id);
+    /* v65-24: بعد الرفع بنصفّر الـbase64 من صف الجوب عشان القاعدة ما تكبرش —
+       المسار على Storage بقى هو المصدر، والجوب بيفضل عليه cached/uploaded. */
+    try {
+      const kept = { ...(job.result || {}) } as Record<string, unknown>;
+      delete kept.audio_base64;
+      await supabase.from('jobs').update({ result: { ...kept, uploaded: true } }).eq('id', job.id);
+    } catch { /* ignore */ }
     return url;
   } catch { return null; }
 }
