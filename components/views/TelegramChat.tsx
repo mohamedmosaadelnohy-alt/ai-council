@@ -578,7 +578,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       setTts((cur) => {
         const next = { ...cur };
         for (const [k, jobState] of Object.entries(st.jobs)) {
-          if (!next[k] || next[k].state === 'queued') next[k] = { ...(next[k] || {}), state: jobState };
+          const mapped = jobState === 'failed' || jobState === 'error' ? 'error' : jobState;
+          if (!next[k] || next[k].state === 'queued' || next[k].state === 'generating') {
+            if (next[k]?.url) continue;
+            next[k] = { ...(next[k] || {}), state: mapped };
+          }
         }
         return next;
       });
@@ -1280,6 +1284,14 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                         )}
                       </button>
                     ) : null)}
+                    {!privateChat && (tts[ttsKeyOf(m)]?.state === 'queued' || tts[ttsKeyOf(m)]?.state === 'generating') ? (
+                      <span className="tg-tts-note">جاري التوليد…</span>
+                    ) : null}
+                    {!privateChat && tts[ttsKeyOf(m)]?.state === 'error' ? (
+                      <button type="button" className="tg-tts-note err" onClick={() => { setTts((cur) => ({ ...cur, [ttsKeyOf(m)]: { state: 'queued' } })); void startTts(m); }}>
+                        مقدرتش أولّد الصوت — إعادة محاولة
+                      </button>
+                    ) : null}
                     <span className="tg-tm">{time(m.captured_at)}</span>
                   </div>
                   {!privateChat && tts[ttsKeyOf(m)]?.url ? <VoicePlayer url={tts[ttsKeyOf(m)]!.url!} /> : null}
