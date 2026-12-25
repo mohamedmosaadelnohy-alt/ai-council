@@ -84,6 +84,8 @@ export function UnifiedComposer({
   sendOnEnter?: boolean;
   autoMention?: boolean;
   variant?: 'chat' | 'home';
+  /** v65-18: اتجاه نص الخانة — 'auto' في الشات عشان المؤشر ما يعلقش على @ */
+  textDir?: 'rtl' | 'auto';
   sendLabel?: string;
   inputId?: string;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
