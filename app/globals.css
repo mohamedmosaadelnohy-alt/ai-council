@@ -2500,3 +2500,31 @@ main.home65.home-glass-dock .uc-home .uc-ac{position:relative;z-index:3}
   main.home65.home-glass-dock .uc-home .uc-att,
   main.home65.home-glass-dock .uc-home .uc-menu-btn{width:30px;height:30px}
 }
+
+/* ===== v65-16: الكيبورد مفتوح (main.home65.kb-open) — اللوح ينضغط لسطر واحد مدمج =====
+   الرصد عبر visualViewport في app/page.tsx (مش @media: أندرويد كروم بيسيب innerHeight ثابت).
+   الوضع العادي زي v65-15 بالمللي (121px)، والدائرة والشعارات بحجمها الطبيعي ١٠٠٪. */
+main.home65.home-glass-dock.kb-open .uc-home{
+  border-radius:16px 16px 0 0;
+  padding:8px 12px 8px;              /* صفر safe-area: الكيبورد نفسه فوق شريط الإيماءات */
+  transition:padding .16s ease, border-radius .16s ease;
+}
+main.home65.home-glass-dock.kb-open .uc-home .uc-row{
+  display:flex;align-items:center;gap:8px;row-gap:0;min-height:40px;
+  grid-template-areas:none;grid-template-columns:none;
+}
+main.home65.home-glass-dock.kb-open .uc-home .uc-cap{display:contents}
+/* صف واحد بالترتيب المطلوب: [≡] [📎] [الخانة] [🎤/➤] — من اليمين للشمال */
+main.home65.home-glass-dock.kb-open .uc-home .uc-toolswrap{order:1;grid-area:auto;justify-self:auto}
+main.home65.home-glass-dock.kb-open .uc-home .uc-attwrap{order:2;grid-area:auto;justify-self:auto}
+main.home65.home-glass-dock.kb-open .uc-home .uc-in{
+  order:3;flex:1 1 auto;min-height:36px;padding:6px 2px;font-size:14px;grid-area:auto;
+}
+main.home65.home-glass-dock.kb-open .uc-home .uc-send{order:4;grid-area:auto;justify-self:auto}
+main.home65.home-glass-dock.kb-open .uc-home .uc-prev,
+main.home65.home-glass-dock.kb-open .uc-home .uc-hint{padding:0 2px}
+/* الترحيب: نقلّل الفراغ تحت الجملة وقت الكيبورد بس — الدائرة والشعارات زي ما هي */
+main.home65.home-glass-dock.kb-open .wh{padding:2px 0;gap:6px}
+main.home65.home-glass-dock.kb-open .wh5-stage{margin-bottom:6px}
+/* منع أي قفزة سكرول وقت الكتابة */
+body.kb-open{overflow:hidden}

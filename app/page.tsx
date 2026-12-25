@@ -49,6 +49,49 @@ function ZoomOff() {
   return null;
 }
 
+/* v65-16: رصد فتح الكيبورد على أندرويد عبر visualViewport.
+   أندرويد كروم بيسيب window.innerHeight ثابت لما الكيبورد يفتح، فالـ@media (max-height)
+   مش بتنفع — بنقيس الفرق بين innerHeight وvisualViewport.height ونحط .kb-open على
+   main.home65 (الرئيسية بس)، وبنشيله أول ما الكيبورد يقفل. */
+function KeyboardDock() {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = document.querySelector('main.home65') as HTMLElement | null;
+    if (!vv || !el) return;
+    let raf = 0;
+    let last: boolean | null = null;
+    const apply = () => {
+      const gap = Math.round(window.innerHeight - vv.height);
+      const typing = document.activeElement === document.getElementById('composer-in');
+      const open = gap > 120 || (gap > 60 && typing);
+      if (last !== open) {
+        /* الخانة بتحتفظ بارتفاع inline من قياس الكومبوزر القديم (48px) — بنمسحه
+           عشان قاعدة .kb-open (min-height 36) تاخد مكانها، والكومبوزر يعيد القياس
+           لوحده أول ما يكتب المستخدم. */
+        const ta = document.getElementById('composer-in') as HTMLTextAreaElement | null;
+        if (ta) ta.style.height = '';
+        last = open;
+      }
+      el.classList.toggle('kb-open', open);
+      document.body.classList.toggle('kb-open', open);
+    };
+    const onViewport = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(apply); };
+    vv.addEventListener('resize', onViewport);
+    vv.addEventListener('scroll', onViewport);
+    window.addEventListener('resize', onViewport);
+    apply();
+    return () => {
+      cancelAnimationFrame(raf);
+      vv.removeEventListener('resize', onViewport);
+      vv.removeEventListener('scroll', onViewport);
+      window.removeEventListener('resize', onViewport);
+      el.classList.remove('kb-open');
+      document.body.classList.remove('kb-open');
+    };
+  }, []);
+  return null;
+}
+
 export default function Page() {
   const [phase, setPhase] = useState<Phase>('loading');
   const [demo, setDemo] = useState(false);
@@ -496,6 +539,7 @@ export default function Page() {
 
       {/* v65-13: مربع الكتابة ملتصق بأسفل الشاشة — مفيش فراغ سفلي */}
       <main className="wrap home65 home-glass-dock">
+        <KeyboardDock />
         {/* v65-9: شارة الأوفلاين بقت في الهيدر (ما بتدفعش الصفحة ولا تكسر 100dvh) */}
         <section className="newchat">
           <WelcomeHero />
