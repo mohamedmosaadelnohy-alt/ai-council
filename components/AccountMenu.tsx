@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PushToggle } from '@/components/PushToggle';
+import { localNotificationTest } from '@/lib/push';
 import { SecuritySheet } from '@/components/SecuritySheet';
 import { useLock } from '@/lib/lock';
 import { applyTheme, readTheme, THEME_LABEL, type Theme } from '@/lib/theme';
@@ -20,6 +21,9 @@ export function AccountMenu({ email = null, onSignOut, demo }: {
   const [mounted, setMounted] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [secOpen, setSecOpen] = useState(false);
+  /* v65-22: تجربة إشعار محلي */
+  const [testBusy, setTestBusy] = useState(false);
+  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [theme, setTheme] = useState<Theme>('dark');
   const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
 
@@ -66,6 +70,27 @@ export function AccountMenu({ email = null, onSignOut, demo }: {
           <div className="em">{demo ? 'وضع المعاينة بدون تسجيل دخول' : email ?? '—'}</div>
 
           <PushToggle />
+
+          {/* v65-22: تجربة إشعار محلي — بتعرض نسخة الـSW الشغالة جوه الإشعار نفسه */}
+          <div className="acct-row col">
+            <button
+              className="btn small ghost"
+              disabled={testBusy}
+              onClick={async () => {
+                setTestBusy(true); setTestMsg(null);
+                const r = await localNotificationTest();
+                setTestBusy(false);
+                setTestMsg(r.ok
+                  ? { ok: true, text: `اتعرض إشعار محلي من SW: ${r.swVersion || 'ما ردش'}` }
+                  : { ok: false, text: `فشل: ${r.error ?? 'سبب غير معروف'}` });
+              }}
+            >
+              {testBusy ? '…' : 'تجربة إشعار محلي'}
+            </button>
+            {testMsg && (
+              <span className="push-err" style={{ color: testMsg.ok ? undefined : '#f08a8a' }}>{testMsg.text}</span>
+            )}
+          </div>
 
           <div className="acct-row col">
             <span>المظهر</span>

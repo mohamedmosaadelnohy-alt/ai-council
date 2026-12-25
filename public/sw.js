@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-21';
+const CACHE = 'ai-council-v65-22';
 /* v65-15: مهلة الشبكة قبل الرجوع للكاش في ملفات CSS/JS */
 const NET_TIMEOUT = 1800;
 const SHARE_CACHE = 'ai-council-share-target-v1';
@@ -68,6 +68,13 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'skip-waiting') { try { self.skipWaiting(); } catch (e) { /* ignore */ } }
   /* v65-10: التطبيق يبلّغ الـSW بمعرّفات الجلسات الخاصة عشان أي إشعار عليها يتموّه */
   if (event.data && event.data.type === 'private-ids') { event.waitUntil(savePrivateIds(event.data.ids)); }
+  /* v65-22: التطبيق بيسأل الـSW نسخته — عشان زر «تجربة إشعار محلي» يعرض النسخة الشغالة فعلًا */
+  if (event.data && event.data.type === 'sw-version') {
+    try {
+      if (event.ports && event.ports[0]) event.ports[0].postMessage({ version: CACHE });
+      else if (event.source) event.source.postMessage({ type: 'sw-version', version: CACHE });
+    } catch (e) { console.error('[sw] sw-version reply failed', e); }
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -198,19 +205,28 @@ self.addEventListener('push', (event) => {
 
   const showMasked = async (reason) => {
     try {
-      await self.registration.showNotification(MASKED_TITLE, {
+      const masked = {
         body: MASKED_BODY,
-        tag: 'council',
+        tag: 'council-' + CACHE,
         renotify: true,
         icon: '/notif-icon-192.png',
         badge: '/badge-96.png',
         dir: 'rtl',
         lang: 'ar',
         actions: [],
-        data: { url: '/', session_id: '', tag: 'council', icon: '/notif-icon-192.png', actions: [], action_url: '' }
-      });
+        data: { url: '/', session_id: '', tag: 'council', icon: '/notif-icon-192.png', actions: [], action_url: '', sw: CACHE }
+      };
+      try {
+        await self.registration.showNotification(MASKED_TITLE, masked);
+      } catch (e1) {
+        /* v65-22: لو الأيقونة/الشارة هي المانع، نعيد بدونهم قبل ما نستسلم */
+        console.error('[sw v65-22] masked showNotification failed — retry without icon/badge', reason, e1);
+        const { icon, badge, ...rest } = masked;
+        void icon; void badge;
+        await self.registration.showNotification(MASKED_TITLE, rest);
+      }
     } catch (e) {
-      console.error('[sw v65-20] masked notification failed', reason, e);
+      console.error('[sw v65-22] masked notification failed', reason, e);
     }
   };
 
@@ -244,10 +260,15 @@ self.addEventListener('push', (event) => {
       const clean = sanitizer(data, PRIVATE_IDS, PRIV_LOADED) || {};
       const title = clean.title || MASKED_TITLE;
       const body = clean.body || MASKED_BODY;
+      /* v65-22: علامة النسخة جوه الـtag (مش باينة للمستخدم) عشان نعرف أي SW عرض الإشعار.
+         وفي حالة «تجربة»: tag فريد لكل إشعار وrenotify مقفول — عشان إشعار قديم بنفس الـtag
+         ما يمنعش ظهور الجديد على أندرويد. */
+      const isTest = String((data && data.kind) || '') === 'test';
+      const tagBase = clean.tag || 'council';
       const opts = {
         body,
-        tag: clean.tag || 'council',
-        renotify: true,
+        tag: isTest ? `${tagBase}-test-${Date.now()}` : `${tagBase}-${CACHE}`,
+        renotify: !isTest,
         icon: clean.icon || '/notif-icon-192.png',
         badge: '/badge-96.png',
         dir: 'rtl',
@@ -256,13 +277,21 @@ self.addEventListener('push', (event) => {
         data: {
           url: clean.url || '/',
           session_id: clean.session_id || '',
-          tag: clean.tag || 'council',
+          tag: tagBase,
           icon: clean.icon || '/notif-icon-192.png',
           actions: [],
-          action_url: ''
+          action_url: '',
+          sw: CACHE
         }
       };
-      await self.registration.showNotification(title, opts);
+      try {
+        await self.registration.showNotification(title, opts);
+      } catch (e1) {
+        console.error('[sw v65-22] showNotification failed — retry without icon/badge', e1);
+        const { icon, badge, ...rest } = opts;
+        void icon; void badge;
+        await self.registration.showNotification(title, rest);
+      }
     } catch (e) {
       /* فشل التمويه أو العرض نفسه: إشعار مموّه بديل + الخطأ مسجّل (مش متبلّع) */
       console.error('[sw v65-20] push handler failed — falling back to masked notification', e);

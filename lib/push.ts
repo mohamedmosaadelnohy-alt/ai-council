@@ -135,3 +135,58 @@ export async function syncPush(): Promise<'unsupported' | 'no-permission' | 'no-
     return 'error';
   }
 }
+
+/* ---------- v65-22: تجربة إشعار محلي من الصفحة نفسها ----------
+   الهدف: نفصل نهائيًا بين «المانع من إعدادات الموبايل» و«حدث الـpush ما وصلش للـSW».
+   بتعرض نسخة الـSW الشغالة فعلاً جوه نص الإشعار، عشان نعرف أي SW هو النشط على الجهاز. */
+async function swVersionOf(reg: ServiceWorkerRegistration): Promise<string | null> {
+  try {
+    const target = reg.active || reg.waiting || reg.installing;
+    if (!target) return null;
+    return await new Promise<string | null>((resolve) => {
+      let done = false;
+      const finish = (v: string | null) => { if (!done) { done = true; resolve(v); } };
+      const timer = setTimeout(() => finish(null), 1500);
+      try {
+        const ch = new MessageChannel();
+        ch.port1.onmessage = (ev) => { clearTimeout(timer); finish(String((ev.data && ev.data.version) || '')); };
+        target.postMessage({ type: 'sw-version' }, [ch.port2]);
+      } catch { clearTimeout(timer); finish(null); }
+    });
+  } catch { return null; }
+}
+
+export async function localNotificationTest(): Promise<{ ok: boolean; swVersion?: string | null; error?: string }> {
+  if (typeof window === 'undefined') return { ok: false, error: 'مش متاح هنا' };
+  if (!('serviceWorker' in navigator) || !('Notification' in window)) {
+    return { ok: false, error: 'المتصفح ما بيدعمش الإشعارات' };
+  }
+  if (Notification.permission !== 'granted') {
+    return { ok: false, error: `إذن الإشعارات مش مفتوح (${Notification.permission}) — افتحه من «إشعارات الموبايل» فوق` };
+  }
+  let reg: ServiceWorkerRegistration;
+  try { reg = await navigator.serviceWorker.ready; }
+  catch (e) { return { ok: false, error: 'مفيش Service Worker مسجّل — ' + ((e as Error).message || '') }; }
+
+  const swVersion = await swVersionOf(reg);
+  const body = 'تجربة محلية — ' + (swVersion || 'SW ما ردش');
+  const opts = {
+    body, tag: 'council-local-test-' + Date.now(), renotify: false,
+    icon: '/notif-icon-192.png', badge: '/badge-96.png', dir: 'rtl' as const, lang: 'ar',
+    data: { url: '/', sw: swVersion || '' }
+  };
+  try {
+    await reg.showNotification('المجلس', opts);
+    return { ok: true, swVersion };
+  } catch (e1) {
+    /* v65-22: إعادة محاولة بدون أيقونات — لو الأيقونة/الشارة هي المانع */
+    try {
+      const { icon, badge, ...rest } = opts;
+      void icon; void badge;
+      await reg.showNotification('المجلس', rest);
+      return { ok: true, swVersion };
+    } catch (e2) {
+      return { ok: false, swVersion, error: `${(e1 as Error).message || 'فشل'} / بدون أيقونات: ${(e2 as Error).message || 'فشل'}` };
+    }
+  }
+}
