@@ -65,7 +65,8 @@ export function Attachments({ sessionId, items, onChange, say, open, onToggle }:
 
       <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <button className="btn small" onClick={() => fileRef.current?.click()} disabled={busy}>رفع ملف</button>
-        <input ref={fileRef} type="file" hidden accept="image/*,application/pdf,.doc,.docx,.txt" onChange={(e) => {
+        {/* v65-11: زرار «رفع ملف» مستندات بس — والصور من زر «صور من المعرض» في الشريط الموحّد */}
+        <input ref={fileRef} type="file" hidden accept=".pdf,.doc,.docx,.txt,.csv,.xlsx,.zip" onChange={(e) => {
           const f = e.target.files?.[0]; if (!f) return;
           void guard(() => store2.uploadAttachment(sessionId, f), 'رُفع الملف وأُرسل للتفريغ.');
           e.target.value = '';

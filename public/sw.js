@@ -1,5 +1,5 @@
 /* Service Worker — يخلي التطبيق قابل للتثبيت (WebAPK على أندرويد) ويفتح بسرعة */
-const CACHE = 'ai-council-v65-10';
+const CACHE = 'ai-council-v65-11';
 const SHARE_CACHE = 'ai-council-share-target-v1';
 /* v65-10: قائمة الجلسات الخاصة + دوال التمويه (نفس الملف بيتختبر بره) */
 const PRIV_CACHE = 'ai-council-private-ids-v1';
@@ -119,7 +119,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // أصول ثابتة (JS/CSS/خطوط/أيقونات): Stale-While-Revalidate — الكاش فورًا والتحديث في الخلفية
-  if (url.pathname.startsWith('/_next/static/') || /\.(css|js|png|svg|webmanifest|woff2?)$/.test(url.pathname)) {
+  if (url.pathname.startsWith('/_next/static/') || /\.(css|js|png|webp|jpg|jpeg|gif|svg|webmanifest|woff2?)$/.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(req);

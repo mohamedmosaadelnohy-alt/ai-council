@@ -64,16 +64,23 @@ const stripMarks = (t: string) => t
   .replace(AR_DIACRITICS, '')
   .replace(/[•·]/g, ' ');
 
+/* v65-11: أكواد المراجع الداخلية (#d59e9h / #1pulgp) ممنوع تظهر في نص الرسالة.
+   الكود ٦ حروف base36 بين مسافتين أو حدود السطر — بنشيله من العرض بس، النص الأصلي ما بيتغيّرش. */
+const REF_CODE = /(^|[\s(\[{،؛:.!؟-])#[0-9a-z]{6}(?=$|[\s)\]}،؛:.!؟-])/gi;
+export function stripRefs(s: string): string {
+  return (s || '').replace(REF_CODE, '$1').replace(/[ \t]{2,}/g, ' ');
+}
+
 /** نص نضيف: بدون Markdown ولا تشكيل ولا رموز — والروابط حرفية */
 export function plainText(s: string): string {
-  return outsideUrls(preClean(s), stripMarks)
+  return stripRefs(outsideUrls(preClean(s), stripMarks))
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 /** نص نضيف بسطر وفواصل محفوظة (للفقاعات): بيشيل Markdown والتشكيل ويسيب الفقرات — والروابط حرفية */
 export function plainLines(s: string): string {
-  return preClean(s)
+  return stripRefs(preClean(s))
     .split('\n')
     .map((line) => outsideUrls(line, stripMarks))
     .map((l) => l.replace(/[ \t]+/g, ' ').trim())

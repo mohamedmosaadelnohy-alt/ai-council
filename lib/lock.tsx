@@ -73,6 +73,20 @@ export function LockProvider({ children }: { children: React.ReactNode }) {
     setTick((t) => t + 1);
   }, []);
 
+  /* v65-11: قفل التطبيق تلقائيًا عند الخروج — خيار من «القفل والأمان» (ai-council-autolock=1) */
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== 'hidden') return;
+      try {
+        if (localStorage.getItem('ai-council-autolock') !== '1') return;
+        if (!vault.isUnlocked()) return;
+        lockNow();
+      } catch { /* ignore */ }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [lockNow]);
+
   const shieldNow = useCallback(() => {
     vault.lockVault();
     vault.clearSessionKey();

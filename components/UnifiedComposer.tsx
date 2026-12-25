@@ -802,11 +802,13 @@ export function UnifiedComposer({
 
       {/* v61: مداخل منفصلة — صور image/* وفيديو video/* وملفات/صوت، وكلها **من غير capture**
           (وجود capture أو خلط الأنواع بيخلّي أندرويد يفتح منتقي الملفات/الكاميرا بدل معرض الصور). */}
-      <input ref={imgRef} type="file" accept="image/*" multiple hidden
+      {/* v65-11: «صور من المعرض» صور فقط بصيغ صريحة — مفيش video/* ولا audio/* ولا capture،
+          وزر المستندات ليه input منفصل، فـأندرويد ما يعرضش المسجل أبدًا. */}
+      <input ref={imgRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden
              onChange={(e) => addFiles(e.target.files)} />
-      <input ref={vidRef} type="file" accept="video/*" multiple hidden
+      <input ref={vidRef} type="file" accept="video/mp4,video/quicktime,video/webm" multiple hidden
              onChange={(e) => addFiles(e.target.files)} />
-      <input ref={docRef} type="file" accept="audio/*,.pdf,.txt,.doc,.docx" multiple hidden
+      <input ref={docRef} type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xlsx,.zip" multiple hidden
              onChange={(e) => addFiles(e.target.files)} />
 
       {/* ---------- v61: شيت الكاميرا (شاتر عالي التباين + قلب كاميرا + سيلفي غير معكوس) ---------- */}

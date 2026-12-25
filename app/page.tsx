@@ -9,8 +9,8 @@ import type { MediaItem } from '@/lib/media';
 import { Confirm, Sheet } from '@/components/Sheet';
 import { AccountMenu } from '@/components/AccountMenu';
 import { HomeHeader } from '@/components/HomeHeader';
+import { ViewportFit } from '@/components/ViewportFit';
 import { WelcomeHero } from '@/components/WelcomeHero';
-import { PrivateLock } from '@/components/PrivateLock';
 import { readTheme, applyTheme } from '@/lib/theme';
 import { isUnlocked as privUnlocked, lockNow as privLock } from '@/lib/privatechat';
 import { type ViewKey } from '@/lib/views';
@@ -66,21 +66,17 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
-  const [vaultItems, setVaultItems] = useState<vault.VaultRecord[]>([]);
   const [drawer, setDrawer] = useState(false);
-  const [privOpen, setPrivOpen] = useState(false);
   const [task, setTask] = useState('');
   /* v62: ملفات مشاركة أندرويد لما مفيش جلسة أخيرة */
   const [seedMedia, setSeedMedia] = useState<{ name: string; size: number; blob: Blob; mime?: string }[]>([]);
   /* v59: المستهدف اللي هيتبني عليه الجلسة — فاضي = المجلس كله */
   const [memberKeys, setMemberKeys] = useState<string[]>([]);
-  const [privDef, setPrivDef] = useState<vault.PrivFlags>({ incognito: false, neutral: false });
   /* v65-10: معرّفات الجلسات الخاصة — عشان ما يظهرش ليها «إخراج» */
   const [privIds, setPrivIds] = useState<string[]>([]);
   const [q, setQ] = useState('');
   /* v65: الواجهة المختارة من الهيدر + قفل الشات الخاص */
   const [view, setView] = useState<ViewKey>('chat');
-  const [lockOpen, setLockOpen] = useState(false);
   const [privBusy, setPrivBusy] = useState(false);
   const [netOffline, setNetOffline] = useState(false);
   const [fromCache, setFromCache] = useState(false);
@@ -165,20 +161,6 @@ export default function Page() {
   }, [phase]);
 
   // الأوضاع الافتراضية للخصوصية: تُطبَّق على أي جلسة جديدة
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem('ai-council-priv-default');
-      if (raw) setPrivDef({ incognito: false, neutral: false, ...JSON.parse(raw) });
-    } catch { /* ignore */ }
-  }, []);
-  const togglePriv = useCallback((k: 'incognito' | 'neutral') => {
-    setPrivDef((prev) => {
-      const next = { ...prev, [k]: !prev[k] };
-      try { localStorage.setItem('ai-council-priv-default', JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
-  }, []);
-
   const say = useCallback((msg: string, kind?: 'ok' | 'err') => {
     setToast({ msg, kind });
     window.setTimeout(() => setToast(null), 3800);
@@ -313,8 +295,6 @@ export default function Page() {
   // الجلسات المخفية (خزنة خاصة / تخفّي محلي) لا تظهر في القائمة العادية إطلاقًا  useEffect(() => { setHidden(vault.hiddenIds()); }, [lock.tick, sessions]);
 
   useEffect(() => {
-    if (!lock.unlocked) { setVaultItems([]); return; }
-    void vault.list().then(setVaultItems).catch(() => setVaultItems([]));
   }, [lock.unlocked, lock.tick]);
 
   const shown = useMemo(() => sessions.filter((s) => !hidden.includes(s.id) && !s.is_private), [sessions, hidden]);
@@ -379,9 +359,6 @@ export default function Page() {
       // ٢) إنشاء الجلسة (فيه مهلة + محاولة واحدة + قراءة تأكيد جوه createSession)
       const row = await store2.createSessionOnly(input);
       createdId = row.id;
-      if (privDef.incognito || privDef.neutral) {
-        try { vault.setPriv(row.id, privDef); } catch { /* ignore */ }
-      }
 
       /* ٢.٥) v60: مرفقات شاشة البدء تترفع فعليًا وتتحفظ كأول رسالة في الشات،
          قبل بدء التشغيل، عشان تبقى موجودة في سياق الأعضاء من أول جولة بعدها. */
@@ -453,8 +430,9 @@ export default function Page() {
 
   /* ---------- v65: الشات الخاص (قفل + جلسة معزولة) ---------- */
   function openPrivate() {
-    if (privUnlocked()) { void openLastPrivate(); return; }
-    setLockOpen(true);
+    /* v65-11: مفيش شاشة خزنة قديمة — نروح على الشات الخاص مباشرة،
+       وصفحة الشات هي اللي بتطلب PIN لو الخزنة مقفولة */
+    void openLastPrivate();
   }
 
   /* v65-8: بعد فتح القفل نفتح آخر شات خاص شغال عليه، ولو مفيش نعمل واحد جديد */
@@ -513,7 +491,8 @@ export default function Page() {
       {/* v65-4: شاشة الترحيب مقفولة على 100dvh — الهيدر والوسط والشريط في عمود واحد بلا سكرول */}
       <div className="home65-shell">
       <ZoomOff />
-      <HomeHeader onDrawer={() => setDrawer(true)} view={view} onView={(v) => { setView(v); try { localStorage.setItem('ai-council-home-view', v); } catch { /* ignore */ } }} onPrivate={openPrivate} offline={offlineMode} />
+      <ViewportFit />
+      <HomeHeader onDrawer={() => setDrawer(true)} onPrivate={openPrivate} offline={offlineMode} />
 
       <main className="wrap home65" style={{ paddingBottom: 12 }}>
         {/* v65-9: شارة الأوفلاين بقت في الهيدر (ما بتدفعش الصفحة ولا تكسر 100dvh) */}
@@ -551,7 +530,7 @@ export default function Page() {
             <b>الجلسات والإعدادات</b>
             <span style={{ flex: 1 }} />
             <PushBell />
-            <AccountMenu email={email} onSignOut={signOut} demo={demo} onOpenPrivacy={() => setPrivOpen(true)} />
+            <AccountMenu email={email} onSignOut={signOut} demo={demo} />
             <button className="btn small ghost" onClick={() => setDrawer(false)}>إغلاق</button>
           </div>
           <div className="wrap">
@@ -683,75 +662,8 @@ export default function Page() {
                  onConfirm={async () => { const run = confirm.run; setConfirm(null); try { await run(); } catch (e: any) { say(e?.message ?? 'تعذّرت العملية', 'err'); } }} />
       )}
 
-      {privOpen && (
-        <Sheet title="الخصوصية" onClose={() => setPrivOpen(false)}>
-          <div className="privlist">
-            <button className="privrow" aria-pressed={privDef.incognito} onClick={() => togglePriv('incognito')}>
-              <span className="privtx">
-                <span className="pt">تخفّي محلي</span>
-                <span className="pd">الجلسات الجديدة تتحفظ على جهازك فقط.</span>
-              </span>
-              <span className={`sw${privDef.incognito ? ' on' : ''}`} aria-hidden />
-            </button>
-            <button className="privrow" aria-pressed={privDef.neutral} onClick={() => togglePriv('neutral')}>
-              <span className="privtx">
-                <span className="pt">جلسة محايدة</span>
-                <span className="pd">الأعضاء يردّون بدون بطاقتك الشخصية أو مشاريعك السابقة.</span>
-              </span>
-              <span className={`sw${privDef.neutral ? ' on' : ''}`} aria-hidden />
-            </button>
-          </div>
-
-          <div className="privvault">
-            <div className="privvault-h">
-              <b>الخزنة الخاصة</b>
-              <span className="chip">{lock.unlocked ? `${vaultItems.length} محفوظ` : 'مقفولة'}</span>
-              <span style={{ flex: 1 }} />
-              {lock.unlocked
-                ? <button className="btn small ghost" onClick={lock.lockNow}>قفل الآن</button>
-                : <button className="btn small primary" onClick={() => lock.requireVault()}>{lock.hasBio ? 'فتح بالبصمة' : <>{'فتح بالـ'}<bdi>PIN</bdi></>}</button>}
-            </div>
-            {lock.unlocked ? (
-              vaultItems.length ? (
-                <ul className="vlist">
-                  {vaultItems.map((r) => (
-                    <li key={r.id} className="vrow">
-                      <span className="chip gold">{r.kind === 'local' ? 'تخفّي محلي' : 'خزنة'}</span>
-                      <span className="vt">{r.title}</span>
-                      <span style={{ flex: 1 }} />
-                      <a className="btn small" href={`/session/?id=${r.id}&vault=1${demo ? '&demo=1' : ''}`}>فتح</a>
-                      {privIds.includes(r.id) ? (
-                        /* v65-10: جلسة خاصة = فتح وحذف بتأكيد بس، مفيش إخراج للجلسات العادية */
-                        <button className="btn small ghost" onClick={() => setConfirm({
-                          text: 'حذف المحادثة الخاصة نهائيًا؟ مش هينفع ترجع.',
-                          run: async () => {
-                            await store.deleteSession(r.id).catch(() => null);
-                            await vault.remove(r.id); vault.showId(r.id);
-                            setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
-                            say('اتحذفت المحادثة الخاصة.', 'ok');
-                          }
-                        })}>حذف</button>
-                      ) : (
-                        <button className="btn small ghost" onClick={async () => {
-                          await vault.remove(r.id); vault.showId(r.id);
-                          setVaultItems(await vault.list()); setHidden(vault.hiddenIds());
-                          say('أُخرجت من الخزنة.', 'ok');
-                        }}>إخراج</button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="hint" style={{ marginTop: 6 }}>لا جلسات في الخزنة بعد. انقل أي جلسة للخزنة من أيقونة القفل جوه الجلسة.</p>
-            ) : (
-              <p className="hint" style={{ marginTop: 6 }}>المحتوى مشفّر ومحفوظ على جهازك فقط. افتح القفل لعرض الجلسات الخاصة.</p>
-            )}
-          </div>
-        </Sheet>
-      )}
-
       {toast && <div className="toast"><div className={toast.kind ?? ''}>{toast.msg}</div></div>}
       {busy && <div className="toast"><div>جارٍ الحفظ…</div></div>}
-      {lockOpen && <PrivateLock onClose={() => setLockOpen(false)} onUnlocked={async () => { setLockOpen(false); await openLastPrivate(); }} />}
     </>
   );
 }

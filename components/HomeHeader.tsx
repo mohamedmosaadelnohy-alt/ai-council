@@ -1,28 +1,17 @@
 'use client';
-/* v65: هيدر الشاشة الرئيسية — (يمين) = يفتح الدرج، (منتصف) منسدلة الواجهات، (شمال) تبديل المظهر + الشات الخاص */
-import { useEffect, useRef, useState } from 'react';
-import { VIEW_META, type ViewKey, viewMeta } from '@/lib/views';
+/* v65-11: هيدر الشاشة الرئيسية — (يمين) = يفتح الدرج، (منتصف) عنوان ثابت «شات تليجرام» بدون قائمة،
+   (شمال) تبديل المظهر + الشات الخاص. أوضاع العرض القديمة اتشالت خلاص. */
+import { useEffect, useState } from 'react';
 import { applyTheme, nextTheme, readTheme, THEME_LABEL, type Theme } from '@/lib/theme';
 
-export function HomeHeader({ onDrawer, view, onView, onPrivate, offline }: {
+export function HomeHeader({ onDrawer, onPrivate, offline }: {
   onDrawer: () => void;
-  view: ViewKey;
-  onView: (v: ViewKey) => void;
   onPrivate: () => void;
   offline?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>('dark');
-  const boxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => { setTheme(readTheme()); }, []);
-  useEffect(() => {
-    const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false); };
-    if (open) document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
-
-  const meta = viewMeta(view);
 
   return (
     <header className="hh" role="banner">
@@ -31,25 +20,9 @@ export function HomeHeader({ onDrawer, view, onView, onPrivate, offline }: {
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16" /></svg>
         </button>
 
-        {/* v65-4: زر الواجهات بقى جنب ≡ على اليمين، والمنتصف فاضي */}
-        <div className="hh-mid" ref={boxRef}>
-          <button className={`hh-view${open ? ' on' : ''}`} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
-            <span>{meta.label}</span>
-            <span className="hh-caret" aria-hidden>▾</span>
-          </button>
-          {open && (
-            <div className="hh-list" role="listbox" aria-label="الواجهات">
-              {VIEW_META.map((v) => (
-                <button key={v.key} role="option" aria-selected={v.key === view}
-                        className={`hh-item${v.key === view ? ' on' : ''}`}
-                        onClick={() => { onView(v.key); setOpen(false); }}>
-                  {/* v65.2: اسم واحد بس في الصف — اللافتة القصيرة كانت نسخة مكررة من الاسم */}
-                  <b>{v.label}</b>
-                  {v.key === view && <span className="hh-tick" aria-hidden>✓</span>}
-                </button>
-              ))}
-            </div>
-          )}
+        {/* v65-11: عنوان ثابت بدون سهم ولا منسدلة — شات تليجرام هو الواجهة الوحيدة */}
+        <div className="hh-mid">
+          <span className="hh-title">شات تليجرام</span>
         </div>
 
         <span className="hh-spacer" aria-hidden />

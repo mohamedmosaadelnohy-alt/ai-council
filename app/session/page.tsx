@@ -26,23 +26,13 @@ import { applyTheme, nextTheme, type Theme } from '@/lib/theme';
 import * as offline from '@/lib/offline';
 import { sinceLabel } from '@/lib/time';
 import { TelegramChat } from '@/components/views/TelegramChat';
-import { ViewSwitcher } from '@/components/ViewSwitcher';
-import { readUsage, bumpUsage, VIEW_META } from '@/lib/views';
 import type { ViewKey } from '@/lib/views';
 import type { ReplyRef } from '@/lib/prompt';
 
 type Honesty = 'balanced' | 'strict';
 type View = ViewKey;
 
-/** مفاتيح قديمة محفوظة على الأجهزة → مفاتيح الواجهات الستة */
-const LEGACY_VIEW: Record<string, View> = {
-  thread: 'chat', vs: 'vs', table: 'table', consensus: 'consensus', compare: 'compare', chat: 'chat'
-};
-const mapView = (raw: string | null | undefined): View => {
-  if (!raw) return 'chat';
-  if (LEGACY_VIEW[raw]) return LEGACY_VIEW[raw];
-  return VIEW_META.some((v) => v.key === raw) ? (raw as View) : 'chat';
-};
+/* v65-11: مفيش أوضاع عرض تانية — أي رابط قديم (?view=…) يفتح الشات */
 
 const fmt = (iso?: string | null) => {
   if (!iso) return '';
@@ -51,18 +41,7 @@ const fmt = (iso?: string | null) => {
 };
 const CONF: Record<string, string> = { confirmed: 'مؤكد', estimated: 'تقديري', needs_check: 'يحتاج تحقق' };
 
-/** اقتراح Gemini الهادئ: يعتمد على شكل المهمة لا على تخمين مزاج. */
-function suggestView(task: string, rounds: number): View {
-  const t = task || '';
-  const conversational = /فيديو|عنوان|سكربت|محتوى|تصميم|قصة|نص|رسالة|إعلان/.test(t);
-  const structural = /قرار|ميزانية|مقارنة|خطة|تكلفة|أرقام|اختيار|جدوى/.test(t);
-  if (conversational && !structural) return 'thread';
-  if (structural && !conversational) return 'compare';
-  return rounds > 2 ? 'compare' : 'thread';
-}
-
-const VIEWS: { key: View; label: string }[] = VIEW_META.map((v) => ({ key: v.key, label: v.label }));
-const VIEW_LABEL: Record<View, string> = VIEWS.reduce((acc, v) => ({ ...acc, [v.key]: v.label }), {} as Record<View, string>);
+/* v65-11: شات تليجرام هو الواجهة الوحيدة */
 
 const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 const ar = (x: number) => String(x).split('').map((d) => AR_DIGITS[Number(d)] ?? d).join('');
@@ -545,8 +524,8 @@ export default function SessionPage() {
   const [demo, setDemo] = useState(false);
   /* v65: جلسة خاصة — شارة + قفل ومسح فوري */
   const [isPrivate, setIsPrivate] = useState(false);
-  const [view, setView] = useState<View>('chat');
-  const [usage, setUsage] = useState<Partial<Record<ViewKey, number>>>({});
+  /* v65-11: شات تليجرام هو الواجهة الوحيدة — الأوضاع القديمة (نقاش/مقارنة/VS/طاولة) اتشالت */
+  const view: View = 'chat';
   const [chatSheet, setChatSheet] = useState(false);
   const [honesty, setHonesty] = useState<Honesty>('balanced');
   const [dismissed, setDismissed] = useState(false);
@@ -617,9 +596,7 @@ export default function SessionPage() {
     const q = new URLSearchParams(window.location.search).get('id');
     setId(q);
     if (q) {
-      // الشات هو الافتراضي عند فتح أي جلسة؛ رابط ?view= من الإشعار بيفتح واجهة بعينها
-      setView(mapView(new URLSearchParams(window.location.search).get('view')));
-      setUsage(readUsage());
+      /* v65-11: أي جلسة تفتح على الشات دايماً، ومفيش تبديل أوضاع خلاص */
       setHonesty((localStorage.getItem('ai-council-honesty-' + q) as Honesty) || 'balanced');
     }
     if (q) setPriv(vault.getPriv(q));
@@ -818,7 +795,6 @@ export default function SessionPage() {
   const answeredEarlier = useCallback((k: string) => msgs.some((m) => m.member_key === k), [msgs]);
   const complete = session ? session.member_keys.every((k) => answersInRound.has(k)) : false;
   const canNext = complete && currentRound && session ? currentRound.idx < session.rounds : false;
-  const suggestion = useMemo(() => (session ? suggestView(session.task_text, session.rounds) : 'compare'), [session]);
   const anyRoundComplete = useMemo(() => {
     if (!session) return false;
     return debateRounds.some((r) => session.member_keys.every((k) => msgs.some((m) => m.round_id === r.id && m.member_key === k)));
@@ -912,16 +888,6 @@ export default function SessionPage() {
     const t = window.setInterval(() => { void load(id); }, 10000);
     return () => window.clearInterval(t);
   }, [id, demo, finalRound, verdict, load]);
-
-  function switchView(next: View) {
-    setView(next);
-    /* v61: تغيير الواجهة بيبدأ من أول الصفحة — عشان صف أيقونات الأعضاء ما يفتحش مقصوص تحت الهيدر */
-    try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch { /* ignore */ }
-    if (demo) return;                 // وضع المعاينة: مفيش عدّاد ولا حفظ
-    bumpUsage(next);
-    setUsage(readUsage());
-    if (id) localStorage.setItem('ai-council-view-' + id, next);
-  }
 
   function switchHonesty(next: Honesty) {
     setHonesty(next);
@@ -1206,6 +1172,12 @@ export default function SessionPage() {
             <b>{title || 'المجلس'}</b>
             <span className="chathead-n">
               {isPrivate ? 'خزنة خاصة محفوظة — معزولة عن الجلسات العادية' : session.member_keys.length + ' أعضاء'}
+              {/* v65-11: شارة أوفلاين بقت تحت العنوان جنب عدد الأعضاء — مش بتزحم العنوان ولا زر التقرير */}
+              {offlineMode && (
+                <span className="ch-off-inline" title="أوفلاين — قراءة فقط. الإرسال محتاج نت.">
+                  <i className="hh-off-dot" aria-hidden />أوفلاين
+                </span>
+              )}
             </span>
           </button>
           {isPrivate && (
@@ -1223,11 +1195,6 @@ export default function SessionPage() {
               <path d="M13.5 3.7V8h4.2M9 12.5h6M9 16h4.5" />
             </svg>
           </button>
-          {offlineMode && (
-            <span className="ch-off" title="أوفلاين — قراءة فقط. الإرسال محتاج نت.">
-              <span className="hh-off-dot" aria-hidden />أوفلاين
-            </span>
-          )}
           <button className="chathead-ic chathead-sun" aria-label="تبديل المظهر" title="تبديل المظهر"
                   onClick={(e) => { e.stopPropagation(); const t = nextTheme((localStorage.getItem('ai-council-theme') as Theme) || 'dark'); applyTheme(t); setTheme(t); }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
@@ -1277,206 +1244,7 @@ export default function SessionPage() {
                         onLinkSession={() => setLinkOpen(true)}
                         onUnlinkSession={() => { setLinkedId(null); setLinkedTitle(null); }}
                         linkedLabel={linkedTitle} />
-        ) : (
-        <>
-        {offlineMode && (
-          <div className="offlinebar" role="status" aria-live="polite">
-            <span className="ob-dot" aria-hidden />
-            <b>أوفلاين — وضع القراءة</b>
-            {savedAt && <span className="ob-sub">آخر تحديث {offline.savedAgo(savedAt)}</span>}
-            <span style={{ flex: 1 }} />
-            <span className="ob-sub">الإرسال متوقف</span>
-          </div>
-        )}
-        <section className="statusbar">
-          <div className="sb-right">
-            <div className="sb-title">مجلس الذكاء الاصطناعي <span className="sb-badge"><Icon name="crown" size={12} /></span></div>
-            <div className="sb-sub">{VIEW_LABEL[view]} • {title}</div>
-          </div>
-          <div className="sb-left">
-            <div className="zoomctl">
-              <button onClick={() => applyLook(theme, zoom === 'lg' ? 'md' : 'sm')} aria-label="تصغير الخط">أ−</button>
-              <button onClick={() => applyLook(theme, zoom === 'sm' ? 'md' : 'lg')} aria-label="تكبير الخط">أ+</button>
-            </div>
-            {/* v65-10: التلات مظاهر في الإعدادات: داكن → نهاري دافئ → أبيض ناصع */}
-            <button className="themebtn" aria-label="تبديل المظهر" onClick={() => applyLook(theme === 'dark' ? 'warm' : theme === 'warm' ? 'white' : 'dark', zoom)}>
-              <Icon name={theme === 'dark' ? 'moon' : 'paper'} size={13} />
-              <span className="tlabel">{theme === 'dark' ? 'داكن' : theme === 'warm' ? 'نهاري دافئ' : 'أبيض ناصع'}</span> <span className="sw">⇄</span>
-            </button>
-            <button className="sb-gear" aria-label="مرفقات وإعدادات" onClick={openSettings}><Icon name="gear" size={14} /></button>
-            <LockButton sessionId={session.id} priv={priv} inVault={inVault}
-                        onToggleIncognito={() => void toggleIncognito()}
-                        onToggleNeutral={toggleNeutral}
-                        onMoveToVault={() => void moveToVault()}
-                        onRestoreFromVault={() => void restoreFromVault()} />
-          </div>
-        </section>
-
-        <div className="metarow">
-          <span className="chip gold">{ar(session.rounds)} جولات</span>
-          <span className="chip">{ar(session.member_keys.length)} أعضاء</span>
-          <span className="chip">{session.status === 'draft' ? 'مسودة' : session.status === 'done' ? 'مكتملة' : 'جارية'}</span>
-          {session.started_at && <span className="chip">بدأت {fmt(session.started_at)}</span>}
-        </div>
-
-        {(priv.incognito || priv.neutral || inVault) && (
-          <div className="badgebar">
-            {inVault && <span className="chip gold">خزنة خاصة</span>}
-            {priv.incognito && <span className="chip">تخفّي محلي</span>}
-            {priv.neutral && <span className="chip">محايد</span>}
-            <span style={{ flex: 1 }} />
-            {priv.incognito && !inVault && (
-              <button className="btn small ghost" onClick={() => void purgeServer()}>مسح نسخة السيرفر</button>
-            )}
-            {inVault && <span className="hint" style={{ margin: 0 }}>هذه النسخة على جهازك فقط، والتعديلات تُحفظ محليًا.</span>}
-          </div>
-        )}
-
-        <Stepper phase={phase} />
-
-        <Avatars memberKeys={session.member_keys} roundMsgs={roundMsgs} jobs={jobs} />
-        <CompletionBar answered={answersInRound.size} total={session.member_keys.length} done={session.status === 'done'}
-                       since={currentRound?.started_at ?? null} nowMs={nowTick} />
-
-        <div className="membernav" role="group" aria-label="تنقّل بين الأعضاء">
-          <button type="button" className="mn-arrow" onClick={() => stepMember(-1)} aria-label="العضو السابق">‹</button>
-          <div className="mn-tabs">
-            {session.member_keys.map((k) => {
-              const m = memberByKey(k);
-              const has = answersInRound.has(k);
-              return (
-                <button key={k} type="button" className={`mn-tab${focusMember === k ? ' on' : ''}${has ? ' has' : ''}`}
-                        style={{ ['--mc' as any]: m?.color ?? 'var(--gold)' }}
-                        onClick={() => jumpToMember(k)}>{m?.name ?? k}</button>
-              );
-            })}
-          </div>
-          <button type="button" className="mn-arrow" onClick={() => stepMember(1)} aria-label="العضو التالي">›</button>
-        </div>
-
-        <ViewSwitcher view={view} onChange={switchView} usage={usage} />
-
-        {!rounds.length ? (
-          <div className="card">
-            <h3>لم تبدأ الجلسة بعد</h3>
-            <p className="hint">عند البدء تُنشأ الجولة ٠ العمياء وتُرسل مهامها إلى الوكيل. يمكنك لصق رد يدويًا بدل الوكيل في أي وقت.</p>
-            <button className="btn primary" onClick={start} disabled={starting || offlineMode}>
-              {starting ? <><span className="spin" /> جارٍ البدء…</> : 'ابدأ الجلسة'}
-            </button>
-          </div>
-        ) : view === 'compare' ? (
-          debateRounds.map((r) => (
-            <RoundStrip key={r.id} round={r} memberKeys={session.member_keys} msgs={msgs} jobs={jobs}
-                        currentRoundId={currentRound?.id ?? null}
-                        onPaste={(rid, k) => { setPaste({ roundId: rid, memberKey: k }); setPasteText(''); }} />
-          ))
-        ) : view === 'thread' ? (
-          <ThreadView rounds={debateRounds} msgs={msgs} />
-        ) : view === 'vs' ? (
-          <VsView round={currentRound} memberKeys={session.member_keys} msgs={msgs} />
-        ) : view === 'consensus' ? (
-          <ConsensusView round={currentRound} memberKeys={session.member_keys} msgs={msgs} jobs={jobs} />
-        ) : (
-          <RoundTableView round={currentRound} memberKeys={session.member_keys} msgs={msgs} title={title} />
-        )}
-
-        {finalRound && !verdict && (
-          <div className="card no-print" style={{ marginTop: 14 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <span className="spin" />
-              <b style={{ fontSize: 13 }}>جارٍ توليد قرار الحسم…</b>
-            </div>
-            <p className="hint" style={{ marginTop: 6 }}>
-              يكتبه {memberByKey(finalJobMember ?? '')?.name ?? 'العضو المختار'} في مهمة واحدة. تُحدَّث الصفحة تلقائيًا كل ١٠ ثوانٍ حتى يصل القرار، ثم تتوقف المتابعة.
-            </p>
-          </div>
-        )}
-
-        {verdict && (
-          <section className="verdict" id="verdict">
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="verdict-seal"><Icon name="scales" size={15} /></span>
-              <h3>قرار الحسم النهائي</h3>
-              <span style={{ flex: 1 }} />
-              <span className="chip gold">{memberByKey(verdict.member_key)?.name ?? verdict.member_key}</span>
-              <span className="chip">{fmt(verdict.captured_at)}</span>
-            </div>
-            <Markdown className="verdict-body" text={verdict.content} />
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }} className="no-print">
-              <button className="btn small ghost" onClick={() => { void navigator.clipboard?.writeText(verdict.content); say('نُسخ قرار الحسم.', 'ok'); }}>نسخ القرار</button>
-              <button className="btn small ghost" onClick={() => window.print()}>تصدير PDF</button>
-            </div>
-          </section>
-        )}
-
-        {settingsOpen && (
-          <section className="settings-body card" style={{ marginTop: 14 }}>
-            <PushToggle compact />
-            <label className="field" style={{ marginTop: 12 }}>
-              <span className="lbl">عنوان الجلسة</span>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input className="input" value={titleDraft} placeholder={session.title || 'عنوان الجلسة'}
-                       onChange={(e) => setTitleDraft(e.target.value)} onFocus={() => { if (!titleDraft) setTitleDraft(session.title || ''); }} />
-                <button className="btn small" disabled={titleBusy || !titleDraft.trim() || titleDraft.trim() === session.title}
-                        onClick={() => void saveTitle()}>حفظ</button>
-              </div>
-              <span className="hint">أي تعديل هنا يمنع أي تغيير تلقائي للعنوان بعد كده.</span>
-            </label>
-            <PasswordBox />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>اعتماد المرفقات تلقائيًا</span>
-              <button className={`btn small${session.auto_approve ? ' primary' : ''}`} disabled={offlineMode || busy}
-                      onClick={async () => {
-                        const next = !session.auto_approve;
-                        setBusy(true);
-                        try {
-                          await store2.setAutoApprove(session.id, next);
-                          await load(session.id);
-                          say(next ? 'الاعتماد التلقائي اتفعّل (٣٠ ثانية).' : 'الاعتماد التلقائي اتقفل — المراجعة يدوية.', 'ok');
-                        } catch (e: any) { say(e?.message ?? 'تعذر التغيير', 'err'); }
-                        finally { setBusy(false); }
-                      }}>{session.auto_approve ? 'مفعّل — ٣٠ ث' : 'مقفول (يدوي)'}</button>
-            </div>
-            <p className="hint" style={{ marginTop: 6 }}>الافتراضي يدوي: المرفق يستنى مراجعتك. لو فعّلته، أقصر مدة ٣٠ ثانية.</p>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
-              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>درجة الصراحة</span>
-              <div className="seg" style={{ maxWidth: 320 }}>
-                <button aria-pressed={honesty === 'balanced'} onClick={() => switchHonesty('balanced')}>متوازن</button>
-                <button aria-pressed={honesty === 'strict'} onClick={() => switchHonesty('strict')}>الحقيقة الصارمة</button>
-              </div>
-            </div>
-            <p className="hint" style={{ marginTop: 6 }}>تُحقن في برومبت كل عضو. الصارم يضيف محامي الشيطان عند الإجماع.</p>
-            <div className="members memberstrip" style={{ margin: '10px 0 0' }}>
-              {session.member_keys.map((k) => {
-                const m = memberByKey(k); if (!m) return null;
-                const has = answersInRound.has(k);
-                const label = has ? 'ردّ في هذه الجولة' : (answeredEarlier(k) ? 'ردّ في جولة سابقة' : 'بانتظار الوكيل');
-                return (
-                  <span key={k} className="member" style={{ ['--mc' as any]: m.color }} aria-pressed={has}>
-                    <span className="dot" />{m.name}<span className="chip" style={{ marginInlineStart: 4 }}>{label}</span>
-                  </span>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
-                     open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
-
-        {report && (
-          <section className="card" id="report" style={{ marginTop: 16 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>التقرير النهائي</h3>
-              <span style={{ flex: 1 }} />
-              <button className="btn small no-print" onClick={() => window.print()}>تصدير PDF</button>
-              <button className="btn small ghost no-print" onClick={() => { void navigator.clipboard?.writeText(report); say('نُسخ التقرير.', 'ok'); }}>نسخ</button>
-            </div>
-            <pre className="report-body">{report}</pre>
-          </section>
-        )}
-        </>
-        )}
+        ) : null}
       </main>
 
       {linkOpen && (
@@ -1566,25 +1334,14 @@ export default function SessionPage() {
               <strong>الجلسة</strong>
               <button className="tree-sheet-x" onClick={() => setChatSheet(false)} aria-label="إغلاق">إغلاق</button>
             </div>
-            <ViewSwitcher view={view} onChange={(k) => { setChatSheet(false); switchView(k); }} usage={usage} />
-            <div style={{ height: 12 }} />
             <Attachments sessionId={session.id} items={atts} onChange={() => void load(session.id)} say={say}
                          open={attOpen} onToggle={() => setAttOpen((v) => !v)} />
             <div style={{ marginTop: 12 }}><PasswordBox /></div>
             <div className="tree-sheet-foot">
-              <button className="btn small ghost" onClick={() => { setChatSheet(false); switchView('compare'); openSettings(); }}>إعدادات الجلسة</button>
+              <button className="btn small ghost" onClick={() => { setChatSheet(false); openSettings(); }}>إعدادات الجلسة</button>
               <button className="btn small ghost" onClick={() => { setChatSheet(false); setFinalOpen(true); setFinalText(''); setFinalMember('instinct'); }}>حسم الرئيس</button>
             </div>
           </div>
-        </div>
-      )}
-
-      {inVault && (
-        <div className="vaultbar no-print">
-          <span className="chip gold">خزنة خاصة</span>
-          <span className="hint" style={{ margin: 0 }}>نسخة محلية مشفّرة — لا تُرسل مهام للجسر من هنا.</span>
-          <span style={{ flex: 1 }} />
-          <button className="btn small ghost" onClick={() => void restoreFromVault()}>إخراج من الخزنة</button>
         </div>
       )}
 

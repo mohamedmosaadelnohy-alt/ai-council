@@ -1,29 +1,33 @@
 'use client';
 /* قائمة الإعدادات: درج (drawer) على أعلى طبقة عبر portal على body،
-   فوق الهيدر والـhero وكل الأقسام — بيتقفل بالـbackdrop أو Esc، وبيقفل تمرير الصفحة وهو مفتوح. */
+   فوق الهيدر والـhero وكل الأقسام — بيتقفل بالـbackdrop أو Esc، وبيقفل تمرير الصفحة وهو مفتوح.
+   v65-11: المظاهر التلاتة (داكن / نهاري دافئ / أبيض ناصع) + قسم واحد بس للقفل: «القفل والأمان».
+   اتشال قسم «الخصوصية والخزنة» وخيارات تخفّي محلي/جلسة محايدة نهائيًا. */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PushToggle } from '@/components/PushToggle';
-import { LockButton } from '@/components/LockButton';
+import { SecuritySheet } from '@/components/SecuritySheet';
+import { useLock } from '@/lib/lock';
+import { applyTheme, readTheme, THEME_LABEL, type Theme } from '@/lib/theme';
 
-export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
+export function AccountMenu({ email = null, onSignOut, demo }: {
   email?: string | null;
   onSignOut: () => void;
   demo?: boolean;
-  onOpenPrivacy?: () => void;
 }) {
+  const lock = useLock();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'warm'>('dark');
+  const [secOpen, setSecOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>('dark');
   const [zoom, setZoom] = useState<'sm' | 'md' | 'lg'>('md');
 
   useEffect(() => {
     setMounted(true);
-    const t = (localStorage.getItem('ai-council-theme') as 'dark' | 'warm') || 'dark';
+    setTheme(readTheme());
     const z = (localStorage.getItem('ai-council-zoom') as 'sm' | 'md' | 'lg') || 'md';
-    setTheme(t); setZoom(z);
-    document.documentElement.setAttribute('data-theme', t);
+    setZoom(z);
     document.documentElement.setAttribute('data-zoom', z);
   }, []);
 
@@ -42,12 +46,11 @@ export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
 
   const close = () => { setOpen(false); setConfirmOut(false); };
 
-  const apply = (t: 'dark' | 'warm', z: 'sm' | 'md' | 'lg') => {
+  const apply = (t: Theme, z: 'sm' | 'md' | 'lg') => {
     setTheme(t); setZoom(z);
-    localStorage.setItem('ai-council-theme', t);
     localStorage.setItem('ai-council-zoom', z);
-    document.documentElement.setAttribute('data-theme', t);
     document.documentElement.setAttribute('data-zoom', z);
+    applyTheme(t);
   };
 
   const drawer = (
@@ -64,11 +67,12 @@ export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
 
           <PushToggle />
 
-          <div className="acct-row">
+          <div className="acct-row col">
             <span>المظهر</span>
-            <span style={{ display: 'flex', gap: 6 }}>
-              <button className="btn small" aria-pressed={theme === 'dark'} onClick={() => apply('dark', zoom)}>داكن</button>
-              <button className="btn small" aria-pressed={theme === 'warm'} onClick={() => apply('warm', zoom)}>نهاري دافئ</button>
+            <span className="theme3">
+              {(['dark', 'warm', 'white'] as Theme[]).map((t) => (
+                <button key={t} className="btn small" aria-pressed={theme === t} onClick={() => apply(t, zoom)}>{THEME_LABEL[t]}</button>
+              ))}
             </span>
           </div>
           <div className="acct-row">
@@ -82,18 +86,19 @@ export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
 
           <hr className="sdrawer-sep" />
 
-          <button className="sdrawer-row" onClick={() => { close(); onOpenPrivacy?.(); }}>
+          {/* v65-11: قسم واحد فقط للقفل — نافذة صلبة معتمة فوق الدرج */}
+          <button className="sdrawer-row" onClick={() => setSecOpen(true)} aria-haspopup="dialog">
             <span className="sdrawer-ic" aria-hidden>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3.2l7 2.6v5.5c0 4.2-2.8 7.4-7 9.1-4.2-1.7-7-4.9-7-9.1V5.8z" />
-                <path d="M9.4 12.1l1.9 1.9 3.5-3.7" />
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" /><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" /><circle cx="12" cy="15.3" r="1.2" />
               </svg>
             </span>
-            <span className="sdrawer-tx"><b>الخصوصية والخزنة</b><span>تخفّي محلي، جلسة محايدة، والجلسات المقفولة</span></span>
+            <span className="sdrawer-tx">
+              <b>القفل والأمان</b>
+              <span>{lock.hasPin ? (lock.hasBio ? 'بصمة + PIN · إخفاء فوري' : 'PIN · إخفاء فوري') : 'إعداد PIN وبصمة · إخفاء فوري'}</span>
+            </span>
             <span className="sdrawer-caret" aria-hidden>‹</span>
           </button>
-
-          <LockButton asRow />
 
           <hr className="sdrawer-sep" />
 
@@ -117,6 +122,7 @@ export function AccountMenu({ email = null, onSignOut, demo, onOpenPrivacy }: {
     <>
       <button className="acct-btn" aria-label="الحساب والإعدادات" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)}>☰</button>
       {open && mounted && createPortal(drawer, document.body)}
+      {secOpen && mounted && <SecuritySheet onClose={() => setSecOpen(false)} />}
     </>
   );
 }
