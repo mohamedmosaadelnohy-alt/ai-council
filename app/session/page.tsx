@@ -518,6 +518,11 @@ export default function SessionPage() {
   const [busy, setBusy] = useState(false);
   /* v65-20: مشاركة أندرويد اللي بتتبعت لوحدها */
   const [autoShare, setAutoShare] = useState<{ text: string; at: number } | null>(null);
+  /* v65-23: تعليم الجلسة مقروءة أول ما تفتح — بيشيل العلامة الزرقاء في قائمة الجلسات */
+  useEffect(() => {
+    if (!id) return;
+    try { localStorage.setItem(`ai-council-lastread-${id}`, new Date().toISOString()); } catch { /* ignore */ }
+  }, [id]);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get('private') === '1') setIsPrivate(true);
@@ -1253,6 +1258,7 @@ export default function SessionPage() {
                         onLinkSession={() => setLinkOpen(true)}
                         onUnlinkSession={() => { setLinkedId(null); setLinkedTitle(null); }}
                         linkedLabel={linkedTitle}
+                        openingAt={session?.created_at ?? null}
                         roundNotes={rounds.filter((r) => r.idx >= 1 && (r.user_text ?? '').trim()).map((r) => ({ id: r.id, text: String(r.user_text), at: r.started_at ?? '' }))}
                         autoShare={autoShare}
                         onAutoShared={() => {

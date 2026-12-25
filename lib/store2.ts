@@ -598,6 +598,51 @@ export async function registerChatMedia(sessionId: string, items: MediaItem[]): 
   return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }
 
+/* ---------- v65-23: «حذف من عند الجميع» ----------
+   بيلغي الجوبات اللي لسه queued على الجولة المرتبطة بالرسالة — وبس.
+   أي job بحالة running/done/cancelled/skipped، وأي جولة مقفولة، ما بيتلمسوش خالص. */
+export async function cancelQueuedJobs(roundId: string | null | undefined): Promise<number> {
+  if (!roundId) return 0;
+  if (isDemo()) {
+    try {
+      const db = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}');
+      for (const s of db.sessions || []) {
+        const st = JSON.parse(localStorage.getItem(`ai-council-demo-session-${s.id}`) || '{}');
+        let n = 0;
+        for (const j of st.jobs || []) {
+          if (j.round_id === roundId && j.status === 'queued') { j.status = 'cancelled'; j.finished_at = now(); n++; }
+        }
+        if (n) localStorage.setItem(`ai-council-demo-session-${s.id}`, JSON.stringify(st));
+      }
+    } catch { /* ignore */ }
+    return 0;
+  }
+  if (!supabase) return 0;
+  /* الجولة المقفولة ما تتلمسش */
+  try {
+    const { data: r } = await supabase.from('rounds').select('closed_at').eq('id', roundId).single();
+    if (r && (r as { closed_at?: string | null }).closed_at) return 0;
+  } catch { /* ignore */ }
+  const { data, error } = await supabase.from('jobs')
+    .update({ status: 'cancelled', finished_at: now() })
+    .eq('round_id', roundId)
+    .eq('status', 'queued')
+    .select('id');
+  if (error) throw error;
+  return ((data ?? []) as { id: string }[]).length;
+}
+
+/** v65-23: تعديل نص رسالة محمد المرتبطة بجولة — بيتحدّث في rounds.user_text كمان */
+export async function editRoundUserText(roundId: string | null | undefined, text: string): Promise<boolean> {
+  if (!roundId) return false;
+  if (isDemo()) return true;
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from('rounds').update({ user_text: text }).eq('id', roundId);
+    return !error;
+  } catch { return false; }
+}
+
 export async function editChat(id: string, body: string): Promise<boolean> {
   if (isDemo() || !supabase) return false;
   const { error } = await supabase.from('chat_messages').update({ body, edited_at: now() }).eq('id', id);

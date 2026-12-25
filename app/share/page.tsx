@@ -46,6 +46,69 @@ export default function SharePage() {
   /* ---------- v65-20: مشاركة لينك/نص = صفر ضغطات ----------
      آخر جلسة عادية مفتوحة (ممنوع الخاص نهائيًا) ← حفظ محلي فورًا ← تسليم الإرسال للجلسة نفسها
      (نفس مسار الضغط بالظبط: رسالة في الشات + جولة للأعضاء) ← الصفحة تقفل لوحدها. */
+  /* ---------- v65-23: بطاقة الإرسال السريعة ---------- */
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [comment, setComment] = useState('');
+  const [dest, setDest] = useState<'last' | 'new'>('last');
+  const [sending, setSending] = useState(false);
+  const [quickErr, setQuickErr] = useState<string | null>(null);
+  const [destName, setDestName] = useState<string>('آخر جلسة');
+
+  useEffect(() => {
+    try {
+      const hidden = vault.hiddenIds();
+      const last = lastSession();
+      if (last && !hidden.includes(last.id)) {
+        setDest('last');
+        const rows = JSON.parse(localStorage.getItem('ai-council-demo-v1') || '{}').sessions || [];
+        const row = rows.find((x: { id: string }) => x.id === last.id);
+        setDestName(row?.title ? String(row.title).slice(0, 28) : 'آخر جلسة');
+      } else {
+        setDest('new');
+        setDestName('جلسة جديدة');
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const quickSend = useCallback(async () => {
+    const r = routeRef.current;
+    if (!r || sending) return;
+    setSending(true); setQuickErr(null);
+    const link = (r.url || '').trim() || (r.text || '').trim();
+    const text = comment.trim() ? `${comment.trim()}\n${link}` : link;
+    if (!text) { setQuickErr('مفيش لينك ولا نص في المشاركة'); setSending(false); return; }
+    const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+    try {
+      const vaultMod = await import('@/lib/vault');
+      const hidden = vaultMod.hiddenIds();
+      const last = lastSession();
+      const target = dest === 'last' && last && !hidden.includes(last.id) ? last.id : null;
+      if (!target) {
+        const store2 = await import('@/lib/store2');
+        const member_keys = MEMBERS.map((m) => m.key);
+        const row = await store2.createSessionOnly({ folder_id: null, title: '', task_text: text, rounds: DEFAULT_ROUNDS, member_keys });
+        try { await store2.startEngine({ ...row, member_keys }); } catch { /* ignore */ }
+        window.location.replace(`/session/?id=${encodeURIComponent(row.id)}${isDemo ? '&demo=1' : ''}`);
+        return;
+      }
+      /* (١) الطابور المحلي أول */
+      try {
+        const key = `ai-council-chat-${target}`;
+        const raw = localStorage.getItem(key);
+        const list = raw ? JSON.parse(raw) : [];
+        list.push({ id: 'me-' + Date.now(), roundId: null, text, at: new Date().toISOString(),
+                    quote: null, quoteId: null, quoteText: null, targets: [], media: [], pending: true });
+        localStorage.setItem(key, JSON.stringify(list.slice(-60)));
+      } catch { /* ignore */ }
+      /* (٢) تسليم الإرسال للجلسة (رسالة + جولة) وبعدها تقفل نفسها بهدوء */
+      stashShare({ text, mode: 'session', sessionId: target });
+      window.location.replace(`/session/?id=${encodeURIComponent(target)}&autosend=1&share=1${isDemo ? '&demo=1' : ''}`);
+    } catch (e) {
+      setQuickErr((e as Error).message || 'فشل الإرسال');
+      setSending(false);
+    }
+  }, [comment, dest, sending]);
+
   const autoSent = useRef(false);
   const autoSend = useCallback(async (r: ShareRoute, demo: boolean) => {
     if (autoSent.current) return;
@@ -120,8 +183,8 @@ export default function SharePage() {
     setRecentId(recentSession()?.id ?? null);
     // كلام محمد مع الرابط = مفيش قالب افتراضيًا (قاعدته الثابتة)، ويقدر يختار قالب بنفسه
     setChoice(r.mode === 'user' ? 'none' : 'auto');
-    /* v65-20: إرسال تلقائي فورًا — مفيش شاشة اختيار ولا ضغطة */
-    void autoSend(r, q.get('demo') === '1');
+    /* v65-23: مفيش إرسال تلقائي — بطاقة إرسال سريعة (معاينة + تعليق اختياري + وجهة + زر واحد) */
+    setQuickOpen(true);
   }, []);
 
   // معرّفات جلسات الخزنة: تتقرأ من الجهاز، والعنوان ما يظهرش غير بعد فتح القفل
@@ -227,6 +290,42 @@ export default function SharePage() {
     await clearSharedMedia();          // v64.1: الإلغاء يمسح الملف المؤقت فورًا
     goWith('/');
   };
+
+  /* v65-23: بطاقة الإرسال السريعة — معاينة الرابط + تعليق اختياري + الوجهة + زر واحد */
+  if (quickOpen && route && !filesMode) {
+    const link = ((route as { url?: string }).url || (route as { text?: string }).text || '').trim();
+    let host = '';
+    try { host = new URL(link).hostname.replace(/^www\./, ''); } catch { host = ''; }
+    return (
+      <div className="sharewrap">
+        <div className="sharecard qshare">
+          <div className="share-h">
+            <span className="chip gold">مشاركة سريعة</span>
+            <button className="share-x" onClick={() => goWith('/')} aria-label="إلغاء">✕</button>
+          </div>
+          <div className="qshare-link">
+            {host ? <img src={`https://www.google.com/s2/favicons?domain=${host}&sz=64`} alt="" width={26} height={26} /> : <span className="qshare-globe">🔗</span>}
+            <span className="qshare-tx">
+              <b>{host || 'رابط'}</b>
+              <span>{shortLink(link)}</span>
+            </span>
+          </div>
+          <textarea className="qshare-in" rows={2} value={comment} onChange={(e) => setComment(e.target.value)}
+                    placeholder="تعليقك (اختياري) — لو سيبته فاضي هيتبعت اللينك لوحده" />
+          <div className="qshare-dest">
+            <button className={`btn small ${dest === 'last' ? 'primary' : 'ghost'}`} onClick={() => setDest('last')}>
+              آخر جلسة{dest === 'last' && destName ? `: ${destName}` : ''}
+            </button>
+            <button className={`btn small ${dest === 'new' ? 'primary' : 'ghost'}`} onClick={() => setDest('new')}>جلسة جديدة</button>
+          </div>
+          {quickErr ? <p className="share-err">{quickErr}</p> : null}
+          <button className="btn primary qshare-send" disabled={sending} onClick={() => void quickSend()}>
+            {sending ? '…' : 'إرسال'}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (filesMode) {
     const needle = q.trim().toLowerCase();

@@ -21,6 +21,7 @@ import { StateBadge } from '@/components/StateBadge';
 import * as offline from '@/lib/offline';
 import { supabase, hasConfig } from '@/lib/supabase';
 import * as store from '@/lib/store';
+import { lastActivity } from '@/lib/store';
 import * as store2 from '@/lib/store2';
 import { deriveTitle, isDerivedTitle } from '@/lib/title';
 import { MEMBERS } from '@/lib/types';
@@ -342,6 +343,52 @@ export default function Page() {
   }, [lock.unlocked, lock.tick]);
 
   const shown = useMemo(() => sessions.filter((s) => !hidden.includes(s.id) && !s.is_private), [sessions, hidden]);
+  /* ---------- v65-23: قائمة الجلسات زي تليجرام ---------- */
+  const [lastAct, setLastAct] = useState<Record<string, string>>({});
+  const [lastRead, setLastRead] = useState<Record<string, string>>({});
+  const [pinned, setPinned] = useState<string[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const map = await store.lastActivity();
+        if (alive) setLastAct(map);
+      } catch { /* ignore */ }
+      try {
+        const raw = localStorage.getItem('ai-council-pinned');
+        if (alive && raw) setPinned((JSON.parse(raw) as string[]).slice(0, 5));
+      } catch { /* ignore */ }
+      try {
+        const reads: Record<string, string> = {};
+        for (const s of sessions) {
+          const v = localStorage.getItem(`ai-council-lastread-${s.id}`);
+          if (v) reads[s.id] = v;
+        }
+        if (alive) setLastRead(reads);
+      } catch { /* ignore */ }
+    })();
+    return () => { alive = false; };
+  }, [sessions.length, sessions]);
+
+  const togglePin = (id: string) => {
+    setPinned((cur) => {
+      const has = cur.includes(id);
+      let next: string[];
+      if (has) next = cur.filter((x) => x !== id);
+      else if (cur.length >= 5) { say('الحد الأقصى ٥ جلسات مثبتة — الغِ تثبيت واحدة الأول.', 'err'); return cur; }
+      else next = [...cur, id];
+      try { localStorage.setItem('ai-council-pinned', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const actOf = (s: { id: string; created_at: string; updated_at?: string }) => lastAct[s.id] || s.updated_at || s.created_at;
+  const unreadOf = (s: { id: string }) => {
+    const a = lastAct[s.id];
+    if (!a) return 0;
+    const r = lastRead[s.id];
+    return !r || a > r ? 1 : 0;
+  };
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -352,13 +399,22 @@ export default function Page() {
   const visible = useMemo(() => {
     const inFolder = activeFolder ? shown.filter((s) => s.folder_id === activeFolder) : shown;
     const term = q.trim().toLowerCase();
-    if (!term) return inFolder;
+    const sorted = [...inFolder].sort((a, b) => {
+      const pa = pinned.indexOf(a.id), pb = pinned.indexOf(b.id);
+      if (pa !== -1 || pb !== -1) {
+        if (pa === -1) return 1;
+        if (pb === -1) return -1;
+        return pa - pb;
+      }
+      return new Date(actOf(b)).getTime() - new Date(actOf(a)).getTime();
+    });
+    if (!term) return sorted;
     // بحث في العنوان وفي نص السؤال — بيشتغل على البيانات المحفوظة أوفلاين برضه
-    return inFolder.filter((s) => {
+    return sorted.filter((s) => {
       const title = isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title;
       return String(title || '').toLowerCase().includes(term) || String(s.task_text || '').toLowerCase().includes(term);
     });
-  }, [shown, activeFolder, q]);
+  }, [shown, activeFolder, q, lastAct, lastRead, pinned]);
 
   async function startQuick(explicit?: string, files: UCPick[] = []) {
     const text = (explicit ?? task).trim();
@@ -631,7 +687,11 @@ export default function Page() {
               <div className="grid">
                 {visible.map((s) => (
                   <article key={s.id} className="card">
-                    <h3>{isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title}</h3>
+                    <h3>
+                      {pinned.includes(s.id) ? <span className="pin-ic" aria-label="مثبتة">📌</span> : null}
+                      {unreadOf(s) ? <span className="unread-dot" aria-label="ردود جديدة" /> : null}
+                      {isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title}
+                    </h3>
                     {!isDerivedTitle(s.title, s.task_text) && (
                       <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                         {s.task_text}
@@ -642,7 +702,7 @@ export default function Page() {
                       {/* v65-10: عرض فقط — جلسة شغالة من غير نشاط أكتر من 20 دقيقة حالتها تبقى «متوقفة» */}
                       <StateBadge overview={overview[s.id]} status={s.status}
                                   stale={s.status === 'running' && (Date.now() - new Date(s.updated_at).getTime() > 20 * 60 * 1000)} />
-                      <span className="chip">{fmt(s.created_at)}</span>
+                      <span className="chip">{fmt(actOf(s))}</span>
                     </div>
                     <div className="meta mchips">
                       {s.member_keys.map((k) => {
@@ -661,6 +721,9 @@ export default function Page() {
                         <button aria-label="خيارات الجلسة" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋮</button>
                         {menuFor === s.id && (
                           <div className="kebab-menu" role="menu">
+                            <button role="menuitem" onClick={() => { setMenuFor(null); togglePin(s.id); }}>
+                              {pinned.includes(s.id) ? 'إلغاء التثبيت' : 'تثبيت'}
+                            </button>
                             <button role="menuitem" onClick={() => {
                               setMenuFor(null);
                               setConfirm({

@@ -2632,3 +2632,34 @@ body.kb-open{overflow:hidden}
 .tg-copy-ok{font-size:12px;line-height:1;font-weight:800}
 .tg-me-f .tg-copy{margin-inline-end:4px}
 .tg-foot .tg-copy{margin-inline-end:6px}
+/* ===== v65-23: وقت على كل فقاعة + قائمة الضغط المطوّل + قائمة الجلسات زي تليجرام + بطاقة المشاركة ===== */
+
+/* «معدّلة» جنب الوقت */
+.tg-edited{font-size:10.5px;color:var(--faint);opacity:.85;margin-inline-end:4px}
+
+/* قائمة الضغط المطوّل: أزرار أوضح ومريحة للإصبع */
+.tg-menu{min-width:180px}
+.tg-menu button{padding:11px 14px;font-size:13.5px}
+.tg-menu button.danger{color:#f08a8a}
+
+/* قائمة الجلسات: دبوس + نقطة الردود الجديدة */
+.pin-ic{font-size:12px;margin-inline-end:6px;opacity:.9}
+.unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3B82F6;
+  box-shadow:0 0 0 3px rgba(59,130,246,.18);margin-inline-end:7px;vertical-align:middle}
+
+/* بطاقة الإرسال السريعة (share) */
+.qshare{padding:14px}
+.qshare-link{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;
+  border:1px solid var(--line);background:var(--panel2);margin:10px 0}
+.qshare-link img{border-radius:6px;flex:0 0 auto}
+.qshare-globe{font-size:18px;flex:0 0 auto}
+.qshare-tx{display:flex;flex-direction:column;min-width:0}
+.qshare-tx b{font-size:13px;color:var(--text)}
+.qshare-tx span{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qshare-in{width:100%;box-sizing:border-box;border-radius:14px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--text);font-family:inherit;font-size:13.5px;line-height:1.6;
+  padding:10px 12px;resize:none;margin-bottom:10px}
+.qshare-in:focus{outline:none;border-color:color-mix(in srgb,var(--gold) 42%,var(--line))}
+.qshare-dest{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.qshare-send{width:100%;justify-content:center}
+.share-err{color:#f08a8a;font-size:12px;margin:0 0 8px}

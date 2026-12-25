@@ -352,7 +352,7 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared, roundNotes }: {
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared, roundNotes, openingAt }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -382,6 +382,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   /** v65-21: نصوص رسايل محمد اللي بدأت جولات (rounds.user_text) — تتدمج في الخط الزمني
      لو مفيش صف chat_messages مطابق، عشان رسالة ضايعة ما تختفيش من الشات. */
   roundNotes?: { id: string; text: string; at: string }[];
+  /** v65-23: وقت إنشاء الجلسة — بيتعرض على الرسالة الافتتاحية الأولى */
+  openingAt?: string | null;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
@@ -457,7 +459,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
           .filter((n) => (n.text || '').trim() && !have.has(key(n.text, n.at)))
           .map((n) => ({ id: `rn-${n.id}`, sid: null, roundId: n.id, text: n.text, at: n.at,
                          quote: null, quoteId: null, quoteText: null, targets: [], media: [] }));
-        const merged = [...mergedBase, ...notes].sort((a, b) => tsOf(a.at) - tsOf(b.at));
+        const hiddenNow = (() => { try { return JSON.parse(localStorage.getItem(`ai-council-hidden-${sessionId}`) || '[]') as string[]; } catch { return []; } })();
+        const merged = [...mergedBase, ...notes]
+          .filter((m) => !hiddenNow.includes(m.id))
+          .sort((a, b) => tsOf(a.at) - tsOf(b.at));
         setSent(merged);
         if (!privateChat) { try { localStorage.setItem(storeKey, JSON.stringify(merged.slice(-60))); } catch { /* ignore */ } }
         return;
@@ -812,6 +817,14 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     d.row?.style.setProperty('--swipe', '0');
   }
 
+  /* v65-23: إلغاء السحب/الضغط المطوّل (مكالمة جاية أو سكرول) */
+  function onCancel() {
+    if (longRef.current) { window.clearTimeout(longRef.current); longRef.current = null; }
+    const d = dragRef.current;
+    if (d && d.raf) { try { window.cancelAnimationFrame(d.raf); } catch { /* ignore */ } }
+    dragRef.current = null;
+  }
+
   function onUp(e: React.PointerEvent, t: QuoteTarget) {
     const d = dragRef.current;
     dragRef.current = null;
@@ -942,15 +955,41 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
     const clean = stripIso(editText).trim();
     if (!clean) return;
     const ok = await store2.editChat(id, clean);
+    /* v65-23: لو الرسالة مرتبطة بجولة، النص الجديد يتكتب في rounds.user_text كمان */
+    const target = sent.find((x) => x.id === id);
+    if (target?.roundId) await store2.editRoundUserText(target.roundId, clean);
     persist(sent.map((x) => (x.id === id ? { ...x, text: clean, edited: true } : x)));
     setEditing(null); setEditText(''); setMenu(null);
     if (!ok) setNote('التعديل محفوظ على الجهاز بس — السيرفر مش متاح.');
   }
 
-  async function remove(s: SentMsg) {
-    await store2.deleteChat(s.id);
+  /* v65-23: «حذف من عندي» = إخفاء محلي بس — صفر مساس بقاعدة البيانات */
+  const hiddenKey = `ai-council-hidden-${sessionId}`;
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+  useEffect(() => {
+    try { const raw = localStorage.getItem(hiddenKey); setHiddenIds(raw ? JSON.parse(raw) : []); } catch { setHiddenIds([]); }
+  }, [hiddenKey]);
+  function hideLocal(s: SentMsg) {
+    const next = [...new Set([...hiddenIds, s.id])];
+    setHiddenIds(next);
+    try { localStorage.setItem(hiddenKey, JSON.stringify(next.slice(-200))); } catch { /* ignore */ }
     persist(sent.filter((x) => x.id !== s.id));
     setMenu(null);
+  }
+
+  /* v65-23: «حذف من عند الجميع» = حذف نهائي من القاعدة + إلغاء الجوبات اللي لسه queued بس */
+  async function removeEverywhere(s: SentMsg) {
+    setMenu(null);
+    try {
+      if (s.roundId) await store2.cancelQueuedJobs(s.roundId);
+      await store2.deleteChat(s.id);
+      await store2.editRoundUserText(s.roundId, '');
+    } catch { /* ignore */ }
+    persist(sent.filter((x) => x.id !== s.id));
+  }
+
+  async function remove(s: SentMsg) {
+    await removeEverywhere(s);
   }
 
   async function undo(s: SentMsg) {
@@ -973,12 +1012,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
       <div className="tg-scroll">
         {/* سؤال محمد اللي فتح الجلسة: أول رسالة في الثريد — مفيش فقاعة خالص في الخاص */}
         {hasTopic && (
-          <div className="tg-me tg-open" id={`tg-open`}>
+          <div className="tg-me tg-open" id={`tg-open`}
+               onPointerDown={(e) => onDown(e, opening)}
+               onPointerUp={(e) => onUp(e, opening)}
+               onPointerCancel={onCancel}
+               onContextMenu={(e) => { e.preventDefault(); setMenu({ id: taskText, mine: true }); }}>
             <MeAvatar />
             <div className="tg-me-b">
               <MeHead />
               <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
               <div className="tg-me-f">
+                {openingAt ? <span className="tg-tm">{time(openingAt)}</span> : null}
                 <CopyBtn text={taskText} />
               </div>
             </div>
@@ -1108,14 +1152,17 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         </button>
       )}
 
-      {menu && menuTarget && (
+      {menu && (menuTarget || menu.id === taskText) && (
         <div className="tg-menu-wrap" onClick={() => setMenu(null)}>
           <div className="tg-menu" onClick={(e) => e.stopPropagation()}>
-            {menu.mine ? (
+            {menu.id === taskText ? (
+              <button onClick={() => { void navigator.clipboard?.writeText(taskText); setMenu(null); }}>نسخ نص السؤال</button>
+            ) : menu.mine ? (
               <>
                 <button onClick={() => { setEditing(menu.id); setEditText((menuTarget as SentMsg).text); setMenu(null); }}>تعديل</button>
-                <button onClick={() => { void navigator.clipboard?.writeText((menuTarget as SentMsg).text); setMenu(null); }}>نسخ</button>
-                <button className="danger" onClick={() => void remove(menuTarget as SentMsg)}>حذف</button>
+                <button onClick={() => { void navigator.clipboard?.writeText((menuTarget as SentMsg).text); setMenu(null); }}>نسخ النص</button>
+                <button className="danger" onClick={() => hideLocal(menuTarget as SentMsg)}>حذف من عندي</button>
+                <button className="danger" onClick={() => void removeEverywhere(menuTarget as SentMsg)}>حذف من عند الجميع</button>
                 <button onClick={() => { const s = menuTarget as SentMsg; setMenu(null); void undo(s); }}>تراجع عن التوجيه</button>
               </>
             ) : (

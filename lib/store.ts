@@ -113,6 +113,40 @@ export type OverviewRow = {
   needs_human: boolean;
 };
 
+/* ---------- v65-23: آخر نشاط لكل جلسة (آخر رد أو آخر رسالة) ----------
+   بيستخدم لترتيب قائمة الجلسات زي تليجرام، ولحساب علامة «رد جديد». */
+export async function lastActivity(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const bump = (sid?: string | null, at?: string | null) => {
+    if (!sid || !at) return;
+    if (!out[sid] || out[sid] < at) out[sid] = at;
+  };
+  if (isDemo()) {
+    try {
+      const db = demoRead();
+      for (const s of db.sessions || []) {
+        let st: any = {};
+        try { st = JSON.parse(localStorage.getItem(`ai-council-demo-session-${s.id}`) || '{}'); } catch { st = {}; }
+        for (const m of st.messages || []) bump(s.id, m.captured_at);
+        for (const c of st.chat || []) bump(s.id, c.created_at);
+      }
+    } catch { /* ignore */ }
+    return out;
+  }
+  if (!supabase) return out;
+  try {
+    const { data } = await supabase.from('messages').select('session_id,captured_at')
+      .order('captured_at', { ascending: false }).limit(300);
+    for (const r of (data ?? []) as { session_id?: string; captured_at?: string }[]) bump(r.session_id, r.captured_at);
+  } catch { /* ignore */ }
+  try {
+    const { data } = await supabase.from('chat_messages').select('session_id,created_at')
+      .order('created_at', { ascending: false }).limit(300);
+    for (const r of (data ?? []) as { session_id?: string; created_at?: string }[]) bump(r.session_id, r.created_at);
+  } catch { /* ignore */ }
+  return out;
+}
+
 export async function listOverview(): Promise<OverviewRow[]> {
   if (isDemo()) {
     const db = demoRead();
