@@ -643,6 +643,120 @@ export async function editRoundUserText(roundId: string | null | undefined, text
   } catch { return false; }
 }
 
+/* ---------- v65-24: ريكورد صوتي يدوي لرد عضو (بالطلب فقط) ----------
+   التطبيق بيعمل جوب TTS على الجسر (kind='tts')، والرنر هو اللي بيولّد MP3
+   ويرفعه على Storage ويكتب messages.audio_url. التطبيق بيقرأ المسار ويشغّله،
+   وأي تشغيل تاني بيشتغل من الملف المحفوظ من غير توليد جديد. */
+export async function requestTts(sessionId: string, msg: { id: string; member_key: string; round_id?: string | null; content: string }): Promise<{ jobId: string | null; error: string | null }> {
+  const text = (msg.content || '').trim();
+  if (!text) return { jobId: null, error: 'الرسالة فاضية' };
+  if (isDemo()) {
+    const st = demoState(sessionId) as DemoState & { tts?: Record<string, string> };
+    st.tts = st.tts || {};
+    demoWrite(sessionId, st);
+    return { jobId: 'tts-demo-' + msg.id, error: null };
+  }
+  if (!supabase) return { jobId: null, error: 'إعدادات المشروع غير مكتملة' };
+  try {
+    const { data, error } = await supabase.from('jobs').insert({
+      session_id: sessionId,
+      round_id: msg.round_id ?? null,
+      member_key: msg.member_key,
+      kind: 'tts',
+      status: 'queued',
+      prompt: text,
+      attachment_id: null
+    }).select('id').single();
+    if (error) return { jobId: null, error: [error.code, error.message].filter(Boolean).join(' · ') };
+    return { jobId: (data as { id: string }).id, error: null };
+  } catch (e) {
+    return { jobId: null, error: (e as Error).message || 'فشل إنشاء جوب الصوت' };
+  }
+}
+
+/** حالة جوبات الصوت + مسار الصوت المخزّن لكل رسالة */
+/* v65-24: استلام صوت الجوب من الرنر (base64) ورفعه على Storage بجلسة المستخدم،
+   وبعدها حفظ المسار مع الرسالة (caching: أي تشغيل بعد كده من الملف نفسه). */
+export async function takeTtsResult(sessionId: string, msg: { id: string; member_key: string; round_id?: string | null }): Promise<string | null> {
+  if (isDemo() || !supabase) return null;
+  try {
+    const { data: jobs } = await supabase.from('jobs')
+      .select('id,status,result,error')
+      .eq('session_id', sessionId).eq('kind', 'tts').eq('member_key', msg.member_key)
+      .order('created_at', { ascending: false }).limit(3);
+    const job = ((jobs ?? []) as { id: string; status: string; result?: { audio_base64?: string; mime?: string } | null }[])
+      .find((j) => j.status === 'done' && j.result && j.result.audio_base64);
+    if (!job) return null;
+    const b64 = String(job.result!.audio_base64 || '');
+    const mime = String(job.result!.mime || 'audio/mpeg');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: mime });
+    const ext = mime.includes('wav') ? 'wav' : 'mp3';
+    const path = `${sessionId}/${msg.id}.${ext}`;
+    const up = await supabase.storage.from('voice').upload(path, blob, { upsert: true, contentType: mime });
+    if (up.error) return null;
+    const pub = supabase.storage.from('voice').getPublicUrl(path);
+    const url = pub.data.publicUrl;
+    await supabase.from('messages').update({ audio_url: url }).eq('id', msg.id);
+    return url;
+  } catch { return null; }
+}
+
+export async function ttsState(sessionId: string): Promise<{ jobs: Record<string, string>; audio: Record<string, string> }> {
+  const out = { jobs: {} as Record<string, string>, audio: {} as Record<string, string> };
+  if (isDemo()) {
+    /* وضع المعاينة: الصوت بيتقرا من المخزن المحلي (مفتاحه round_id|member_key) */
+    try {
+      const st = demoState(sessionId) as DemoState & { tts?: Record<string, string> };
+      out.audio = { ...(st.tts || {}) };
+    } catch { /* ignore */ }
+    return out;
+  }
+  if (!supabase) return out;
+  try {
+    const { data: js } = await supabase.from('jobs')
+      .select('id,member_key,round_id,status,error,created_at')
+      .eq('session_id', sessionId).eq('kind', 'tts')
+      .order('created_at', { ascending: false }).limit(50);
+    for (const j of (js ?? []) as { id: string; round_id: string | null; member_key: string; status: string }[]) {
+      const key = `${j.round_id ?? ''}|${j.member_key}`;
+      if (!out.jobs[key]) out.jobs[key] = String(j.status);
+    }
+  } catch { /* ignore */ }
+  try {
+    const { data: ms } = await supabase.from('messages')
+      .select('id,audio_url').eq('session_id', sessionId).not('audio_url', 'is', null);
+    for (const m of (ms ?? []) as { id: string; audio_url: string }[]) {
+      if (m.audio_url) out.audio[m.id] = m.audio_url;
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+
+/** v65-24: تعديل نص سؤال الافتتاح — يكتب في rounds.user_text للجولة 0 وفي sessions.task_text */
+/** v65-24: هل سؤال الافتتاح اتعدّل؟ (rounds.user_text للجولة 0) */
+export async function openingEditedState(sessionId: string, roundId: string): Promise<boolean> {
+  if (isDemo()) return false;
+  if (!supabase) return false;
+  try {
+    const { data } = await supabase.from('rounds').select('user_text').eq('id', roundId).single();
+    const v = (data as { user_text?: string | null } | null)?.user_text;
+    return !!(v && String(v).trim());
+  } catch { return false; }
+}
+
+export async function editOpeningText(sessionId: string, roundId: string | null | undefined, text: string): Promise<boolean> {
+  if (isDemo()) return true;
+  if (!supabase) return false;
+  try {
+    if (roundId) await supabase.from('rounds').update({ user_text: text }).eq('id', roundId);
+    const { error } = await supabase.from('sessions').update({ task_text: text }).eq('id', sessionId);
+    return !error;
+  } catch { return false; }
+}
+
 export async function editChat(id: string, body: string): Promise<boolean> {
   if (isDemo() || !supabase) return false;
   const { error } = await supabase.from('chat_messages').update({ body, edited_at: now() }).eq('id', id);

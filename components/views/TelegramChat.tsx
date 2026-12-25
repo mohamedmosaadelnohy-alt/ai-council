@@ -352,7 +352,52 @@ function ChatMedia({ items }: { items: MediaItem[] }) {
   );
 }
 
-export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared, roundNotes, openingAt }: {
+/** v65-24: مشغّل ريكورد داخل الفقاعة — تشغيل/إيقاف، شريط تقديم، سرعة 1x/1.5x/2x */
+function VoicePlayer({ url }: { url: string }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [cur, setCur] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [rate, setRate] = useState(1);
+  const toggle = () => {
+    const a = ref.current;
+    if (!a) return;
+    if (a.paused) { void a.play().catch(() => setPlaying(false)); }
+    else a.pause();
+  };
+  const cycle = () => {
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+    setRate(next);
+    if (ref.current) ref.current.playbackRate = next;
+  };
+  const fmt = (n: number) => {
+    if (!isFinite(n) || n < 0) n = 0;
+    const m = Math.floor(n / 60), sec = Math.floor(n % 60);
+    return `${m}:${String(sec).padStart(2, '0')}`;
+  };
+  return (
+    <div className="vp" dir="ltr">
+      <audio ref={ref} src={url} preload="metadata"
+             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setCur(0); }}
+             onTimeUpdate={(e) => setCur((e.target as HTMLAudioElement).currentTime)}
+             onLoadedMetadata={(e) => { const a = e.target as HTMLAudioElement; setDur(a.duration || 0); a.playbackRate = rate; }} />
+      <button type="button" className="vp-play" onClick={toggle} aria-label={playing ? 'إيقاف' : 'تشغيل'}>
+        {playing ? (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+        ) : (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
+        )}
+      </button>
+      <input className="vp-seek" type="range" min={0} max={dur || 0} step={0.1} value={cur}
+             onChange={(e) => { const v = Number(e.target.value); setCur(v); if (ref.current) ref.current.currentTime = v; }}
+             aria-label="موضع التشغيل" />
+      <span className="vp-time">{fmt(cur)}</span>
+      <button type="button" className="vp-rate" onClick={cycle} aria-label="سرعة التشغيل">{rate}x</button>
+    </div>
+  );
+}
+
+export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, initialChat, onSend, onUndo, onFinal, onSettings, onMediaSaved, seed, onLinkSession, onUnlinkSession, linkedLabel, busy, offline, privateChat, autoShare, onAutoShared, roundNotes, openingAt, openingRoundId }: {
   msgs: Msg[];
   taskText: string;
   memberKeys: string[];
@@ -384,6 +429,8 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
   roundNotes?: { id: string; text: string; at: string }[];
   /** v65-23: وقت إنشاء الجلسة — بيتعرض على الرسالة الافتتاحية الأولى */
   openingAt?: string | null;
+  /** v65-24: معرّف الجولة 0 — تعديل سؤال الافتتاح بيكتب في rounds.user_text */
+  openingRoundId?: string | null;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
@@ -488,6 +535,83 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
      لوحدنا (عند الفتح وبعد أي إرسال جديد) — من غير أي ضغطة من محمد. */
   const flushing = useRef(false);
   const [flushTick, setFlushTick] = useState(0);
+  /* ---------- v65-24: ريكوردات يدوية (بالطلب فقط) ---------- */
+  const [tts, setTts] = useState<Record<string, { state: string; url?: string }>>({});
+  /* v65-24: تعديل سؤال الافتتاح — يكتب في rounds.user_text و sessions.task_text */
+  const [openEditing, setOpenEditing] = useState(false);
+  const [openText, setOpenText] = useState('');
+  const [openingEdited, setOpeningEdited] = useState(false);
+  useEffect(() => {
+    if (!openingRoundId) { setOpeningEdited(false); return; }
+    let alive = true;
+    void (async () => {
+      try {
+        const st = await store2.openingEditedState(sessionId, openingRoundId);
+        if (alive) setOpeningEdited(st);
+      } catch { /* ignore */ }
+    })();
+    return () => { alive = false; };
+  }, [sessionId, openingRoundId]);
+  async function saveOpening() {
+    const clean = openText.trim();
+    if (!clean) return;
+    const ok = await store2.editOpeningText(sessionId, openingRoundId, clean);
+    setOpenEditing(false);
+    if (ok) { setOpeningEdited(true); try { onMediaSaved?.(); } catch { /* ignore */ } }
+  }
+
+  const ttsPoll = useRef<number | null>(null);
+  const ttsKeyOf = (m: { round_id?: string | null; member_key: string }) => `${m.round_id ?? ''}|${m.member_key}`;
+
+  const refreshTts = async () => {
+    if (privateChat) return;
+    try {
+      for (const m of msgs) {
+        try {
+          const jobKey = ttsKeyOf(m);
+          if (tts[jobKey]?.url) continue;
+          const up = await store2.takeTtsResult(sessionId, { id: m.id, member_key: m.member_key, round_id: m.round_id });
+          if (up) setTts((cur) => ({ ...cur, [jobKey]: { state: 'done', url: up } }));
+        } catch { /* ignore */ }
+      }
+      const st = await store2.ttsState(sessionId);
+      setTts((cur) => {
+        const next = { ...cur };
+        for (const [k, jobState] of Object.entries(st.jobs)) {
+          if (!next[k] || next[k].state === 'queued') next[k] = { ...(next[k] || {}), state: jobState };
+        }
+        return next;
+      });
+      const keys = Object.keys(st.audio);
+      if (keys.length) {
+        setTts((cur) => {
+          const next = { ...cur };
+          for (const m of msgs) {
+            const url = st.audio[m.id] || st.audio[ttsKeyOf(m)];
+            if (url) next[ttsKeyOf(m)] = { state: 'done', url };
+          }
+          return next;
+        });
+      }
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    if (privateChat) return;
+    void refreshTts();
+    ttsPoll.current = window.setInterval(() => { void refreshTts(); }, 5000);
+    return () => { if (ttsPoll.current) window.clearInterval(ttsPoll.current); };
+  }, [sessionId, privateChat, msgs.length]);
+
+  async function startTts(m: Msg) {
+    if (privateChat) return;
+    const k = ttsKeyOf(m);
+    setTts((cur) => ({ ...cur, [k]: { state: 'queued' } }));
+    const res = await store2.requestTts(sessionId, { id: m.id, member_key: m.member_key, round_id: m.round_id, content: plainText(m.content) });
+    if (res.error) setTts((cur) => ({ ...cur, [k]: { state: 'error' } }));
+    else window.setTimeout(() => { void refreshTts(); }, 2500);
+  }
+
   /* v65-20: الطابور بيحاول لوحده — أول ما النت يرجع (online)، وأول ما التطبيق يرجع للشاشة،
      وكل ٢٠ ثانية كضمانة لو الحدث ما وصلش. مفيش أي ضغطة من محمد. */
   useEffect(() => {
@@ -1020,8 +1144,19 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             <MeAvatar />
             <div className="tg-me-b">
               <MeHead />
-              <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+              {openEditing ? (
+                <div className="tg-edit">
+                  <textarea rows={3} value={openText} onChange={(e) => setOpenText(e.target.value)} />
+                  <div className="tg-edit-b">
+                    <button type="button" onClick={() => void saveOpening()}>حفظ</button>
+                    <button type="button" className="ghost" onClick={() => setOpenEditing(false)}>إلغاء</button>
+                  </div>
+                </div>
+              ) : (
+                <p className="tg-me-tx"><Body text={isoMentions(plainLines(taskText))} /></p>
+              )}
               <div className="tg-me-f">
+                {openingEdited ? <span className="tg-ed">معدّلة</span> : null}
                 {openingAt ? <span className="tg-tm">{time(openingAt)}</span> : null}
                 <CopyBtn text={taskText} />
               </div>
@@ -1132,8 +1267,22 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                     )}
                     <span style={{ flex: 1 }} />
                     <CopyBtn text={plainText(body)} />
+                    {!privateChat && tts[ttsKeyOf(m)]?.url ? null : (!privateChat ? (
+                      <button type="button" className={`tg-tts${tts[ttsKeyOf(m)]?.state === 'queued' || tts[ttsKeyOf(m)]?.state === 'generating' ? ' busy' : ''}`}
+                              aria-label="تحويل الرد لريكورد صوتي"
+                              onClick={() => { if (!tts[ttsKeyOf(m)]) void startTts(m); }}>
+                        {tts[ttsKeyOf(m)]?.state === 'queued' || tts[ttsKeyOf(m)]?.state === 'generating' ? (
+                          <span className="tg-tts-spin" aria-hidden />
+                        ) : (
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                            <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
+                          </svg>
+                        )}
+                      </button>
+                    ) : null)}
                     <span className="tg-tm">{time(m.captured_at)}</span>
                   </div>
+                  {!privateChat && tts[ttsKeyOf(m)]?.url ? <VoicePlayer url={tts[ttsKeyOf(m)]!.url!} /> : null}
                 </div>
               </div>
             </div>
@@ -1160,7 +1309,10 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
         <div className="tg-menu-wrap" onClick={() => setMenu(null)}>
           <div className="tg-menu" onClick={(e) => e.stopPropagation()}>
             {menu.id === taskText ? (
-              <button onClick={() => { void navigator.clipboard?.writeText(taskText); setMenu(null); }}>نسخ نص السؤال</button>
+              <>
+                <button onClick={() => { setOpenEditing(true); setOpenText(taskText); setMenu(null); }}>تعديل</button>
+                <button onClick={() => { void navigator.clipboard?.writeText(taskText); setMenu(null); }}>نسخ نص السؤال</button>
+              </>
             ) : menu.mine ? (
               <>
                 <button onClick={() => { setEditing(menu.id); setEditText((menuTarget as SentMsg).text); setMenu(null); }}>تعديل</button>
@@ -1176,6 +1328,9 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
                   startReply({ id: (menuTarget as Msg).id, name: mm?.name ?? '', member: (menuTarget as Msg).member_key, text: plainText((menuTarget as Msg).content), color: mcOf((menuTarget as Msg).member_key) });
                 }}>رد</button>
                 <button onClick={() => { void navigator.clipboard?.writeText(plainText((menuTarget as Msg).content)); setMenu(null); }}>نسخ</button>
+                {!privateChat ? (
+                  <button onClick={() => { const mm2 = menuTarget as Msg; setMenu(null); void startTts(mm2); }}>تحويل لريكورد صوتي</button>
+                ) : null}
               </>
             )}
           </div>

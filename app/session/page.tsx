@@ -1259,6 +1259,7 @@ export default function SessionPage() {
                         onUnlinkSession={() => { setLinkedId(null); setLinkedTitle(null); }}
                         linkedLabel={linkedTitle}
                         openingAt={session?.created_at ?? null}
+                        openingRoundId={rounds.find((r) => r.idx === 0)?.id ?? null}
                         roundNotes={rounds.filter((r) => r.idx >= 1 && (r.user_text ?? '').trim()).map((r) => ({ id: r.id, text: String(r.user_text), at: r.started_at ?? '' }))}
                         autoShare={autoShare}
                         onAutoShared={() => {

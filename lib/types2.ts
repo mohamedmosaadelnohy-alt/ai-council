@@ -5,6 +5,9 @@ export type Msg = {
   id: string; session_id: string; round_id: string | null; member_key: string;
   role: string; content: string; sources: any; confidence: string | null;
   source_mode: string; captured_at: string;
+  /** v65-24: مسار MP3 على Storage لو اتولّد صوت للرد ده */
+  audio_url?: string | null;
+  audio_voice?: string | null;
 };
 export type Attachment = {
   id: string; session_id: string; kind: string; source: string; title: string | null;

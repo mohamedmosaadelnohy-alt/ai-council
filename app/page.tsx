@@ -670,6 +670,13 @@ export default function Page() {
 
             <div className="drawer-actions">
               <button className="btn small primary" onClick={() => { setDrawer(false); setNewOpen(true); }}>＋ جلسة جديدة</button>
+              <button className="btn small ghost" onClick={() => {
+                const now = new Date().toISOString();
+                const reads: Record<string, string> = {};
+                for (const s of sessions) { try { localStorage.setItem(`ai-council-lastread-${s.id}`, now); reads[s.id] = now; } catch { /* ignore */ } }
+                setLastRead((cur) => ({ ...cur, ...reads }));
+                say('اتعلّم الكل كمقروء.', 'ok');
+              }}>تحديد الكل كمقروء</button>
               {/* v65-10: زر المجلد المكرر اتشال — فيه ＋ مجلد فوق */}
 
             </div>

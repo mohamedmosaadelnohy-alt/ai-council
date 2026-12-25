@@ -2647,7 +2647,9 @@ body.kb-open{overflow:hidden}
   background:rgba(212,175,55,.16);color:var(--gold);margin-inline-end:6px;vertical-align:middle;
   border:1px solid rgba(212,175,55,.35)}
 .unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3B82F6;
-  box-shadow:0 0 0 3px rgba(59,130,246,.18);margin-inline-end:7px;vertical-align:middle}
+  box-shadow:0 0 8px rgba(59,130,246,.55);margin-inline-end:7px;vertical-align:middle}
+[data-theme="warm"] .unread-dot,[data-theme="white"] .unread-dot{background:#2563EB;
+  box-shadow:0 0 8px rgba(37,99,235,.45)}
 
 /* بطاقة الإرسال السريعة (share) */
 .qshare{padding:14px}
@@ -2681,3 +2683,25 @@ body.kb-open{overflow:hidden}
   background:linear-gradient(180deg, rgba(255,255,255,.98) 0%, rgba(244,247,251,.98) 100%);
   border-color:rgba(15,23,42,.10);box-shadow:0 20px 48px rgba(15,23,42,.18)}
 [data-theme="warm"] .tg-menu button,[data-theme="white"] .tg-menu button{border-bottom-color:rgba(15,23,42,.07)}
+
+/* v65-24: زر التحويل لريكورد + مشغّل الريكورد داخل الفقاعة */
+.tg-tts{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0;margin-inline-end:4px}
+.tg-tts:hover{color:var(--gold)}
+.tg-tts.busy{opacity:.8}
+.tg-tts-spin{width:11px;height:11px;border-radius:50%;border:1.6px solid rgba(255,255,255,.25);
+  border-top-color:var(--gold);animation:ttsSpin .8s linear infinite;display:inline-block}
+@keyframes ttsSpin{to{transform:rotate(360deg)}}
+.vp{display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:7px 10px;border-radius:14px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);max-width:250px}
+.vp-play{width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:0;cursor:pointer;
+  display:grid;place-items:center;background:linear-gradient(135deg,#F3CA7A,#D4A14A);color:#20160a}
+.vp-seek{flex:1 1 auto;min-width:0;height:3px;-webkit-appearance:none;appearance:none;border-radius:3px;
+  background:rgba(255,255,255,.22);outline:none}
+.vp-seek::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#F3CA7A;cursor:pointer;box-shadow:0 0 0 2px rgba(243,202,122,.25)}
+.vp-time{font-size:10.5px;color:var(--muted);min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.vp-rate{font-size:10.5px;padding:3px 7px;border-radius:9px;border:1px solid rgba(255,255,255,.18);
+  background:transparent;color:var(--text);cursor:pointer;font-family:inherit;white-space:nowrap;flex:0 0 auto}
+[data-theme="warm"] .vp,[data-theme="white"] .vp{background:rgba(15,23,42,.05);border-color:rgba(15,23,42,.10)}
+[data-theme="warm"] .vp-rate,[data-theme="white"] .vp-rate{border-color:rgba(15,23,42,.15)}
