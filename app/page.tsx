@@ -688,7 +688,13 @@ export default function Page() {
                 {visible.map((s) => (
                   <article key={s.id} className="card">
                     <h3>
-                      {pinned.includes(s.id) ? <span className="pin-ic" aria-label="مثبتة">📌</span> : null}
+                      {pinned.includes(s.id) ? (
+                        <span className="pin-ic" aria-label="مثبتة" title="مثبتة">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                            <path d="M14.5 3.2a1 1 0 0 1 1.4 0l4.9 4.9a1 1 0 0 1-.5 1.7l-2.1.5-3.6 3.6.3 3.1a1 1 0 0 1-1.7.8l-2.6-2.6-5.4 5.4a1 1 0 1 1-1.4-1.4l5.4-5.4-2.6-2.6a1 1 0 0 1 .8-1.7l3.1.3 3.6-3.6.5-2.1a1 1 0 0 1 .5-.7z"/>
+                          </svg>
+                        </span>
+                      ) : null}
                       {unreadOf(s) ? <span className="unread-dot" aria-label="ردود جديدة" /> : null}
                       {isDerivedTitle(s.title, s.task_text) ? deriveTitle(s.task_text) : s.title}
                     </h3>

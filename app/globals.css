@@ -2643,7 +2643,9 @@ body.kb-open{overflow:hidden}
 .tg-menu button.danger{color:#f08a8a}
 
 /* قائمة الجلسات: دبوس + نقطة الردود الجديدة */
-.pin-ic{font-size:12px;margin-inline-end:6px;opacity:.9}
+.pin-ic{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;
+  background:rgba(212,175,55,.16);color:var(--gold);margin-inline-end:6px;vertical-align:middle;
+  border:1px solid rgba(212,175,55,.35)}
 .unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3B82F6;
   box-shadow:0 0 0 3px rgba(59,130,246,.18);margin-inline-end:7px;vertical-align:middle}
 
@@ -2663,3 +2665,19 @@ body.kb-open{overflow:hidden}
 .qshare-dest{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .qshare-send{width:100%;justify-content:center}
 .share-err{color:#f08a8a;font-size:12px;margin:0 0 8px}
+
+/* v65-23: قائمة الضغط المطوّل — شيت زجاجي أنيق فوق الشات */
+.tg-menu-wrap{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center;
+  padding:0 18px calc(150px + env(safe-area-inset-bottom,0px));background:rgba(4,8,14,.16)}
+.tg-menu{display:flex;flex-direction:column;width:100%;max-width:320px;border-radius:18px;overflow:hidden;
+  background:linear-gradient(180deg, rgba(26,32,44,.98) 0%, rgba(16,21,30,.98) 100%);
+  border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 48px rgba(0,0,0,.6)}
+.tg-menu button{display:block;width:100%;text-align:start;background:transparent;border:0;color:var(--text);
+  padding:13px 16px;font-family:inherit;font-size:13.5px;line-height:1.4;
+  border-bottom:1px solid rgba(255,255,255,.07)}
+.tg-menu button:last-child{border-bottom:0}
+.tg-menu button:active{background:rgba(255,255,255,.08)}
+[data-theme="warm"] .tg-menu,[data-theme="white"] .tg-menu{
+  background:linear-gradient(180deg, rgba(255,255,255,.98) 0%, rgba(244,247,251,.98) 100%);
+  border-color:rgba(15,23,42,.10);box-shadow:0 20px 48px rgba(15,23,42,.18)}
+[data-theme="warm"] .tg-menu button,[data-theme="white"] .tg-menu button{border-bottom-color:rgba(15,23,42,.07)}

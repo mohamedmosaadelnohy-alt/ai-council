@@ -1036,7 +1036,11 @@ export function TelegramChat({ msgs, taskText, memberKeys, jobs, sessionId, init
             const q = s.quoteId ? byCode[msgCode(s.quoteId)] : null;
             const qq = q ?? (s.quote ? { name: s.quote, text: s.quoteText ?? '', color: 'var(--gold)' } : null);
             return (
-              <div key={s.id} id={`tg-${s.id}`} className={`tg-me${flash === s.id ? ' flash' : ''}`}>
+              <div key={s.id} id={`tg-${s.id}`} className={`tg-me${flash === s.id ? ' flash' : ''}`}
+                   onPointerDown={(e) => onDown(e, { id: s.id, name: 'محمد', text: s.text, color: 'var(--gold)' })}
+                   onPointerUp={(e) => onUp(e, { id: s.id, name: 'محمد', text: s.text, color: 'var(--gold)' })}
+                   onPointerCancel={onCancel}
+                   onContextMenu={(e) => { e.preventDefault(); setMenu({ id: s.id, mine: true }); }}>
                 <MeAvatar />
                 <div className="tg-me-b">
                   <MeHead />
